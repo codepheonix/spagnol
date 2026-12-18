@@ -108,18 +108,34 @@ export async function listModels(cfg: Pick<AiConfig, "provider" | "apiKey" | "ba
   return out;
 }
 
+/** True when a provider refused the request because of the `temperature` setting (some newer models no longer accept it). */
+function rejectsTemperature(data: unknown): boolean {
+  return /temperature/i.test(JSON.stringify(data ?? ""));
+}
+
 /** One chat turn: a system instruction and a user message, text back. */
 export async function complete(cfg: AiConfig, input: { system: string; user: string; maxTokens?: number; temperature?: number; timeoutMs?: number }): Promise<string> {
   if (!cfg.model) throw new AppError("Choose a model in Settings → AI.", 412, "ai_model_missing");
   const maxTokens = input.maxTokens ?? 800;
   if (cfg.provider === "anthropic") {
-    const r = await call<{ content?: Array<{ type: string; text?: string }> }>(cfg, "/messages", { method: "POST", json: { model: cfg.model, max_tokens: maxTokens, system: input.system, messages: [{ role: "user", content: input.user }], temperature: input.temperature ?? 0.7 }, timeoutMs: input.timeoutMs });
+    // Newer Claude models refuse `temperature`; send it only when a caller asks for one, and drop it if refused.
+    const body = { model: cfg.model, max_tokens: maxTokens, system: input.system, messages: [{ role: "user", content: input.user }], ...(input.temperature !== undefined ? { temperature: input.temperature } : {}) };
+    let r = await call<{ content?: Array<{ type: string; text?: string }> }>(cfg, "/messages", { method: "POST", json: body, timeoutMs: input.timeoutMs });
+    if (r.status === 400 && "temperature" in body && rejectsTemperature(r.data)) {
+      delete (body as Record<string, unknown>).temperature;
+      r = await call<{ content?: Array<{ type: string; text?: string }> }>(cfg, "/messages", { method: "POST", json: body, timeoutMs: input.timeoutMs });
+    }
     if (r.status !== 200) throw providerError(r.status, r.data);
     const text = (r.data?.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
     if (!text) throw new AppError("The model returned no text.", 502, "ai_empty");
     return text;
   }
-  const r = await call<{ choices?: Array<{ message?: { content?: string } }> }>(cfg, "/chat/completions", { method: "POST", json: { model: cfg.model, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], temperature: input.temperature ?? 0.7, max_tokens: maxTokens }, timeoutMs: input.timeoutMs });
+  const oBody: Record<string, unknown> = { model: cfg.model, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], temperature: input.temperature ?? 0.7, max_tokens: maxTokens };
+  let r = await call<{ choices?: Array<{ message?: { content?: string } }> }>(cfg, "/chat/completions", { method: "POST", json: oBody, timeoutMs: input.timeoutMs });
+  if (r.status === 400 && rejectsTemperature(r.data)) {
+    delete oBody.temperature;
+    r = await call<{ choices?: Array<{ message?: { content?: string } }> }>(cfg, "/chat/completions", { method: "POST", json: oBody, timeoutMs: input.timeoutMs });
+  }
   if (r.status !== 200) throw providerError(r.status, r.data);
   const text = r.data?.choices?.[0]?.message?.content?.trim();
   if (!text) throw new AppError("The model returned no text.", 502, "ai_empty");
@@ -178,11 +194,13 @@ export async function research(cfg: AiConfig, input: { system: string; user: str
   }
 
   const web = cfg.provider === "openrouter" && maxSearches > 0;
-  const r = await call<{ choices?: Array<{ message?: { content?: string; annotations?: Array<{ type?: string; url_citation?: { url?: string; title?: string } }> } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } }>(cfg, "/chat/completions", {
-    method: "POST",
-    timeoutMs: 240_000,
-    json: { model: cfg.model, max_tokens: maxTokens, temperature: 0.6, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], ...(web ? { plugins: [{ id: "web", max_results: maxSearches }] } : {}) },
-  });
+  type ResearchReply = { choices?: Array<{ message?: { content?: string; annotations?: Array<{ type?: string; url_citation?: { url?: string; title?: string } }> } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+  const rBody: Record<string, unknown> = { model: cfg.model, max_tokens: maxTokens, temperature: 0.6, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], ...(web ? { plugins: [{ id: "web", max_results: maxSearches }] } : {}) };
+  let r = await call<ResearchReply>(cfg, "/chat/completions", { method: "POST", timeoutMs: 240_000, json: rBody });
+  if (r.status === 400 && rejectsTemperature(r.data)) {
+    delete rBody.temperature;
+    r = await call<ResearchReply>(cfg, "/chat/completions", { method: "POST", timeoutMs: 240_000, json: rBody });
+  }
   if (r.status !== 200) throw providerError(r.status, r.data);
   const msg = r.data?.choices?.[0]?.message;
   const text = msg?.content?.trim() ?? "";

@@ -68,4 +68,28 @@ describe("AI providers", () => {
     await expect(complete({ provider: "openrouter", apiKey: "k", baseUrl: "https://openrouter.ai/api/v1", model: "m" }, { system: "s", user: "u" })).rejects.toMatchObject({ code: "ai_rate_limited" });
     await expect(complete({ provider: "openrouter", apiKey: "k", baseUrl: "https://openrouter.ai/api/v1", model: "" }, { system: "s", user: "u" })).rejects.toMatchObject({ code: "ai_model_missing" });
   });
+  it("Claude: sends no temperature by default (newer models refuse it)", async () => {
+    serve((c) => ("temperature" in c.body ? { status: 400, body: { type: "error", error: { type: "invalid_request_error", message: "`temperature` is deprecated for this model." } } } : { body: { content: [{ type: "text", text: "ok" }] } }));
+    expect(await complete({ provider: "anthropic", apiKey: "sk-ant-1", baseUrl: "https://api.anthropic.com/v1", model: "claude-opus-5-5" }, { system: "s", user: "u" })).toBe("ok");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body.temperature).toBeUndefined();
+  });
+
+  it("Claude: a temperature asked for but refused is dropped and the call retried once", async () => {
+    serve((c) => ("temperature" in c.body ? { status: 400, body: { type: "error", error: { type: "invalid_request_error", message: "`temperature` is deprecated for this model." } } } : { body: { content: [{ type: "text", text: "ok" }] } }));
+    expect(await complete({ provider: "anthropic", apiKey: "sk-ant-1", baseUrl: "https://api.anthropic.com/v1", model: "claude-opus-5-5" }, { system: "s", user: "u", temperature: 0.3 })).toBe("ok");
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.body.temperature).toBe(0.3);
+    expect(calls[1]!.body.temperature).toBeUndefined();
+  });
+
+  it("OpenAI-style: a refused temperature is dropped once; other 400s are not retried", async () => {
+    serve((c) => ("temperature" in c.body ? { status: 400, body: { error: { message: "Unsupported parameter: 'temperature'" } } } : { body: { choices: [{ message: { content: "ok" } }] } }));
+    expect(await complete({ provider: "openrouter", apiKey: "sk-or-1", baseUrl: "https://openrouter.ai/api/v1", model: "x/y" }, { system: "s", user: "u" })).toBe("ok");
+    expect(calls).toHaveLength(2);
+    calls = [];
+    serve(() => ({ status: 400, body: { error: { message: "bad model" } } }));
+    await expect(complete({ provider: "openrouter", apiKey: "sk-or-1", baseUrl: "https://openrouter.ai/api/v1", model: "x/y" }, { system: "s", user: "u" })).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+  });
 });
