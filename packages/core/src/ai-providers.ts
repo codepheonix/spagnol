@@ -108,6 +108,13 @@ export async function listModels(cfg: Pick<AiConfig, "provider" | "apiKey" | "ba
   return out;
 }
 
+/** Room for thinking on top of the answer: newer Claude models think on every request, inside max_tokens. */
+const CLAUDE_THINKING_ROOM = 4096;
+/** The answer text of a Claude reply; thinking blocks are skipped. */
+function claudeText(data: { content?: Array<{ type: string; text?: string }> } | undefined): string {
+  return (data?.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
+}
+
 /** True when a provider refused the request because of the `temperature` setting (some newer models no longer accept it). */
 function rejectsTemperature(data: unknown): boolean {
   return /temperature/i.test(JSON.stringify(data ?? ""));
@@ -119,15 +126,24 @@ export async function complete(cfg: AiConfig, input: { system: string; user: str
   const maxTokens = input.maxTokens ?? 800;
   if (cfg.provider === "anthropic") {
     // Newer Claude models refuse `temperature`; send it only when a caller asks for one, and drop it if refused.
-    const body = { model: cfg.model, max_tokens: maxTokens, system: input.system, messages: [{ role: "user", content: input.user }], ...(input.temperature !== undefined ? { temperature: input.temperature } : {}) };
-    let r = await call<{ content?: Array<{ type: string; text?: string }> }>(cfg, "/messages", { method: "POST", json: body, timeoutMs: input.timeoutMs });
+    // Claude Opus 5.5 always thinks first, and max_tokens caps thinking plus the answer together, so the
+    // cap leaves room for the thinking on top of the answer. Only tokens actually used are billed.
+    const body = { model: cfg.model, max_tokens: maxTokens + CLAUDE_THINKING_ROOM, system: input.system, messages: [{ role: "user", content: input.user }], ...(input.temperature !== undefined ? { temperature: input.temperature } : {}) };
+    let r = await call<{ content?: Array<{ type: string; text?: string }>; stop_reason?: string }>(cfg, "/messages", { method: "POST", json: body, timeoutMs: input.timeoutMs });
     if (r.status === 400 && "temperature" in body && rejectsTemperature(r.data)) {
       delete (body as Record<string, unknown>).temperature;
-      r = await call<{ content?: Array<{ type: string; text?: string }> }>(cfg, "/messages", { method: "POST", json: body, timeoutMs: input.timeoutMs });
+      r = await call<{ content?: Array<{ type: string; text?: string }>; stop_reason?: string }>(cfg, "/messages", { method: "POST", json: body, timeoutMs: input.timeoutMs });
     }
     if (r.status !== 200) throw providerError(r.status, r.data);
-    const text = (r.data?.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
-    if (!text) throw new AppError("The model returned no text.", 502, "ai_empty");
+    let text = claudeText(r.data);
+    if (!text && r.data?.stop_reason === "max_tokens") {
+      // Thinking used the whole allowance: one more try with a larger cap.
+      (body as Record<string, unknown>).max_tokens = Math.max(body.max_tokens * 4, 16_000);
+      r = await call<{ content?: Array<{ type: string; text?: string }>; stop_reason?: string }>(cfg, "/messages", { method: "POST", json: body, timeoutMs: input.timeoutMs });
+      if (r.status !== 200) throw providerError(r.status, r.data);
+      text = claudeText(r.data);
+    }
+    if (!text) throw new AppError(r.data?.stop_reason === "max_tokens" ? "The model spent its whole token allowance thinking and wrote no answer. Try again, or pick a lighter model." : `The model returned no text${r.data?.stop_reason ? ` (stopped: ${r.data.stop_reason})` : ""}.`, 502, "ai_empty");
     return text;
   }
   const oBody: Record<string, unknown> = { model: cfg.model, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], temperature: input.temperature ?? 0.7, max_tokens: maxTokens };
@@ -171,7 +187,7 @@ export async function research(cfg: AiConfig, input: { system: string; user: str
       const r = await call<{ content?: Block[]; stop_reason?: string; usage?: { input_tokens?: number; output_tokens?: number; server_tool_use?: { web_search_requests?: number } } }>(cfg, "/messages", {
         method: "POST",
         timeoutMs: 240_000,
-        json: { model: cfg.model, max_tokens: maxTokens, system: input.system, messages, ...(maxSearches ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: maxSearches }] } : {}) },
+        json: { model: cfg.model, max_tokens: maxTokens + CLAUDE_THINKING_ROOM, system: input.system, messages, ...(maxSearches ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: maxSearches }] } : {}) },
       });
       if (r.status !== 200) throw providerError(r.status, r.data);
       const blocks = r.data?.content ?? [];

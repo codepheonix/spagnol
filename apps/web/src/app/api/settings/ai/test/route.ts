@@ -16,6 +16,6 @@ export const POST = handle(async (req) => {
   const use = { ...cfg, model: model || cfg.model };
   if (!use.model) throw new HttpError(412, "Pick a model first (Show available models), then Test.", "ai_model_missing");
   const started = Date.now();
-  const text = await complete(use, { system: "Reply with one short sentence.", user: "Say that the connection works.", maxTokens: 40, temperature: 0, timeoutMs: 30_000 });
+  const text = await complete(use, { system: "Reply with one short sentence.", user: "Say that the connection works.", maxTokens: 60, timeoutMs: 60_000 });
   return json({ ok: true, model: use.model, provider: use.provider, reply: text.slice(0, 300), ms: Date.now() - started });
 });

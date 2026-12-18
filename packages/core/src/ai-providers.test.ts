@@ -46,7 +46,7 @@ describe("AI providers", () => {
     const t = await complete({ provider: "anthropic", apiKey: "sk-ant-1", baseUrl: "https://api.anthropic.com/v1", model: "claude-opus-5-5" }, { system: "S", user: "U", maxTokens: 50 });
     expect(t).toBe("Ciao mondo");
     expect(calls[0]!.url).toBe("https://api.anthropic.com/v1/messages");
-    expect(calls[0]!.body).toMatchObject({ model: "claude-opus-5-5", system: "S", max_tokens: 50, messages: [{ role: "user", content: "U" }] });
+    expect(calls[0]!.body).toMatchObject({ model: "claude-opus-5-5", system: "S", max_tokens: 50 + 4096, messages: [{ role: "user", content: "U" }] });
   });
 
   it("OpenAI-compatible servers (OpenRouter or custom): bearer key, chat format, model list with context length", async () => {
@@ -91,5 +91,19 @@ describe("AI providers", () => {
     serve(() => ({ status: 400, body: { error: { message: "bad model" } } }));
     await expect(complete({ provider: "openrouter", apiKey: "sk-or-1", baseUrl: "https://openrouter.ai/api/v1", model: "x/y" }, { system: "s", user: "u" })).rejects.toThrow();
     expect(calls).toHaveLength(1);
+  });
+  it("Claude: leaves room for thinking, and retries once with a larger cap when thinking used it all", async () => {
+    let n = 0;
+    serve((c) => { n++; return n === 1 ? { body: { content: [{ type: "thinking", thinking: "…" }], stop_reason: "max_tokens" } } : { body: { content: [{ type: "thinking", thinking: "…" }, { type: "text", text: "It works." }], stop_reason: "end_turn" } }; });
+    expect(await complete({ provider: "anthropic", apiKey: "sk-ant-1", baseUrl: "https://api.anthropic.com/v1", model: "claude-opus-5-5" }, { system: "s", user: "u", maxTokens: 60 })).toBe("It works.");
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.body.max_tokens).toBe(60 + 4096);
+    expect(calls[1]!.body.max_tokens).toBeGreaterThanOrEqual(16_000);
+  });
+
+  it("Claude: thinking blocks are not taken as the answer, and an empty answer says why", async () => {
+    serve(() => ({ body: { content: [{ type: "thinking", thinking: "…" }], stop_reason: "max_tokens" } }));
+    await expect(complete({ provider: "anthropic", apiKey: "sk-ant-1", baseUrl: "https://api.anthropic.com/v1", model: "claude-opus-5-5" }, { system: "s", user: "u" })).rejects.toThrow(/thinking/);
+    expect(calls).toHaveLength(2);
   });
 });
