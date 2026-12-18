@@ -168,6 +168,7 @@ model Brand {
 enum AdapterBackend {
   native
   zernio
+  superclerk
 }
 
 enum ConnectionStatus {

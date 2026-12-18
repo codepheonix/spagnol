@@ -2,7 +2,7 @@ import { prisma, type SocialAccount } from "@sm/db";
 import { createOAuthState, createPkcePair, decryptJson, encryptJson, type EncryptedBlob } from "@sm/security";
 import { getAdapter, hasNativeAdapter, isProviderId, OPTIONAL_APP_KEYS, ProviderError, requiredAppKeys, ZernioClient, ZERNIO_PLATFORM_MAP, INSTAGRAM_LOGIN_SCOPES, META_IG_VIA_FACEBOOK_SCOPES, META_PAGE_SCOPES, type AccountContext, type AdapterBackend, type ConnectResult, type ProviderId, type SocialAdapter } from "@sm/integrations";
 import { audit, notify } from "./audit";
-import { getZernioConfig, resolveProviderApp } from "./settings";
+import { getZernioConfig, getSuperclerkConfig, resolveProviderApp } from "./settings";
 import { enqueue } from "./queue";
 
 export class AppError extends Error {
@@ -57,6 +57,11 @@ export async function buildAccountContext(account: SocialAccount): Promise<Accou
     if (!z) throw new AppError("Zernio API key is not configured. Add it in Settings.", 412, "zernio_not_configured");
     ctx.gateway = { apiKey: z.apiKey, baseUrl: z.baseUrl, profileId: account.gatewayProfileId ?? undefined, accountId: account.gatewayAccountId ?? undefined };
   }
+  if (account.backend === "superclerk") {
+    const sc = await getSuperclerkConfig();
+    if (!sc) throw new AppError("Superclerk API key is not configured. Add it in Settings.", 412, "superclerk_not_configured");
+    ctx.gateway = { apiKey: sc.apiKey, baseUrl: sc.baseUrl, accountId: account.gatewayAccountId ?? undefined };
+  }
   return ctx;
 }
 
@@ -75,6 +80,7 @@ export function parseProvider(value: string): ProviderId {
 
 export function parseBackend(value: string | null | undefined): AdapterBackend {
   if (value === "zernio") return "zernio";
+  if (value === "superclerk") return "superclerk";
   return "native";
 }
 
@@ -96,6 +102,8 @@ interface OAuthPayload {
   /** Encrypted ConnectResult waiting for the owner to pick which assets to attach. */
   pending?: EncryptedBlob | null;
   requestedProvider?: string;
+  /** Superclerk connect link created for this sign-in; read back from Superclerk on return. */
+  superclerkLinkId?: string;
 }
 
 /** Step 1 of a connection: returns a URL to redirect the browser to (OAuth / gateway) or `null` for credential forms. */
@@ -142,6 +150,11 @@ export async function startConnection(input: StartConnectionInput): Promise<{ re
     extra.baseUrl = z.baseUrl;
     extra.profileId = profile._id;
     payload.profileId = profile._id;
+  } else if (backend === "superclerk") {
+    const sc = await getSuperclerkConfig();
+    if (!sc) throw new AppError("Superclerk API key is not configured. Add it in Settings first.", 412, "superclerk_not_configured");
+    extra.apiKey = sc.apiKey;
+    extra.baseUrl = sc.baseUrl;
   } else {
     const pkce = createPkcePair();
     codeVerifier = pkce.verifier;
@@ -150,6 +163,10 @@ export async function startConnection(input: StartConnectionInput): Promise<{ re
   await prisma.oAuthState.create({ data: { state, brandId: brand.id, provider: input.provider, backend, codeVerifier, redirectUri, payload: payload as object, expiresAt: new Date(Date.now() + 15 * 60_000) } });
   if (!adapter.buildAuthorizationUrl) throw new AppError("Adapter cannot start OAuth.", 500, "adapter_error");
   const url = await adapter.buildAuthorizationUrl({ brandId: brand.id, state, redirectUri, codeChallenge: extra.codeChallenge, extra, app });
+  if (backend === "superclerk" && extra.__linkId) {
+    // Superclerk's connect link is read back on return; its id is kept with the state, never in the URL.
+    await prisma.oAuthState.update({ where: { state }, data: { payload: { ...payload, superclerkLinkId: extra.__linkId } as object } });
+  }
   await audit({ actorUserId: input.userId, brandId: brand.id, action: reconnect ? "connection.reconnect_start" : "connection.start", targetType: "provider", targetId: `${input.provider}:${backend}${loginMethod ? `:${loginMethod}` : ""}` });
   return { redirectUrl: url, descriptor: d };
 }
@@ -202,6 +219,12 @@ export async function completeOAuthCallback(provider: ProviderId, params: Record
     callbackParams.__apiKey = z.apiKey;
     callbackParams.__baseUrl = z.baseUrl;
     callbackParams.__profileId = String(payload.profileId ?? "");
+  } else if (row.backend === "superclerk") {
+    const sc = await getSuperclerkConfig();
+    if (!sc) throw new AppError("Superclerk API key missing.", 412, "superclerk_not_configured");
+    callbackParams.__apiKey = sc.apiKey;
+    callbackParams.__baseUrl = sc.baseUrl;
+    callbackParams.__linkId = String(payload.superclerkLinkId ?? "");
   } else {
     app = (await resolveProviderApp(requiredAppKeys(adapter.descriptor, payload.loginMethod), OPTIONAL_APP_KEYS)).values;
   }
@@ -318,7 +341,7 @@ async function persistConnectResult(brandId: string, defaultProvider: ProviderId
   for (const acc of result.accounts) {
     const provider = acc.provider ?? defaultProvider;
     const creds = { ...result.credentials, ...(result.perAccountCredentials?.[acc.externalAccountId] ?? {}) };
-    const gatewayAccountId = (acc.metadata?.zernioAccountId as string | undefined) ?? null;
+    const gatewayAccountId = ((acc.metadata?.gatewayAccountId ?? acc.metadata?.zernioAccountId) as string | undefined) ?? null;
     // Same identity → same record (upsert), so scheduled posts and history survive a reconnect.
     const account = await prisma.socialAccount.upsert({
       where: { brandId_provider_externalAccountId_backend: { brandId, provider, externalAccountId: acc.externalAccountId, backend } },

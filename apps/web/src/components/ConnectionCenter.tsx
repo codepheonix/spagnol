@@ -14,6 +14,8 @@ export interface CardState {
   /** How this app connects the platform, or null when no connection exists in the code. */
   connect: null | { kind: "oauth" } | { kind: "credentials"; fields: Field[]; notes?: string };
   viaZernio: boolean;
+  /** Superclerk is configured and connects this platform: the simple route, no developer app. */
+  viaSuperclerk: boolean;
   accounts: CardAccount[];
 }
 export interface Workspace { id: string; name: string; kind: string }
@@ -76,7 +78,7 @@ export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaRea
   const card = cards.find((c) => c.id === open) ?? null;
   const p = open ? platformById(open) : undefined;
   const ws = all.find((w) => w.id === workspaceId);
-  const canConnectOpen = Boolean(card?.connect) || Boolean(card?.viaZernio && zernioReady);
+  const canConnectOpen = Boolean(card?.connect) || Boolean(card?.viaZernio && zernioReady) || Boolean(card?.viaSuperclerk);
   const setupHref = "/accounts/setup/meta";
   const isMeta = open === "facebook" || open === "instagram";
 
@@ -86,7 +88,7 @@ export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaRea
         {PLATFORMS.map((pl, i) => {
           const c = cards.find((x) => x.id === pl.id);
           const live = c?.accounts ?? [];
-          const canConnect = Boolean(c?.connect) || Boolean(c?.viaZernio);
+          const canConnect = Boolean(c?.connect) || Boolean(c?.viaZernio) || Boolean(c?.viaSuperclerk);
           return (
             <article
               key={pl.id}
@@ -129,13 +131,13 @@ export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaRea
               <PlatformMedal id={p.id} />
               <div>
                 <h2 id="connect-title">{canConnectOpen ? `Connect ${p.name}` : `${p.name} is not available yet`}</h2>
-                <div className="small muted">{canConnectOpen ? p.method : p.covers}</div>
+                <div className="small muted">{canConnectOpen ? (p.method ?? `Sign in on ${p.name}’s own page.`) : p.covers}</div>
               </div>
             </div>
 
             {!canConnectOpen ? (
               <div className="msg info" role="status">
-                <b>{p.note ?? `iGerald has no ${p.name} connection yet.`}</b> Nothing is missing on your side, and no sign-in was attempted. The platforms you can connect today are Instagram, Facebook, Telegram, Bluesky, Discord and Slack.
+                <b>{p.note ?? `iGerald has no ${p.name} connection yet.`}</b> Nothing is missing on your side, and no sign-in was attempted.
               </div>
             ) : all.length === 0 ? (
               <div>
@@ -166,11 +168,25 @@ export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaRea
             )}
             {open === "facebook" && <div className="msg info">Facebook lets apps publish to <b>Pages</b>, not to personal profiles. After you sign in you pick which Pages this workspace manages.</div>}
 
-            {isMeta && !metaReady && !(open === "instagram" && igLoginReady) ? (
+            {card.viaSuperclerk && (
+              <div className="route-main">
+                <ol className="steps">
+                  <li>{p.name} opens its own sign-in page (through Superclerk&apos;s approved app — no developer app needed).</li>
+                  <li>You approve the permissions and pick the account.</li>
+                  <li>You come back here and the account appears with what it can do.</li>
+                </ol>
+                {open === "tiktok" && <p className="small muted">Connecting TikTok lets iGerald read its results. Posting to TikTok stays in the TikTok folders, as you set it up.</p>}
+                <div className="actions"><ConnectButton brandId={workspaceId} provider={open!} backend="superclerk" label={`Connect ${p.name}`} className="primary" /></div>
+              </div>
+            )}
+
+            {card.viaSuperclerk && !card.connect ? null : isMeta && !metaReady && !(open === "instagram" && igLoginReady) ? (
+              card.viaSuperclerk ? null : (
               <div className="msg err">
                 <b>The sign-in page cannot open yet.</b> This installation has not been registered with Meta, so there is no app for Facebook or Instagram to authorise. It is a one-time step and takes about ten minutes.
                 <div style={{ marginTop: 8 }}><Link className="btn small" href={setupHref}>Register the Meta app</Link></div>
               </div>
+              )
             ) : (
               <>
                 <ol className="steps">

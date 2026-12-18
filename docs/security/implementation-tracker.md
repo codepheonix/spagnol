@@ -59,6 +59,15 @@ oauth-security, api-security, ai-agent-security, advertising-security, monitorin
 backup-recovery, penetration-test-readiness, production-readiness, final-security-report, and the
 security architecture diagrams.
 
+## 18 Dec 2026 — Superclerk connection route
+
+- Superclerk API key: Settings only, requires a recent sign-in, verified with Superclerk before it is stored
+  encrypted (`superclerk.apiKey`); never returned to the browser.
+- Connect links are bound to the single-use OAuth state (`externalReference`) and checked server-side on return;
+  a link that belongs to another sign-in, is unfinished or expired is refused. No client secrets, cookies or
+  passwords are asked of the person connecting.
+- Enum migration `20261218150000_superclerk_backend` (additive). Tests: integrations 26, core 122, all passing.
+
 ## Needs the owner
 
 1. **Choose a new password** — sign in at the production address; the only screen that opens is

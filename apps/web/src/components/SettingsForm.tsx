@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { api } from "./api";
 import { AiSettings } from "./AiSettings";
 
-export function SettingsForm({ current }: { current: { zernioApiKey: boolean; zernioWebhookSecret: boolean; youtubeApiKey: boolean; ai: { configured: boolean; provider: "anthropic" | "openrouter" | "custom" | null; baseUrl: string; model: string }; locale: string; timezone: string } }) {
+export function SettingsForm({ current }: { current: { superclerkApiKey: boolean; zernioApiKey: boolean; zernioWebhookSecret: boolean; youtubeApiKey: boolean; ai: { configured: boolean; provider: "anthropic" | "openrouter" | "custom" | null; baseUrl: string; model: string }; locale: string; timezone: string } }) {
   const [f, setF] = useState({ zernioApiKey: "", zernioWebhookSecret: "", aiApiKey: "", locale: current.locale, timezone: current.timezone });
   const [yt, setYt] = useState("");
+  const [sc, setSc] = useState("");
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "" });
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -20,6 +21,12 @@ export function SettingsForm({ current }: { current: { zernioApiKey: boolean; ze
         <label>API key</label><input type="password" value={f.zernioApiKey} onChange={(e) => setF({ ...f, zernioApiKey: e.target.value })} autoComplete="off" placeholder={current.zernioApiKey ? "•••••• (leave empty to keep)" : "zk_…"} />
         <label>Webhook secret (set the same value in Zernio → Webhooks) {current.zernioWebhookSecret && <span className="badge ok">configured</span>}</label><input type="password" value={f.zernioWebhookSecret} onChange={(e) => setF({ ...f, zernioWebhookSecret: e.target.value })} autoComplete="off" />
         <div className="row" style={{ marginTop: 8 }}><button className="primary" onClick={() => save({ zernioApiKey: f.zernioApiKey || undefined, zernioWebhookSecret: f.zernioWebhookSecret || undefined })}>Save Zernio</button>{current.zernioApiKey && <button className="danger" onClick={() => { if (window.confirm("Remove the Zernio key?")) void save({ zernioApiKey: "" }); }}>Remove key</button>}</div>
+      </div>
+      <div className="card" id="superclerk">
+        <h3 style={{ marginTop: 0 }}>Superclerk (connect accounts without developer apps)</h3>
+        <p className="small muted">With a Superclerk API key, LinkedIn, Instagram, Facebook Pages, Threads, TikTok, YouTube, X and Google Business connect through Superclerk&apos;s approved apps: no developer registration for you or your clients. Create the key in Superclerk → Settings → Developer API (free). It is checked with Superclerk, stored encrypted, and never shown again. Status: {current.superclerkApiKey ? <span className="badge ok">configured</span> : <span className="badge">not set</span>}</p>
+        <label>API key</label><input type="password" value={sc} onChange={(e) => setSc(e.target.value)} autoComplete="off" placeholder={current.superclerkApiKey ? "•••••• (leave empty to keep)" : "sc_…"} />
+        <div className="row" style={{ marginTop: 8 }}><button className="primary" disabled={!sc} onClick={() => { void save({ superclerkApiKey: sc }); setSc(""); }}>Save Superclerk key</button>{current.superclerkApiKey && <button className="danger" onClick={() => { if (window.confirm("Remove the Superclerk key? Accounts connected through Superclerk stop working until a key is added again.")) void save({ superclerkApiKey: "" }); }}>Remove key</button>}</div>
       </div>
       <AiSettings current={current.ai} />
       <div className="card">

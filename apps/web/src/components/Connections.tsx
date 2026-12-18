@@ -9,7 +9,7 @@ type Field = { name: string; label: string; secret?: boolean; placeholder?: stri
  * Opens the platform's own sign-in page for this brand. If the one-time app registration is
  * missing, it goes to the setup page instead of failing.
  */
-export function ConnectButton({ brandId, provider, backend = "native", loginMethod, reconnectAccountId, label, className = "primary small", setupHref }: { brandId: string; provider: string; backend?: "native" | "zernio"; loginMethod?: string; reconnectAccountId?: string; label: string; className?: string; setupHref?: string }) {
+export function ConnectButton({ brandId, provider, backend = "native", loginMethod, reconnectAccountId, label, className = "primary small", setupHref }: { brandId: string; provider: string; backend?: "native" | "zernio" | "superclerk"; loginMethod?: string; reconnectAccountId?: string; label: string; className?: string; setupHref?: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const router = useRouter();
