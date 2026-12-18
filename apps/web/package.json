@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate --schema ../../packages/db/prisma/schema.prisma && next build",
+    "build": "prisma generate --schema ../../packages/db/prisma/schema.prisma && node ../../scripts/preview-migrate.mjs && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:e2e": "playwright test"

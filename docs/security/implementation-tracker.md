@@ -77,6 +77,10 @@ security architecture diagrams.
 3. **Repository visibility** — decide whether the GitHub repository becomes private.
 4. **Mail service** for password-reset e-mails — choose one (several have free tiers) or accept
    database-administrator recovery.
-5. **Staging database** for preview builds — approve a second Supabase project or a separate
-   schema in the existing one.
+5. ~~**Staging database** for preview builds~~ — done 18 Dec 2026: Neon Free `igerald-staging`
+   (fra1), connected through the Vercel integration to the **Preview** environment only. Preview has
+   its own AUTH_SECRET / TOKEN_ENCRYPTION_KEY / CRON_SECRET; production variables unchanged
+   (checked by name and date). Preview builds run `scripts/preview-migrate.mjs`, which applies
+   migrations only when VERCEL_ENV=preview and refuses any Supabase host. The database marks itself
+   `env.name=preview` on first use, so it can never be mistaken for production.
 6. **Old preview deployments** — delete those created before 18 Nov in the Vercel dashboard.
