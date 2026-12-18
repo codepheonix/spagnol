@@ -155,7 +155,13 @@ describe("publishing", () => {
   it("validates each network's rules before anything is sent", async () => {
     const issues = async (p: AccountContext["provider"], t: TargetPost) => (await getAdapter(p, "brightbean").validatePost(ctx(p), t)).issues.map((i) => i.code);
     expect(await issues("instagram", target())).toContain("media_required");
-    expect(await issues("tiktok", target())).toEqual(expect.arrayContaining(["video_required", "tiktok_privacy"]));
+    expect(await issues("tiktok", target())).toEqual(expect.arrayContaining(["media_required", "tiktok_privacy"]));
+    const photo: MediaRef = { id: "i", filename: "a.jpg", mimeType: "image/jpeg", sizeBytes: 5, read: async () => Buffer.alloc(5) };
+    expect(await issues("tiktok", target({ media: [photo, photo], overrides: { tiktok: { privacyLevel: "SELF_ONLY" } } }))).toEqual([]);
+    expect(await issues("tiktok", target({ media: [photo, video()], overrides: { tiktok: { privacyLevel: "SELF_ONLY" } } }))).toContain("tiktok_mix");
+    // A channel's own limits (imported from BrightBean) win over the defaults.
+    const tight = { ...ctx(), metadata: { brightbean: { capabilities: { charLimit: 10, mediaRequired: null } } } };
+    expect((await getAdapter("linkedin", "brightbean").validatePost(tight, target())).issues.map((i) => i.code)).toContain("too_long");
     expect(await issues("youtube", target({ media: [video()] }))).toContain("title_required");
     expect(await issues("linkedin", target({ body: "x".repeat(3001) }))).toContain("too_long");
     expect(await issues("linkedin", target())).toEqual([]);

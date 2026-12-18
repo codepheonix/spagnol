@@ -44,7 +44,8 @@ const SPECS: Partial<Record<ProviderId, Spec>> = {
   instagram: { charLimit: 2200, media: "visual", maxImages: 10, maxVideoBytes: GIB, caps: { publish_text: "unsupported", publish_image: "supported", publish_video: "supported", publish_carousel: "supported", publish_story: "supported", first_comment: "supported" } },
   threads: { charLimit: 500, media: null, maxImages: 20, maxVideoBytes: GIB, caps: { publish_text: "supported", publish_image: "supported", publish_video: "supported", publish_carousel: "supported", first_comment: "supported" } },
   linkedin: { charLimit: 3000, media: null, maxImages: 20, maxVideoBytes: 500 * MIB, caps: { publish_text: "supported", publish_image: "supported", publish_video: "supported", publish_carousel: "supported", first_comment: "supported" } },
-  tiktok: { charLimit: 2200, media: "video", maxImages: 0, maxVideoBytes: 3 * GIB, caps: { publish_text: "unsupported", publish_image: "unsupported", publish_video: "supported" } },
+  // Live service (18 Dec 2026): one video, or a photo carousel of up to 35 images (the docs' table still says video only).
+  tiktok: { charLimit: 2200, media: "visual", maxImages: 35, maxVideoBytes: 3 * GIB, caps: { publish_text: "unsupported", publish_image: "supported", publish_carousel: "supported", publish_video: "supported" } },
   youtube: { charLimit: 5000, media: "video", maxImages: 0, maxVideoBytes: 3 * GIB, caps: { publish_text: "unsupported", publish_image: "unsupported", publish_video: "supported", publish_short: "supported" } },
   pinterest: { charLimit: 800, media: "visual", maxImages: 1, maxVideoBytes: 2 * GIB, caps: { publish_text: "unsupported", publish_image: "supported", publish_video: "supported", publish_link: "supported" } },
   bluesky: { charLimit: 300, media: null, maxImages: 4, maxVideoBytes: 50 * MIB, caps: { publish_text: "supported", publish_image: "supported", publish_video: "supported", first_comment: "supported" } },
@@ -155,14 +156,19 @@ export function makeBrightBeanAdapter(provider: ProviderId): SocialAdapter {
       return { ok: true, status: "healthy", details: { handle: ch.handle, platform: ch.platform } };
     },
 
-    async validatePost(_ctx, t): Promise<ValidationResult> {
+    async validatePost(ctx, t): Promise<ValidationResult> {
       const issues: ValidationIssue[] = [];
+      // The channel itself is the authority: limits imported from BrightBean win over the defaults.
+      const live = ((ctx.metadata as Record<string, any>)?.brightbean?.capabilities ?? {}) as BrightBeanChannel["capabilities"];
+      const charLimit = typeof live.charLimit === "number" ? live.charLimit : spec.charLimit;
+      const mediaRequired = live.mediaRequired !== undefined ? live.mediaRequired : spec.media;
       const images = t.media.filter((m) => m.mimeType.startsWith("image/"));
       const videos = t.media.filter((m) => m.mimeType.startsWith("video/"));
       const caption = t.link && provider !== "pinterest" && !t.body.includes(t.link) ? `${t.body}\n\n${t.link}` : t.body;
-      if (caption.length > spec.charLimit) issues.push({ level: "error", code: "too_long", message: `${provider} takes at most ${spec.charLimit} characters (this is ${caption.length}).` });
-      if (spec.media === "video" && videos.length !== 1) issues.push({ level: "error", code: "video_required", message: `${provider} needs exactly one video.` });
-      if (spec.media === "visual" && t.media.length === 0) issues.push({ level: "error", code: "media_required", message: `${provider} needs an image or a video.` });
+      if (caption.length > charLimit) issues.push({ level: "error", code: "too_long", message: `${provider} takes at most ${charLimit} characters (this is ${caption.length}).` });
+      if (mediaRequired === "video" && videos.length !== 1) issues.push({ level: "error", code: "video_required", message: `${provider} needs exactly one video.` });
+      if (mediaRequired === "visual" && t.media.length === 0) issues.push({ level: "error", code: "media_required", message: `${provider} needs an image or a video.` });
+      if (provider === "tiktok" && videos.length && images.length) issues.push({ level: "error", code: "tiktok_mix", message: "A TikTok post is one video or a set of photos, not both." });
       if (images.length > spec.maxImages) issues.push({ level: "error", code: "too_many_images", message: `${provider} takes at most ${spec.maxImages} images.` });
       if (videos.length > 1) issues.push({ level: "error", code: "too_many_videos", message: "One video per post." });
       for (const v of videos) if (spec.maxVideoBytes && v.sizeBytes > spec.maxVideoBytes) issues.push({ level: "error", code: "video_too_large", message: `The video is larger than ${provider} accepts.` });

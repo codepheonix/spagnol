@@ -61,10 +61,10 @@ encrypted in `BrightBeanConnection`.
 
 | Network (BrightBean) | Publish | Analytics | Comments / DMs | Status |
 |---|---|---|---|---|
-| Instagram | image, video/reel, carousel, story | yes | ❌ not in the API | MOCK TESTED; account authorized by founder in BrightBean, not API-verified |
-| Facebook | text, image, video/reel, story | yes | ❌ | MOCK TESTED; sign-in confirmed to use BrightBean's own Meta app |
-| LinkedIn (profile; pages as `linkedin` too) | text, image, video | profile: no aggregate analytics | ❌ | MOCK TESTED; sign-in confirmed on LinkedIn's own page |
-| TikTok | one video, privacy level required | yes | ❌ | MOCK TESTED; not tried live |
+| Instagram | image, video/reel, carousel, story | yes (live: followers, reach, impressions) | ❌ not in the API | Account listing and analytics LIVE (read-only); publishing MOCK TESTED |
+| Facebook | text, image, video/reel, story | yes | ❌ | MOCK TESTED; BrightBean's own Meta app confirmed; no Facebook channel connected yet |
+| LinkedIn (profile; pages as `linkedin` too) | text, image, video | profile: no aggregate analytics | ❌ | Account listing LIVE (read-only); publishing MOCK TESTED |
+| TikTok | one video or up to 35 photos, privacy level required | yes | ❌ | Account listing and creator info LIVE (read-only); publishing MOCK TESTED |
 | YouTube, Threads, Pinterest, Bluesky, Google Business | per platforms.md | yes (Bluesky no) | ❌ | MOCK TESTED |
 
 Limits (BrightBean): 120 writes/min, 300 reads/min per credential; daily caps per channel (Instagram 25,
@@ -72,7 +72,7 @@ TikTok 15, LinkedIn 100, Facebook 200, YouTube 50). Uploads ≤ 64 MiB images, �
 Known gap: the publish job reads the whole media file into memory before the part upload — fine for short
 videos; very large files need a worker with more memory. Comment-to-DM stays on the native Meta route;
 BrightBean's inbox tools need its Chat product (free: 25 contacts/month, 2 channels, 4 automations).
-Tests: `brightbean.test.ts` in integrations (16) and core (7) — stand-in server, not LIVE_VERIFIED.
+Tests: `brightbean.test.ts` in integrations (16) and core (7) — stand-in server. Live read-only evidence: `docs/test-evidence/2026-12-18-brightbean-live-read-only.md`.
 
 ## Internal provider interface (what the unified platform calls)
 
