@@ -21,8 +21,8 @@ about ten minutes, and is done once for all brands.
    *Add all required permissions* (`instagram_basic`, `instagram_content_publish`, …).
    Meta allows one Instagram setup per app; "API setup with Instagram Login" needs a second app.
 7. **Facebook Login for Business → Settings → Valid OAuth Redirect URIs**:
-   - `https://spagnol-social-manager.vercel.app/api/oauth/facebook/callback`
-   - `https://spagnol-social-manager.vercel.app/api/oauth/instagram/callback`
+   - `https://igerald-social-manager.vercel.app/api/oauth/facebook/callback`
+   - `https://igerald-social-manager.vercel.app/api/oauth/instagram/callback`
 8. **Leave the app in Development mode for the first test.** Only people with a role on the app can
    sign in, so press Connect with the Facebook profile that created the app (or one added under
    App roles that accepted the invitation) and that may publish on the Page — Page access alone does
@@ -46,7 +46,7 @@ Source: <https://developers.facebook.com/documentation/development/build-and-tes
 - **Live mode (posts visible to everyone)**: Meta says to switch only after testing and App Review,
   because in Live mode only permissions approved through App Review can be requested. Before
   switching, set Privacy policy URL and User data deletion to
-  `https://spagnol-social-manager.vercel.app/privacy`.
+  `https://igerald-social-manager.vercel.app/privacy`.
 - **Clients signing in with their own Facebook**: each permission needs **Advanced Access**
   (**App Review** + **Business Verification**). Until then a client can be connected only if their
   Facebook profile is added under **App roles**.
@@ -55,7 +55,7 @@ Source: <https://developers.facebook.com/documentation/development/build-and-tes
 ## Comment → DM (private replies) and webhooks
 See `docs/meta-comment-dm.md`: permissions to add (`instagram_manage_comments`, `pages_manage_metadata`,
 `pages_messaging`, …), the one-time **Reconnect** that grants them, the webhook callback
-`https://spagnol-social-manager.vercel.app/api/webhooks/meta` + verify token (shown on the setup page),
+`https://igerald-social-manager.vercel.app/api/webhooks/meta` + verify token (shown on the setup page),
 the Development-mode test with an Instagram Tester account, and the App Review step live `comments`
 webhooks require. The per-minute poll keeps the rule working before that approval.
 

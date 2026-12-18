@@ -29,7 +29,7 @@ select cron.schedule(
   '* * * * *',
   $job$
   select net.http_post(
-    url := 'https://spagnol-social-manager.vercel.app/api/jobs/tick?budgetMs=40000',
+    url := 'https://igerald-social-manager.vercel.app/api/jobs/tick?budgetMs=40000',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'sm_tick_token')
