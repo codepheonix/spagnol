@@ -40,7 +40,9 @@
     "overrides": {
       "next>postcss": "^8.5.33",
       "@vercel/cli-config>zod": "^4.6.7",
-      "@prisma/config>deepmerge-ts": "^8.0.0"
+      "@prisma/config>deepmerge-ts": "^8.0.0",
+      "cross-spawn@7": "^7.1.2",
+      "@prisma/config>effect": "^3.22.1"
     }
   }
 }
