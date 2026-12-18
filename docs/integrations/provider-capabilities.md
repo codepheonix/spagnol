@@ -39,6 +39,41 @@ Uses your Zernio API key (stored encrypted from Settings). Connect = Zernio-host
 
 Zernio pricing (Build plan): 2 accounts free; 3–10 accounts $6/mo each; ads $0.01 per active ad/month after 500 free; messaging first 10,000 sent/month free.
 
+## BrightBean Platform (`packages/integrations/src/brightbean`, preferred provider, replaceable)
+
+Added 18 Dec 2026 on branch `brightbean-integration`. Hosted BrightBean Platform (platform.brightbean.xyz),
+not the self-hosted Studio API and not the Intelligence API. One connection per iGerald workspace, stored
+encrypted in `BrightBeanConnection`.
+
+- **Connect with BrightBean** (primary): OAuth discovery → dynamic client registration (public client,
+  exact https callback `/api/brightbean/callback`) → authorization code + PKCE S256 → MCP with the access
+  token. Access 1 h; refresh 30 days, rotating — refreshes are serialized with a row lock. The single-use
+  state binds the workspace and the signed-in user. OAuth tokens do not work on BrightBean's REST API, so
+  every call goes through MCP.
+- **API key** (alternative): a `bb_live_…` workspace key, recent sign-in required, checked before saving.
+- **Channels**: imported with `social_list_accounts`; connecting a new network happens in BrightBean (its
+  API has no connect endpoint), then Synchronize. Channels no longer shared are marked disconnected, never deleted.
+- **Publishing**: iGerald's queue stays the scheduling authority. When due: media upload in parts straight to
+  BrightBean storage → `social_create_draft` → `social_publish_now`, idempotency keys derived from our
+  PublishAttempt key. A post sent to BrightBean Review (`pending_approval`) is reported as processing, never
+  as published. Lost results are found again with `social_list_posts`.
+- **Not used**: charged tools (`social_generate_images`, reference drafting) are refused in code.
+
+| Network (BrightBean) | Publish | Analytics | Comments / DMs | Status |
+|---|---|---|---|---|
+| Instagram | image, video/reel, carousel, story | yes | ❌ not in the API | MOCK TESTED; account authorized by founder in BrightBean, not API-verified |
+| Facebook | text, image, video/reel, story | yes | ❌ | MOCK TESTED; sign-in confirmed to use BrightBean's own Meta app |
+| LinkedIn (profile; pages as `linkedin` too) | text, image, video | profile: no aggregate analytics | ❌ | MOCK TESTED; sign-in confirmed on LinkedIn's own page |
+| TikTok | one video, privacy level required | yes | ❌ | MOCK TESTED; not tried live |
+| YouTube, Threads, Pinterest, Bluesky, Google Business | per platforms.md | yes (Bluesky no) | ❌ | MOCK TESTED |
+
+Limits (BrightBean): 120 writes/min, 300 reads/min per credential; daily caps per channel (Instagram 25,
+TikTok 15, LinkedIn 100, Facebook 200, YouTube 50). Uploads ≤ 64 MiB images, ≤ 3 GiB video.
+Known gap: the publish job reads the whole media file into memory before the part upload — fine for short
+videos; very large files need a worker with more memory. Comment-to-DM stays on the native Meta route;
+BrightBean's inbox tools need its Chat product (free: 25 contacts/month, 2 channels, 4 automations).
+Tests: `brightbean.test.ts` in integrations (16) and core (7) — stand-in server, not LIVE_VERIFIED.
+
 ## Internal provider interface (what the unified platform calls)
 
 The master prompt's conceptual operations map to the adapter contract in

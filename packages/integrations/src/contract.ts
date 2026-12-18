@@ -24,7 +24,7 @@ export type ProviderId =
   | "whatsapp"
   | "snapchat";
 
-export type AdapterBackend = "native" | "zernio";
+export type AdapterBackend = "native" | "zernio" | "brightbean";
 
 export type Capability =
   | "connect"

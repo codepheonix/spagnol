@@ -22,3 +22,4 @@ export * from "./security-center";
 export * from "./ai-providers";
 export * from "./brain";
 export * from "./handlers";
+export * from "./brightbean";

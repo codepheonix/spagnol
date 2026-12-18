@@ -5,6 +5,7 @@ import { discordAdapter } from "./discord/index";
 import { slackAdapter } from "./slack/index";
 import { facebookAdapter, instagramAdapter } from "./meta/index";
 import { makeZernioAdapter, ZERNIO_PLATFORM_MAP } from "./zernio/adapter";
+import { brightBeanDescriptors, brightBeanSupports, makeBrightBeanAdapter } from "./brightbean/adapter";
 
 export const PROVIDER_IDS: ProviderId[] = ["facebook", "instagram", "threads", "youtube", "linkedin", "tiktok", "pinterest", "x", "reddit", "bluesky", "googlebusiness", "telegram", "discord", "slack", "whatsapp", "snapchat"];
 
@@ -37,8 +38,17 @@ function planned(id: ProviderId, displayName: string, docsUrl: string, requiredE
 }
 
 const zernioCache = new Map<ProviderId, SocialAdapter>();
+const brightBeanCache = new Map<ProviderId, SocialAdapter>();
 
 export function getAdapter(provider: ProviderId, backend: AdapterBackend): SocialAdapter {
+  if (backend === "brightbean") {
+    let a = brightBeanCache.get(provider);
+    if (!a) {
+      a = makeBrightBeanAdapter(provider);
+      brightBeanCache.set(provider, a);
+    }
+    return a;
+  }
   if (backend === "zernio") {
     let a = zernioCache.get(provider);
     if (!a) {
@@ -67,9 +77,12 @@ export function listDescriptors(): ProviderDescriptor[] {
     const native = NATIVE[id]?.descriptor ?? NATIVE_PLANNED[id];
     if (native) out.push(native);
     if (ZERNIO_PLATFORM_MAP[id]) out.push(getAdapter(id, "zernio").descriptor);
+    if (brightBeanSupports(id)) out.push(getAdapter(id, "brightbean").descriptor);
   }
   return out;
 }
+
+export { brightBeanDescriptors, brightBeanSupports };
 
 /** Environment-only check (core's providerAppStatus also looks at the encrypted in-app setup). */
 export function nativeEnvMissing(descriptor: ProviderDescriptor): string[] {

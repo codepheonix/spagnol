@@ -143,6 +143,7 @@ model Brand {
   posts          Post[]
   scheduleSlots  ScheduleSlot[]
   oauthStates    OAuthState[]
+  brightBean     BrightBeanConnection?
   inboxThreads   InboxThread[]
   comments       Comment[]
   reviews        Review[]
@@ -168,6 +169,7 @@ model Brand {
 enum AdapterBackend {
   native
   zernio
+  brightbean
 }
 
 enum ConnectionStatus {
@@ -241,6 +243,33 @@ model OAuthState {
   expiresAt    DateTime
   consumedAt   DateTime?
   createdAt    DateTime  @default(now())
+}
+
+// One BrightBean Platform connection per workspace (BrightBean workspace ↔ iGerald workspace).
+// `method`: oauth (MCP sign-in, tokens rotate) | api_key (workspace key, the alternative).
+// Secrets live only in the encrypted blob; nothing here is ever sent to the browser.
+model BrightBeanConnection {
+  id               String    @id @default(cuid())
+  brandId          String    @unique
+  brand            Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  method           String
+  connectedById    String
+  bbWorkspaceId    String?
+  bbWorkspaceName  String?
+  permissions      String[]  @default([])
+  ciphertext       String
+  iv               String
+  authTag          String
+  keyVersion       Int       @default(1)
+  accessExpiresAt  DateTime?
+  refreshExpiresAt DateTime?
+  status           String    @default("configured") // configured | operational | limited | needs_reconnect | unavailable
+  lastSyncAt       DateTime?
+  lastSuccessAt    DateTime?
+  lastError        String?
+  lastErrorAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 }
 
 // ---------------------------------------------------------------------------

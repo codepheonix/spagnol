@@ -16,7 +16,7 @@ flowchart TD
   platforms(["Facebook · Instagram · others"]):::external
   analytics["Analytics collection<br/><i>partial</i>"]:::partial
   db[("PostgreSQL: brands, content, leads")]:::implemented
-  postiz["Postiz (candidate)<br/><i>candidate</i>"]:::candidate
+  brightbean["BrightBean (preferred provider)<br/><i>partial</i>"]:::partial
   ui --> auth
   auth --> api
   api --> ai
@@ -31,12 +31,13 @@ flowchart TD
   media --> publishing
   router --> native
   router -.->|"opt-in"| zernio
-  router -.->|"under evaluation"| postiz
+  router -->|"preferred"| brightbean
   publishing --> platforms
   inbox --> platforms
   ads --> platforms
   native --> platforms
   zernio -.-> platforms
+  brightbean --> platforms
   platforms --> analytics
   analytics --> db
   analytics ==>|"evidence (planned)"| ai

@@ -6,6 +6,7 @@ import { api } from "./api";
 import { PLATFORMS, platformById } from "@/lib/platforms";
 import { PlatformMedal } from "./PlatformMedal";
 import { ConnectButton, CredentialsConnect } from "./Connections";
+import { BrightBeanConnectButton, BrightBeanSyncButton, type BrightBeanState } from "./BrightBeanPanel";
 
 type Field = { name: string; label: string; secret?: boolean; placeholder?: string; help?: string };
 export interface CardAccount { id: string; displayName: string; username: string | null; avatarUrl: string | null; status: string; workspaceId: string; workspaceName: string }
@@ -14,6 +15,8 @@ export interface CardState {
   /** How this app connects the platform, or null when no connection exists in the code. */
   connect: null | { kind: "oauth" } | { kind: "credentials"; fields: Field[]; notes?: string };
   viaZernio: boolean;
+  /** BrightBean publishes to this network: connectable without a developer app. */
+  viaBrightBean: boolean;
   accounts: CardAccount[];
 }
 export interface Workspace { id: string; name: string; kind: string }
@@ -37,7 +40,7 @@ function untilt(e: PointerEvent<HTMLElement>) {
   e.currentTarget.style.setProperty("--rx", "0deg");
 }
 
-export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaReady, igLoginReady, zernioReady, openFirst }: { cards: CardState[]; workspaces: Workspace[]; activeWorkspaceId: string | null; metaReady: boolean; igLoginReady: boolean; zernioReady: boolean; openFirst?: string | null }) {
+export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaReady, igLoginReady, zernioReady, openFirst, brightBean = {} }: { brightBean?: Record<string, BrightBeanState>; cards: CardState[]; workspaces: Workspace[]; activeWorkspaceId: string | null; metaReady: boolean; igLoginReady: boolean; zernioReady: boolean; openFirst?: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   // A workspace created inside the dialog is usable at once, before the page data refreshes.
@@ -76,7 +79,8 @@ export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaRea
   const card = cards.find((c) => c.id === open) ?? null;
   const p = open ? platformById(open) : undefined;
   const ws = all.find((w) => w.id === workspaceId);
-  const canConnectOpen = Boolean(card?.connect) || Boolean(card?.viaZernio && zernioReady);
+  const canConnectOpen = Boolean(card?.connect) || Boolean(card?.viaZernio && zernioReady) || Boolean(card?.viaBrightBean);
+  const bbState: BrightBeanState = brightBean[workspaceId] ?? "not_configured";
   const setupHref = "/accounts/setup/meta";
   const isMeta = open === "facebook" || open === "instagram";
 
@@ -86,7 +90,7 @@ export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaRea
         {PLATFORMS.map((pl, i) => {
           const c = cards.find((x) => x.id === pl.id);
           const live = c?.accounts ?? [];
-          const canConnect = Boolean(c?.connect) || Boolean(c?.viaZernio);
+          const canConnect = Boolean(c?.connect) || Boolean(c?.viaZernio) || Boolean(c?.viaBrightBean);
           return (
             <article
               key={pl.id}
@@ -135,7 +139,7 @@ export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaRea
 
             {!canConnectOpen ? (
               <div className="msg info" role="status">
-                <b>{p.note ?? `iGerald has no ${p.name} connection yet.`}</b> Nothing is missing on your side, and no sign-in was attempted. The platforms you can connect today are Instagram, Facebook, Telegram, Bluesky, Discord and Slack.
+                <b>{p.note ?? `iGerald has no ${p.name} connection yet.`}</b> Nothing is missing on your side, and no sign-in was attempted.
               </div>
             ) : all.length === 0 ? (
               <div>
@@ -166,11 +170,41 @@ export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaRea
             )}
             {open === "facebook" && <div className="msg info">Facebook lets apps publish to <b>Pages</b>, not to personal profiles. After you sign in you pick which Pages this workspace manages.</div>}
 
-            {isMeta && !metaReady && !(open === "instagram" && igLoginReady) ? (
+            {card.viaBrightBean && (
+              <div className="route-main">
+                <div className="small" style={{ marginBottom: 6 }}><b>Recommended: through BrightBean</b> — {p.name}&apos;s own sign-in with BrightBean&apos;s approved app. No developer app, no fee on BrightBean&apos;s Free plan.</div>
+                {bbState === "not_configured" ? (
+                  <>
+                    <ol className="steps">
+                      <li>Connect BrightBean to {ws ? <b>{ws.name}</b> : "this workspace"} (sign in or create a free BrightBean account).</li>
+                      <li>In BrightBean, connect {p.name} and tick it for iGerald.</li>
+                      <li>Back here, the account appears under this workspace.</li>
+                    </ol>
+                    <div className="actions"><BrightBeanConnectButton workspaceId={workspaceId} /></div>
+                  </>
+                ) : (
+                  <>
+                    <ol className="steps">
+                      <li>Open BrightBean: Workspace settings → Social Accounts → {p.name} → Connect, and approve on {p.name}&apos;s page.</li>
+                      <li>Make sure the new channel is ticked for iGerald (API &amp; MCP → Connected apps).</li>
+                      <li>Press Synchronize accounts.</li>
+                    </ol>
+                    <div className="actions" style={{ flexWrap: "wrap" }}>
+                      <a className="btn primary" href="https://platform.brightbean.xyz" target="_blank" rel="noopener noreferrer">Open BrightBean</a>
+                      <BrightBeanSyncButton workspaceId={workspaceId} className="" />
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {card.viaBrightBean && !card.connect ? null : isMeta && !metaReady && !(open === "instagram" && igLoginReady) ? (
+              card.viaBrightBean ? null : (
               <div className="msg err">
                 <b>The sign-in page cannot open yet.</b> This installation has not been registered with Meta, so there is no app for Facebook or Instagram to authorise. It is a one-time step and takes about ten minutes.
                 <div style={{ marginTop: 8 }}><Link className="btn small" href={setupHref}>Register the Meta app</Link></div>
               </div>
+              )
             ) : (
               <>
                 <ol className="steps">

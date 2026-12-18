@@ -1,6 +1,6 @@
 import { prisma, type SocialAccount } from "@sm/db";
 import { createOAuthState, createPkcePair, decryptJson, encryptJson, type EncryptedBlob } from "@sm/security";
-import { getAdapter, hasNativeAdapter, isProviderId, OPTIONAL_APP_KEYS, ProviderError, requiredAppKeys, ZernioClient, ZERNIO_PLATFORM_MAP, INSTAGRAM_LOGIN_SCOPES, META_IG_VIA_FACEBOOK_SCOPES, META_PAGE_SCOPES, type AccountContext, type AdapterBackend, type ConnectResult, type ProviderId, type SocialAdapter } from "@sm/integrations";
+import { BRIGHTBEAN_MCP_URL, getAdapter, hasNativeAdapter, isProviderId, OPTIONAL_APP_KEYS, ProviderError, requiredAppKeys, ZernioClient, ZERNIO_PLATFORM_MAP, INSTAGRAM_LOGIN_SCOPES, META_IG_VIA_FACEBOOK_SCOPES, META_PAGE_SCOPES, type AccountContext, type AdapterBackend, type ConnectResult, type ProviderId, type SocialAdapter } from "@sm/integrations";
 import { audit, notify } from "./audit";
 import { getZernioConfig, resolveProviderApp } from "./settings";
 import { enqueue } from "./queue";
@@ -56,6 +56,10 @@ export async function buildAccountContext(account: SocialAccount): Promise<Accou
     const z = await getZernioConfig();
     if (!z) throw new AppError("Zernio API key is not configured. Add it in Settings.", 412, "zernio_not_configured");
     ctx.gateway = { apiKey: z.apiKey, baseUrl: z.baseUrl, profileId: account.gatewayProfileId ?? undefined, accountId: account.gatewayAccountId ?? undefined };
+  }
+  if (account.backend === "brightbean") {
+    const { getBrightBeanBearer } = await import("./brightbean");
+    ctx.gateway = { apiKey: await getBrightBeanBearer(account.brandId), baseUrl: BRIGHTBEAN_MCP_URL, accountId: account.gatewayAccountId ?? account.externalAccountId };
   }
   return ctx;
 }

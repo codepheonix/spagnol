@@ -59,6 +59,15 @@ oauth-security, api-security, ai-agent-security, advertising-security, monitorin
 backup-recovery, penetration-test-readiness, production-readiness, final-security-report, and the
 security architecture diagrams.
 
+## 18 Dec 2026 — BrightBean connection (branch brightbean-integration, not deployed)
+
+- New table `BrightBeanConnection`: RLS on, public roles revoked (migration `20261218190000_brightbean_connection`, rollback in `prisma/rollback/`).
+- OAuth: PKCE S256, single-use state bound to workspace and user, issuer checked, endpoints must stay on BrightBean's host,
+  refresh tokens rotate under a row lock; an ended connection marks the workspace and its accounts for reconnection.
+- Tokens and keys encrypted with `TOKEN_ENCRYPTION_KEY`; status routes never return them. API-key route needs a recent sign-in.
+- `/api/brightbean/callback` is reachable signed out only so it can show a message; it finishes nothing without the starting user's session.
+- Superclerk code removed (commit 1c9f946, never deployed).
+
 ## Needs the owner
 
 1. **Choose a new password** — sign in at the production address; the only screen that opens is
