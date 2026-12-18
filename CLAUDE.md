@@ -13,7 +13,7 @@ It uses each platform's official API. Not a clone of any other product's UI or s
 - Not built yet: organizations with several users, invitations, roles, approvals.
 
 ## Architecture (do not drift)
-- pnpm monorepo. `apps/web` = Next.js 15 App Router (UI + `/api/*` routes). `apps/worker` = always-on job runner.
+- pnpm monorepo. `apps/web` = Next.js 16 App Router (UI + `/api/*` routes). `apps/worker` = always-on job runner.
 - `packages/db` Prisma/PostgreSQL schema. `packages/core` domain services + Postgres job queue. `packages/integrations` provider adapters.
   `packages/security` AES-256-GCM credential encryption, scrypt passwords, JWT sessions, OAuth/PKCE, webhook HMAC. `packages/media` storage drivers (local, supabase-edge, S3-compatible, vercel-blob) + content sniffing. Browser-direct uploads via `/api/media/presign` → signed PUT → `/api/media/:id/finalize`.
 - Queue: Postgres table `Job` claimed with `FOR UPDATE SKIP LOCKED`; retries with backoff + `Retry-After`; dead-letter; orphan-lock reaping.

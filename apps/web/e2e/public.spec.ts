@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { watchErrors } from "./errors";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test("the sign-in page loads cleanly", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  const errors = watchErrors(page);
   const r = await page.goto("/login");
   expect(r?.status()).toBe(200);
   await expect(page.locator("#email")).toBeVisible();

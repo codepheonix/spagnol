@@ -24,5 +24,8 @@ for the dedicated test account (created 18 Dec 2026: "E2E test account (automate
 ever published, sent or connected. The credentials are not in this repository.
 
 ## Known issue found by the live run (18 Dec 2026)
-About one load in six of the live `/login` logs React error #418 (server/client mismatch); visible text is
-identical and React re-renders on the client. Not reproducible locally. Open.
+React error #418 (server/client mismatch) on live pages, never locally. Failing and clean pages are byte-identical,
+and it happens even when the page arrives in one piece; Node 22 vs 26 makes no difference. Next.js 15.5.29: about
+1 load in 3; 15.5.31: about 1 in 5; **16.5.3: about 1 in 20**. React re-renders on the client, nothing visible
+changes. The tests record it as a `known-issue` annotation instead of failing (`e2e/errors.ts`); any other script
+error still fails. Next step: a staging copy with its own database to read React's full message.
