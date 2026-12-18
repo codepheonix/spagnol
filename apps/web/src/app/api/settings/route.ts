@@ -62,6 +62,11 @@ export const POST = handle(async (req) => {
       changed.push("ai.apiKey", "ai.provider", "ai.baseUrl");
     }
   }
+  if (input.aiModel !== undefined && !(input.aiApiKey === "")) {
+    // The model the owner picked (an id listed by the provider, or typed by hand).
+    await setSetting("ai.model", input.aiModel.trim());
+    changed.push("ai.model");
+  }
   if (input.youtubeApiKey !== undefined) {
     // Checked with one cheap call (1 quota unit) before it is saved.
     if (input.youtubeApiKey) {

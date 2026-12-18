@@ -35,8 +35,8 @@ export function AiSettings({ current }: { current: { configured: boolean; provid
     setKey(""); setMsg("Saved. Use Test to check the model answers."); router.refresh();
   });
   const test = () => run("test", async () => {
-    const r = await api<{ reply: string; ms: number; model: string }>("/api/settings/ai/test", { method: "POST" });
-    setMsg(`${r.model} answered in ${(r.ms / 1000).toFixed(1)} s: “${r.reply}”`);
+    const r = await api<{ reply: string; ms: number; model: string }>("/api/settings/ai/test", { method: "POST", json: { model: model.trim() || undefined } });
+    setMsg(`${r.model} answered in ${(r.ms / 1000).toFixed(1)} s: “${r.reply}”.${model.trim() && model.trim() !== current.model ? " Press Save to keep this model." : ""}`);
   });
   const remove = () => { if (window.confirm("Remove the AI key? AI drafts stop until a new key is saved.")) void run("remove", async () => { await api("/api/settings", { method: "POST", json: { aiApiKey: "" } }); setModels(null); setModel(""); router.refresh(); }); };
   const shown = useMemo(() => (models ?? []).filter((m) => !filter || `${m.id} ${m.name}`.toLowerCase().includes(filter.toLowerCase())).slice(0, 400), [models, filter]);
