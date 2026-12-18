@@ -21,7 +21,7 @@
     "@sm/media": "workspace:*",
     "@sm/security": "workspace:*",
     "@xyflow/react": "^12.12.1",
-    "next": "15.5.31",
+    "next": "16.5.3",
     "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",

@@ -12,7 +12,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
-  // The Content Security Policy only lets scripts carrying this response's nonce run (see middleware.ts).
+  // The Content Security Policy only lets scripts carrying this response's nonce run (see proxy.ts).
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang={locale} data-theme="dark" suppressHydrationWarning>

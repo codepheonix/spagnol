@@ -49,7 +49,7 @@ function secure(res: NextResponse, csp: string): NextResponse {
   return res;
 }
 
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const isApi = pathname.startsWith("/api/");
   // API answers are data, never documents: they may load and run nothing.
