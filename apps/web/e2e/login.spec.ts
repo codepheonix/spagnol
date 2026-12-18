@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// These checks are about a visitor who is not signed in.
+test.use({ storageState: { cookies: [], origins: [] } });
+
 test("login page renders and rejects bad credentials", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: /sign in|accedi/i })).toBeVisible();
