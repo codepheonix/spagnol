@@ -6,7 +6,7 @@ import { ZernioClient } from "@sm/integrations";
 import { apiSession, apiUser, handle, json, parseJson, HttpError } from "@/lib/api";
 import { LOCALE_COOKIE } from "@/lib/auth";
 
-const schema = z.object({ zernioApiKey: z.string().max(500).optional(), zernioWebhookSecret: z.string().max(500).optional(), aiApiKey: z.string().max(500).optional(), aiProvider: z.enum(["anthropic", "openrouter", "custom"]).optional(), aiBaseUrl: z.string().max(300).optional(), aiModel: z.string().max(200).optional(), locale: z.enum(["it", "en"]).optional(), timezone: z.string().max(64).optional() });
+const schema = z.object({ zernioApiKey: z.string().max(500).optional(), zernioWebhookSecret: z.string().max(500).optional(), aiApiKey: z.string().max(500).optional(), aiProvider: z.enum(["anthropic", "openrouter", "custom"]).optional(), aiBaseUrl: z.string().max(300).optional(), aiModel: z.string().max(200).optional(), youtubeApiKey: z.string().max(200).optional(), locale: z.enum(["it", "en"]).optional(), timezone: z.string().max(64).optional() });
 
 /** Secrets are write-only: the GET only says whether a value exists. */
 export const GET = handle(async () => {
@@ -29,7 +29,7 @@ export const POST = handle(async (req) => {
   const { user, session } = await apiSession();
   const input = await parseJson(req, schema);
   // Keys and signing secrets: the password must have been entered in this session in the last ten minutes.
-  if ((input.zernioApiKey !== undefined || input.zernioWebhookSecret !== undefined || input.aiApiKey !== undefined || input.aiBaseUrl !== undefined || input.aiProvider !== undefined) && !hasRecentAuth(session)) throw new HttpError(403, "Confirm your password to continue.", "reauth_required");
+  if ((input.zernioApiKey !== undefined || input.zernioWebhookSecret !== undefined || input.aiApiKey !== undefined || input.aiBaseUrl !== undefined || input.aiProvider !== undefined || input.youtubeApiKey !== undefined) && !hasRecentAuth(session)) throw new HttpError(403, "Confirm your password to continue.", "reauth_required");
   const changed: string[] = [];
   if (input.zernioApiKey !== undefined) {
     if (input.zernioApiKey) {
@@ -61,6 +61,15 @@ export const POST = handle(async (req) => {
       if (current && current.provider !== provider && input.aiModel === undefined) await setSetting("ai.model", "");
       changed.push("ai.apiKey", "ai.provider", "ai.baseUrl");
     }
+  }
+  if (input.youtubeApiKey !== undefined) {
+    // Checked with one cheap call (1 quota unit) before it is saved.
+    if (input.youtubeApiKey) {
+      const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=id&chart=mostPopular&maxResults=1&key=${encodeURIComponent(input.youtubeApiKey)}`, { redirect: "error", signal: AbortSignal.timeout(15_000) }).catch(() => null);
+      if (!r || r.status !== 200) throw new HttpError(422, "YouTube refused this key. Check that the YouTube Data API v3 is enabled for it.", "youtube_key_refused");
+    }
+    await setSecretSetting("youtube.apiKey", input.youtubeApiKey || null);
+    changed.push("youtube.apiKey");
   }
   if (input.locale || input.timezone) {
     await prisma.user.update({ where: { id: user.id }, data: { locale: input.locale, timezone: input.timezone } });

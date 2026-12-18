@@ -125,3 +125,68 @@ export async function complete(cfg: AiConfig, input: { system: string; user: str
   if (!text) throw new AppError("The model returned no text.", 502, "ai_empty");
   return text;
 }
+
+export interface ResearchSource { title: string; url: string }
+export interface ResearchResult { text: string; sources: ResearchSource[]; webSearches: number; inputTokens: number; outputTokens: number; webSearchAvailable: boolean }
+
+/**
+ * A research turn: the model may search the web, then answers. Claude uses Anthropic's web search
+ * tool; OpenRouter uses its web plugin. A custom server has no search, so it answers only from
+ * what the request itself carries (YouTube results, the account's own posts).
+ */
+export async function research(cfg: AiConfig, input: { system: string; user: string; maxSearches?: number; maxTokens?: number }): Promise<ResearchResult> {
+  if (!cfg.model) throw new AppError("Choose a model in Settings → AI.", 412, "ai_model_missing");
+  const maxSearches = Math.max(0, Math.min(input.maxSearches ?? 8, 20));
+  const maxTokens = input.maxTokens ?? 8000;
+  const sources = new Map<string, ResearchSource>();
+  const addSource = (url?: string, title?: string) => {
+    if (!url || !/^https?:\/\//.test(url) || sources.has(url)) return;
+    sources.set(url, { url, title: (title || url).slice(0, 200) });
+  };
+
+  if (cfg.provider === "anthropic") {
+    type Block = { type: string; text?: string; content?: unknown; citations?: Array<{ url?: string; title?: string }> };
+    const messages: Array<{ role: string; content: unknown }> = [{ role: "user", content: input.user }];
+    let text = "";
+    let searches = 0;
+    let inTok = 0;
+    let outTok = 0;
+    for (let turn = 0; turn < 4; turn++) {
+      const r = await call<{ content?: Block[]; stop_reason?: string; usage?: { input_tokens?: number; output_tokens?: number; server_tool_use?: { web_search_requests?: number } } }>(cfg, "/messages", {
+        method: "POST",
+        timeoutMs: 240_000,
+        json: { model: cfg.model, max_tokens: maxTokens, system: input.system, messages, ...(maxSearches ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: maxSearches }] } : {}) },
+      });
+      if (r.status !== 200) throw providerError(r.status, r.data);
+      const blocks = r.data?.content ?? [];
+      inTok += r.data?.usage?.input_tokens ?? 0;
+      outTok += r.data?.usage?.output_tokens ?? 0;
+      searches += r.data?.usage?.server_tool_use?.web_search_requests ?? 0;
+      for (const b of blocks) {
+        if (b.type === "text") {
+          text += b.text ?? "";
+          for (const c of b.citations ?? []) addSource(c.url, c.title);
+        }
+        if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const res of b.content as Array<{ url?: string; title?: string }>) addSource(res.url, res.title);
+      }
+      // A long search can pause the turn; sending the partial answer back lets it finish.
+      if (r.data?.stop_reason !== "pause_turn") break;
+      messages.push({ role: "assistant", content: blocks });
+    }
+    if (!text.trim()) throw new AppError("The model returned no text.", 502, "ai_empty");
+    return { text, sources: [...sources.values()], webSearches: searches, inputTokens: inTok, outputTokens: outTok, webSearchAvailable: maxSearches > 0 };
+  }
+
+  const web = cfg.provider === "openrouter" && maxSearches > 0;
+  const r = await call<{ choices?: Array<{ message?: { content?: string; annotations?: Array<{ type?: string; url_citation?: { url?: string; title?: string } }> } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } }>(cfg, "/chat/completions", {
+    method: "POST",
+    timeoutMs: 240_000,
+    json: { model: cfg.model, max_tokens: maxTokens, temperature: 0.6, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], ...(web ? { plugins: [{ id: "web", max_results: maxSearches }] } : {}) },
+  });
+  if (r.status !== 200) throw providerError(r.status, r.data);
+  const msg = r.data?.choices?.[0]?.message;
+  const text = msg?.content?.trim() ?? "";
+  if (!text) throw new AppError("The model returned no text.", 502, "ai_empty");
+  for (const a of msg?.annotations ?? []) if (a.type === "url_citation") addSource(a.url_citation?.url, a.url_citation?.title);
+  return { text, sources: [...sources.values()], webSearches: web ? 1 : 0, inputTokens: r.data?.usage?.prompt_tokens ?? 0, outputTokens: r.data?.usage?.completion_tokens ?? 0, webSearchAvailable: web };
+}

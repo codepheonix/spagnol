@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { api } from "./api";
 import { AiSettings } from "./AiSettings";
 
-export function SettingsForm({ current }: { current: { zernioApiKey: boolean; zernioWebhookSecret: boolean; ai: { configured: boolean; provider: "anthropic" | "openrouter" | "custom" | null; baseUrl: string; model: string }; locale: string; timezone: string } }) {
+export function SettingsForm({ current }: { current: { zernioApiKey: boolean; zernioWebhookSecret: boolean; youtubeApiKey: boolean; ai: { configured: boolean; provider: "anthropic" | "openrouter" | "custom" | null; baseUrl: string; model: string }; locale: string; timezone: string } }) {
   const [f, setF] = useState({ zernioApiKey: "", zernioWebhookSecret: "", aiApiKey: "", locale: current.locale, timezone: current.timezone });
+  const [yt, setYt] = useState("");
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "" });
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -21,6 +22,12 @@ export function SettingsForm({ current }: { current: { zernioApiKey: boolean; ze
         <div className="row" style={{ marginTop: 8 }}><button className="primary" onClick={() => save({ zernioApiKey: f.zernioApiKey || undefined, zernioWebhookSecret: f.zernioWebhookSecret || undefined })}>Save Zernio</button>{current.zernioApiKey && <button className="danger" onClick={() => { if (window.confirm("Remove the Zernio key?")) void save({ zernioApiKey: "" }); }}>Remove key</button>}</div>
       </div>
       <AiSettings current={current.ai} />
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>YouTube research key (optional, free)</h3>
+        <p className="small muted">Lets the content brain read YouTube's most-viewed recent videos in your niche through YouTube's official API. Create a key in Google Cloud Console → APIs → YouTube Data API v3 → Credentials. Status: {current.youtubeApiKey ? <span className="badge ok">configured</span> : <span className="badge">not set</span>}</p>
+        <label>API key</label><input type="password" value={yt} onChange={(e) => setYt(e.target.value)} autoComplete="off" placeholder={current.youtubeApiKey ? "•••••• (leave empty to keep)" : "AIza…"} />
+        <div className="row" style={{ marginTop: 8 }}><button className="primary" disabled={!yt} onClick={() => { void save({ youtubeApiKey: yt }); setYt(""); }}>Save YouTube key</button>{current.youtubeApiKey && <button className="danger" onClick={() => { if (window.confirm("Remove the YouTube key?")) void save({ youtubeApiKey: "" }); }}>Remove key</button>}</div>
+      </div>
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Owner</h3>
         <div className="row"><div><label>Language</label><select value={f.locale} onChange={(e) => setF({ ...f, locale: e.target.value })}><option value="en">English</option><option value="it">Italiano</option></select></div><div><label>Timezone</label><input type="text" value={f.timezone} onChange={(e) => setF({ ...f, timezone: e.target.value })} /></div></div>

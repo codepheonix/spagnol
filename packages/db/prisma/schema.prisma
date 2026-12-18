@@ -153,6 +153,8 @@ model Brand {
   privateReplies PrivateReply[]
   contacts       ContactRecord[]
   notifications  Notification[]
+  researchRuns   ResearchRun[]
+  contentIdeas   ContentIdea[]
   jobs           Job[]
   auditLogs      AuditLog[]
 
@@ -775,4 +777,69 @@ model SystemSetting {
   value     Json
   encrypted Boolean  @default(false)
   updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Content brain: research runs (what is working in the niche) and the ideas they produce
+// ---------------------------------------------------------------------------
+
+/// One research pass for a workspace: what the AI looked at, what it concluded, what it cost.
+model ResearchRun {
+  id           String    @id @default(cuid())
+  brandId      String
+  brand        Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  trigger      String    @default("manual") // manual | schedule
+  status       String    @default("queued") // queued | running | done | failed
+  provider     String?
+  model        String?
+  /// What the run asked about (niche, platforms, language), for the record.
+  brief        Json      @default("{}")
+  /// Patterns the AI drew from the sources: hooks, structure, length, captions, times.
+  findings     Json      @default("{}")
+  /// Every source it used: { title, url, kind: web | youtube | own_post, metric? }.
+  sources      Json      @default("[]")
+  webSearches  Int       @default(0)
+  inputTokens  Int       @default(0)
+  outputTokens Int       @default(0)
+  error        String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  ideas        ContentIdea[]
+
+  @@index([brandId, createdAt])
+}
+
+/// A post the brain proposes. Nothing is published until the owner approves it.
+model ContentIdea {
+  id          String       @id @default(cuid())
+  brandId     String
+  brand       Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  runId       String?
+  run         ResearchRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+  /// proposed | approved | rejected | scheduled | posted
+  status      String       @default("proposed")
+  title       String
+  hook        String       @default("")
+  /// Voice-over / on-screen script, and scenes [{ seconds, visual, onScreenText, voiceover }].
+  script      String       @default("")
+  scenes      Json         @default("[]")
+  caption     String       @default("")
+  hashtags    String[]     @default([])
+  /// linkedin | instagram | tiktok
+  platforms   String[]     @default([])
+  /// When to post, per platform: [{ platform, at (UTC ISO) }]. Times are chosen in the workspace's zone.
+  slots       Json         @default("[]")
+  reasoning   String       @default("")
+  sourceUrls  String[]     @default([])
+  /// The finished video (or image), once made or attached.
+  mediaId     String?
+  /// The post created on approval (LinkedIn / Instagram).
+  postId      String?
+  note        String?
+  decidedAt   DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([brandId, status, createdAt])
 }

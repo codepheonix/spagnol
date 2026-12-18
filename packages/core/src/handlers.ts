@@ -9,6 +9,7 @@ import { processWebhookEventJob } from "./webhooks";
 import { cleanupOrphanMedia } from "./media";
 import { syncAdAccounts } from "./ads";
 import { ensurePollingArmed, pollPrivateReplyRulesJob, sendPrivateReplyJob } from "./private-replies";
+import { armWeeklyResearch, researchJob, weeklyResearchJob } from "./brain";
 
 let registered = false;
 
@@ -39,6 +40,8 @@ export function registerAllHandlers(): void {
   registerJobHandler("cleanup_media", async () => ({ removed: await cleanupOrphanMedia() }));
   registerJobHandler("send_private_reply", async (job) => sendPrivateReplyJob(String((job.payload as { privateReplyId: string }).privateReplyId), job.attempts));
   registerJobHandler("poll_private_reply_rules", async () => pollPrivateReplyRulesJob());
+  registerJobHandler("brain_research", async (job) => researchJob(String((job.payload as { runId: string }).runId)));
+  registerJobHandler("brain_weekly", async (job) => weeklyResearchJob(String((job.payload as { brandId: string }).brandId)));
 
   /** Periodic fan-out: health + analytics + inbox for every connected account; also re-arms itself. */
   registerJobHandler("periodic_sync", async (job) => {
@@ -69,6 +72,8 @@ export function registerAllHandlers(): void {
     }
     // Comment → DM poll (one job per minute while any rule is on); re-armed here in case it ever stopped.
     if (await prisma.automationRule.count({ where: { enabled: true } })) await ensurePollingArmed();
+    // Content brain: one research run per workspace per week, for workspaces that switched it on.
+    await armWeeklyResearch();
     const interval = Number((job.payload as { intervalMinutes?: number }).intervalMinutes ?? 60);
     await enqueue("periodic_sync", { intervalMinutes: interval }, { runAt: new Date(Date.now() + interval * 60_000), dedupeKey: `periodic_sync:${hour + 1}`, once: true });
     // Housekeeping: finished job rows and used sign-in states are only history after a week.

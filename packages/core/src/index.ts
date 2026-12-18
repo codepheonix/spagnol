@@ -20,4 +20,5 @@ export * from "./mailer";
 export * from "./environment";
 export * from "./security-center";
 export * from "./ai-providers";
+export * from "./brain";
 export * from "./handlers";
