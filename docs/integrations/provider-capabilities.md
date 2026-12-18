@@ -39,31 +39,6 @@ Uses your Zernio API key (stored encrypted from Settings). Connect = Zernio-host
 
 Zernio pricing (Build plan): 2 accounts free; 3–10 accounts $6/mo each; ads $0.01 per active ad/month after 500 free; messaging first 10,000 sent/month free.
 
-## Superclerk gateway (`packages/integrations/src/superclerk`, optional, replaceable)
-
-Added 18 Dec 2026. Uses the owner's Superclerk API key (Settings → Superclerk, stored encrypted, checked with
-`GET /v1/social/accounts` before saving). The person connecting needs no developer app and no Superclerk
-account: Connect creates a hosted connect link (`POST /v1/connect/links`, `externalReference` = our single-use
-OAuth state, `Idempotency-Key`), and on return the server reads the link back and refuses it unless the
-reference matches and the status is `succeeded`. Nothing secret is stored per account; the account row keeps
-Superclerk's account id. Publish = `POST /v1/social/posts` with `publishNow`, media through reserve → PUT → confirm,
-the publish idempotency key sent as `Idempotency-Key`. `awaiting_creator` → processing, `outcome_unknown` → unknown
-(the owner reviews; never re-sent blindly).
-
-| Platform (Superclerk) | Connect | Publish here | Comments / DMs | Analytics | Status |
-|---|---|---|---|---|---|
-| LinkedIn | ✅ hosted | text, image, video | ❌ | account + post | IMPLEMENTED, not live-tested |
-| Instagram | ✅ hosted | image, reel (media required) | ❌ | account + post | IMPLEMENTED, not live-tested |
-| Facebook Page, Threads, X, Google Business | ✅ hosted | text + media | ❌ | account + post | IMPLEMENTED, not live-tested |
-| YouTube | ✅ hosted | video (AI-made flag on by default) | ❌ | account + post | IMPLEMENTED, not live-tested |
-| TikTok | ✅ hosted | `unsupported` by choice: TikTok posts go to the TikTok folders for manual posting | ❌ | account + post | IMPLEMENTED, not live-tested |
-
-Known gaps: post analytics are keyed by the platform's post id while we store Superclerk's post id, so the
-content brain's own-post learning does not read Superclerk posts yet. Social requests do not work in Superclerk
-agency client workspaces, so one Superclerk workspace is used and iGerald's workspaces separate the accounts.
-Superclerk publishes no per-account caps; its free key has rate limits of 120 requests/minute.
-Tests: `superclerk.test.ts` (stand-in transport — proves our request shapes, not Superclerk's acceptance).
-
 ## Internal provider interface (what the unified platform calls)
 
 The master prompt's conceptual operations map to the adapter contract in

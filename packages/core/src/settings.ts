@@ -44,13 +44,6 @@ export async function getZernioConfig(): Promise<ZernioConfig | null> {
   return { apiKey, baseUrl: process.env.ZERNIO_BASE_URL ?? "https://zernio.com/api", webhookSecret };
 }
 
-/** Superclerk key: Settings page (encrypted in DB) wins over the environment variable. */
-export async function getSuperclerkConfig(): Promise<{ apiKey: string; baseUrl: string } | null> {
-  const apiKey = (await getSecretSetting("superclerk.apiKey")) ?? process.env.SUPERCLERK_API_KEY ?? null;
-  if (!apiKey) return null;
-  return { apiKey, baseUrl: process.env.SUPERCLERK_BASE_URL ?? "https://api.superclerk.com" };
-}
-
 /**
  * The AI settings. Provider: the stored choice, else guessed from the key. No model is assumed:
  * an id that cannot belong to the provider (an OpenRouter-style "vendor/model" on Anthropic) is

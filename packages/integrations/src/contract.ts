@@ -24,7 +24,7 @@ export type ProviderId =
   | "whatsapp"
   | "snapchat";
 
-export type AdapterBackend = "native" | "zernio" | "superclerk";
+export type AdapterBackend = "native" | "zernio";
 
 export type Capability =
   | "connect"
@@ -159,7 +159,7 @@ export interface AccountContext {
   credentials: Record<string, unknown>;
   /** Provider app credentials (app id/secret) resolved by core; needed for token refresh. */
   app?: Record<string, string>;
-  /** Gateway-level config (Zernio or Superclerk API key) when the backend is a gateway. */
+  /** Gateway-level config (e.g. Zernio API key) when backend = zernio. */
   gateway?: { apiKey: string; baseUrl: string; profileId?: string; accountId?: string };
 }
 

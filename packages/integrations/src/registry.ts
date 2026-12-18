@@ -5,7 +5,6 @@ import { discordAdapter } from "./discord/index";
 import { slackAdapter } from "./slack/index";
 import { facebookAdapter, instagramAdapter } from "./meta/index";
 import { makeZernioAdapter, ZERNIO_PLATFORM_MAP } from "./zernio/adapter";
-import { makeSuperclerkAdapter, SUPERCLERK_PLATFORM_MAP } from "./superclerk/adapter";
 
 export const PROVIDER_IDS: ProviderId[] = ["facebook", "instagram", "threads", "youtube", "linkedin", "tiktok", "pinterest", "x", "reddit", "bluesky", "googlebusiness", "telegram", "discord", "slack", "whatsapp", "snapchat"];
 
@@ -38,18 +37,8 @@ function planned(id: ProviderId, displayName: string, docsUrl: string, requiredE
 }
 
 const zernioCache = new Map<ProviderId, SocialAdapter>();
-const superclerkCache = new Map<ProviderId, SocialAdapter>();
 
 export function getAdapter(provider: ProviderId, backend: AdapterBackend): SocialAdapter {
-  if (backend === "superclerk") {
-    if (!SUPERCLERK_PLATFORM_MAP[provider]) throw new Error(`Superclerk does not connect ${provider}.`);
-    let a = superclerkCache.get(provider);
-    if (!a) {
-      a = makeSuperclerkAdapter(provider);
-      superclerkCache.set(provider, a);
-    }
-    return a;
-  }
   if (backend === "zernio") {
     let a = zernioCache.get(provider);
     if (!a) {
@@ -77,7 +66,6 @@ export function listDescriptors(): ProviderDescriptor[] {
   for (const id of PROVIDER_IDS) {
     const native = NATIVE[id]?.descriptor ?? NATIVE_PLANNED[id];
     if (native) out.push(native);
-    if (SUPERCLERK_PLATFORM_MAP[id]) out.push(getAdapter(id, "superclerk").descriptor);
     if (ZERNIO_PLATFORM_MAP[id]) out.push(getAdapter(id, "zernio").descriptor);
   }
   return out;
@@ -96,8 +84,3 @@ export function requiredAppKeys(descriptor: ProviderDescriptor, loginMethod?: st
 
 /** Optional app settings passed through to adapters when present. */
 export const OPTIONAL_APP_KEYS = ["META_LOGIN_CONFIG_ID", "META_EXTENDED_SCOPES"];
-
-/** The gateways that can connect a platform, cheapest first. */
-export function gatewaysFor(provider: ProviderId): Array<"superclerk" | "zernio"> {
-  return [...(SUPERCLERK_PLATFORM_MAP[provider] ? (["superclerk"] as const) : []), ...(ZERNIO_PLATFORM_MAP[provider] ? (["zernio"] as const) : [])];
-}
