@@ -48,9 +48,9 @@ function stub() {
         const f = Object.fromEntries(new URLSearchParams(String(init.body)));
         tokenCalls.push(f);
         if (f.token) return new Response("", { status: 200 }); // revocation
-        if (f.grant_type === "authorization_code") return new Response(JSON.stringify({ access_token: "A0", refresh_token: "R0", expires_in: 3600, scope: "read create_posts publish_directly" }));
+        if (f.grant_type === "authorization_code") return new Response(JSON.stringify({ access_token: "ACCESS-TOKEN-FIRST", refresh_token: "REFRESH-TOKEN-FIRST", expires_in: 3600, scope: "read create_posts publish_directly" }));
         if (refreshDelayMs) await new Promise((r) => setTimeout(r, refreshDelayMs));
-        if (f.refresh_token !== `R${rotation}`) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
+        if (f.refresh_token !== (rotation === 0 ? "REFRESH-TOKEN-FIRST" : `R${rotation}`)) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
         rotation++;
         return new Response(JSON.stringify({ access_token: `A${rotation}`, refresh_token: `R${rotation}`, expires_in: 3600 }));
       }
@@ -128,7 +128,7 @@ describe.skipIf(!dbOk)("BrightBean connection per workspace", () => {
     expect(r).toMatchObject({ brandId: brandA, imported: 2, skipped: ["mastodon @g@mastodon.social"] });
     const c = await prisma.brightBeanConnection.findUniqueOrThrow({ where: { brandId: brandA } });
     expect(c.method).toBe("oauth");
-    expect(JSON.stringify(c)).not.toMatch(/A0|R0/);
+    expect(JSON.stringify(c)).not.toMatch(/ACCESS-TOKEN-FIRST|REFRESH-TOKEN-FIRST/);
     expect(tokenCalls[0]).toMatchObject({ grant_type: "authorization_code", code: "C", client_id: "client-1" });
     expect(tokenCalls[0]!.code_verifier).toBeTruthy();
     const accs = await prisma.socialAccount.findMany({ where: { brandId: brandA, backend: "brightbean" }, orderBy: { provider: "asc" } });
@@ -185,7 +185,7 @@ describe.skipIf(!dbOk)("BrightBean connection per workspace", () => {
     await bb.completeBrightBeanConnect({ state: await connectA(), code: "C" }, owner);
     tokenCalls = [];
     await bb.disconnectBrightBean(owner, brandA);
-    expect(tokenCalls).toEqual([expect.objectContaining({ token: "R0", client_id: "client-1" })]);
+    expect(tokenCalls).toEqual([expect.objectContaining({ token: "REFRESH-TOKEN-FIRST", client_id: "client-1" })]);
     expect(await prisma.brightBeanConnection.findUnique({ where: { brandId: brandA } })).toBeNull();
     expect(await prisma.socialAccount.count({ where: { brandId: brandA, backend: "brightbean", status: { not: "disconnected" } } })).toBe(0);
     expect(await prisma.socialAccount.count({ where: { brandId: brandA, backend: "brightbean" } })).toBe(2);
