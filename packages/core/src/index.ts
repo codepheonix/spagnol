@@ -19,4 +19,5 @@ export * from "./account-security";
 export * from "./mailer";
 export * from "./environment";
 export * from "./security-center";
+export * from "./ai-providers";
 export * from "./handlers";

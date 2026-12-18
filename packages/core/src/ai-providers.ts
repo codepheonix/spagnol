@@ -1,0 +1,127 @@
+/**
+ * AI providers. The owner brings any key:
+ *   - anthropic:  a Claude API key (sk-ant-…), called through Anthropic's Messages API.
+ *   - openrouter: an OpenRouter key (sk-or-…), hundreds of models, open and closed.
+ *   - custom:     any OpenAI-compatible server (Together, Groq, DeepInfra, Featherless, a model
+ *                 server of your own, …) at an https address you give, with its key.
+ *
+ * Whatever model answers, the app only ever uses the text as a draft that a person reviews: no
+ * provider is given a tool to publish, message, change settings or spend.
+ *
+ * A custom address is user-supplied, so every call to it passes the public-address guard (https,
+ * public host name, no private network), refuses redirects, times out and caps the answer size.
+ */
+import { assertPublicHttpsUrl, readLimited } from "@sm/integrations";
+import { AppError } from "./connections";
+
+export type AiProvider = "anthropic" | "openrouter" | "custom";
+export const AI_PROVIDERS: AiProvider[] = ["anthropic", "openrouter", "custom"];
+export interface AiConfig { provider: AiProvider; apiKey: string; baseUrl: string; model: string }
+export interface AiModel { id: string; name: string; contextLength: number | null }
+
+const ANTHROPIC = "https://api.anthropic.com/v1";
+const OPENROUTER = "https://openrouter.ai/api/v1";
+const ANTHROPIC_VERSION = "2023-06-01";
+const MAX_ANSWER = 8 * 1024 * 1024; // model lists can be large
+const isProvider = (v: unknown): v is AiProvider => typeof v === "string" && (AI_PROVIDERS as string[]).includes(v);
+
+/** Guesses the provider from the key's prefix. Unknown prefixes are "custom" (they need an address). */
+export function detectProvider(apiKey: string): AiProvider {
+  const k = apiKey.trim();
+  if (k.startsWith("sk-ant-")) return "anthropic";
+  if (k.startsWith("sk-or-")) return "openrouter";
+  return "custom";
+}
+
+/** The address requests go to. Fixed for the two known providers; checked for a custom one. */
+export async function resolveBaseUrl(provider: AiProvider, customBase: string | null | undefined): Promise<string> {
+  if (provider === "anthropic") return ANTHROPIC;
+  if (provider === "openrouter") return OPENROUTER;
+  if (!customBase) throw new AppError("Enter the address of the AI server (for example https://api.together.xyz/v1).", 422, "ai_base_required");
+  const url = await assertPublicHttpsUrl(customBase.trim()).catch((e: Error) => {
+    throw new AppError(e.message, 422, "ai_base_rejected");
+  });
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+}
+
+export function normaliseProvider(v: unknown, apiKey?: string | null): AiProvider {
+  if (isProvider(v)) return v;
+  return apiKey ? detectProvider(apiKey) : "openrouter";
+}
+
+async function call<T>(cfg: Pick<AiConfig, "provider" | "apiKey" | "baseUrl">, path: string, init: { method: "GET" | "POST"; json?: unknown; timeoutMs?: number }): Promise<{ status: number; data: T }> {
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (cfg.provider === "anthropic") {
+    headers["x-api-key"] = cfg.apiKey;
+    headers["anthropic-version"] = ANTHROPIC_VERSION;
+  } else {
+    headers.authorization = `Bearer ${cfg.apiKey}`;
+    if (cfg.provider === "openrouter") {
+      headers["http-referer"] = process.env.PUBLIC_APP_URL ?? "http://localhost:3000";
+      headers["x-title"] = "iGerald";
+    }
+  }
+  if (init.json !== undefined) headers["content-type"] = "application/json";
+  let res: Response;
+  try {
+    res = await fetch(`${cfg.baseUrl}${path}`, { method: init.method, headers, body: init.json === undefined ? undefined : JSON.stringify(init.json), redirect: "error", signal: AbortSignal.timeout(init.timeoutMs ?? 60_000) });
+  } catch (err) {
+    const why = (err as Error).name === "TimeoutError" ? "it did not answer in time" : "it could not be reached";
+    throw new AppError(`The AI provider ${why}.`, 502, "ai_unreachable");
+  }
+  const text = new TextDecoder().decode(await readLimited(res, MAX_ANSWER).catch(() => new Uint8Array()));
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data: data as T };
+}
+
+function providerError(status: number, data: unknown): AppError {
+  const d = (data ?? {}) as { error?: { message?: string } | string; message?: string };
+  const msg = (typeof d.error === "string" ? d.error : d.error?.message) ?? d.message ?? `HTTP ${status}`;
+  if (status === 401 || status === 403) return new AppError(`The AI provider refused the key: ${String(msg).slice(0, 200)}`, 422, "ai_key_refused");
+  if (status === 404) return new AppError(`The AI provider does not know this model or address: ${String(msg).slice(0, 200)}`, 422, "ai_not_found");
+  if (status === 429) return new AppError("The AI provider's rate limit or credit was reached. Try again later or check your balance.", 429, "ai_rate_limited");
+  return new AppError(`AI request failed: ${String(msg).slice(0, 200)}`, 502, "ai_error");
+}
+
+/** The models this key can use, read from the provider itself. */
+export async function listModels(cfg: Pick<AiConfig, "provider" | "apiKey" | "baseUrl">): Promise<AiModel[]> {
+  const out: AiModel[] = [];
+  if (cfg.provider === "anthropic") {
+    let after: string | null = null;
+    for (let page = 0; page < 10; page++) {
+      const r: { status: number; data: { data?: Array<{ id: string; display_name?: string }>; has_more?: boolean; last_id?: string } } = await call(cfg, `/models?limit=1000${after ? `&after_id=${encodeURIComponent(after)}` : ""}`, { method: "GET", timeoutMs: 20_000 });
+      if (r.status !== 200) throw providerError(r.status, r.data);
+      for (const m of r.data?.data ?? []) out.push({ id: m.id, name: m.display_name ?? m.id, contextLength: null });
+      if (!r.data?.has_more || !r.data.last_id) break;
+      after = r.data.last_id;
+    }
+  } else {
+    const r = await call<{ data?: Array<{ id: string; name?: string; context_length?: number }> }>(cfg, "/models", { method: "GET", timeoutMs: 20_000 });
+    if (r.status !== 200) throw providerError(r.status, r.data);
+    for (const m of r.data?.data ?? []) if (m?.id) out.push({ id: String(m.id), name: String(m.name ?? m.id), contextLength: typeof m.context_length === "number" ? m.context_length : null });
+  }
+  return out;
+}
+
+/** One chat turn: a system instruction and a user message, text back. */
+export async function complete(cfg: AiConfig, input: { system: string; user: string; maxTokens?: number; temperature?: number; timeoutMs?: number }): Promise<string> {
+  if (!cfg.model) throw new AppError("Choose a model in Settings → AI.", 412, "ai_model_missing");
+  const maxTokens = input.maxTokens ?? 800;
+  if (cfg.provider === "anthropic") {
+    const r = await call<{ content?: Array<{ type: string; text?: string }> }>(cfg, "/messages", { method: "POST", json: { model: cfg.model, max_tokens: maxTokens, system: input.system, messages: [{ role: "user", content: input.user }], temperature: input.temperature ?? 0.7 }, timeoutMs: input.timeoutMs });
+    if (r.status !== 200) throw providerError(r.status, r.data);
+    const text = (r.data?.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
+    if (!text) throw new AppError("The model returned no text.", 502, "ai_empty");
+    return text;
+  }
+  const r = await call<{ choices?: Array<{ message?: { content?: string } }> }>(cfg, "/chat/completions", { method: "POST", json: { model: cfg.model, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], temperature: input.temperature ?? 0.7, max_tokens: maxTokens }, timeoutMs: input.timeoutMs });
+  if (r.status !== 200) throw providerError(r.status, r.data);
+  const text = r.data?.choices?.[0]?.message?.content?.trim();
+  if (!text) throw new AppError("The model returned no text.", 502, "ai_empty");
+  return text;
+}

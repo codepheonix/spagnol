@@ -2,9 +2,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "./api";
+import { AiSettings } from "./AiSettings";
 
-export function SettingsForm({ current }: { current: { zernioApiKey: boolean; zernioWebhookSecret: boolean; aiApiKey: boolean; aiModel: string; locale: string; timezone: string } }) {
-  const [f, setF] = useState({ zernioApiKey: "", zernioWebhookSecret: "", aiApiKey: "", aiModel: current.aiModel, locale: current.locale, timezone: current.timezone });
+export function SettingsForm({ current }: { current: { zernioApiKey: boolean; zernioWebhookSecret: boolean; ai: { configured: boolean; provider: "anthropic" | "openrouter" | "custom" | null; baseUrl: string; model: string }; locale: string; timezone: string } }) {
+  const [f, setF] = useState({ zernioApiKey: "", zernioWebhookSecret: "", aiApiKey: "", locale: current.locale, timezone: current.timezone });
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "" });
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -19,20 +20,14 @@ export function SettingsForm({ current }: { current: { zernioApiKey: boolean; ze
         <label>Webhook secret (set the same value in Zernio → Webhooks) {current.zernioWebhookSecret && <span className="badge ok">configured</span>}</label><input type="password" value={f.zernioWebhookSecret} onChange={(e) => setF({ ...f, zernioWebhookSecret: e.target.value })} autoComplete="off" />
         <div className="row" style={{ marginTop: 8 }}><button className="primary" onClick={() => save({ zernioApiKey: f.zernioApiKey || undefined, zernioWebhookSecret: f.zernioWebhookSecret || undefined })}>Save Zernio</button>{current.zernioApiKey && <button className="danger" onClick={() => { if (window.confirm("Remove the Zernio key?")) void save({ zernioApiKey: "" }); }}>Remove key</button>}</div>
       </div>
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>AI drafts (optional, OpenRouter-compatible)</h3>
-        <p className="small muted">Status: {current.aiApiKey ? <span className="badge ok">configured</span> : <span className="badge">not set</span>}. Drafts are always reviewed by you before publishing.</p>
-        <label>API key</label><input type="password" value={f.aiApiKey} onChange={(e) => setF({ ...f, aiApiKey: e.target.value })} autoComplete="off" />
-        <label>Model</label><input type="text" value={f.aiModel} onChange={(e) => setF({ ...f, aiModel: e.target.value })} />
-        <div style={{ marginTop: 8 }}><button className="primary" onClick={() => save({ aiApiKey: f.aiApiKey || undefined, aiModel: f.aiModel })}>Save AI</button></div>
-      </div>
+      <AiSettings current={current.ai} />
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Owner</h3>
         <div className="row"><div><label>Language</label><select value={f.locale} onChange={(e) => setF({ ...f, locale: e.target.value })}><option value="en">English</option><option value="it">Italiano</option></select></div><div><label>Timezone</label><input type="text" value={f.timezone} onChange={(e) => setF({ ...f, timezone: e.target.value })} /></div></div>
         <div style={{ marginTop: 8 }}><button onClick={() => save({ locale: f.locale, timezone: f.timezone })}>Save owner settings</button></div>
         <h3>Change password</h3>
         <label>Current</label><input type="password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} autoComplete="current-password" />
-        <label>New (min 10)</label><input type="password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} autoComplete="new-password" />
+        <label>New (at least 12 characters)</label><input type="password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} autoComplete="new-password" />
         <div style={{ marginTop: 8 }}><button onClick={async () => { setErr(null); setMsg(null); try { await api("/api/auth/password", { method: "POST", json: pw }); setMsg("Password changed."); setPw({ currentPassword: "", newPassword: "" }); } catch (e) { setErr((e as Error).message); } }}>Change password</button></div>
       </div>
       {msg && <div className="msg ok">{msg}</div>}

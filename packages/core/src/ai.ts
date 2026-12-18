@@ -2,8 +2,8 @@
  * Optional AI assistance (OpenRouter-compatible chat completions). Only produces DRAFTS the
  * owner reviews; it never publishes or messages anyone by itself.
  */
-import { http } from "@sm/integrations";
 import { getAiConfig } from "./settings";
+import { complete } from "./ai-providers";
 import { AppError } from "./connections";
 
 export interface DraftRequest {
@@ -31,13 +31,6 @@ export async function generateDraft(input: DraftRequest): Promise<{ text: string
     input.targetAudience ? `Audience: ${input.targetAudience}` : "",
   ].filter(Boolean).join(" ");
   const system = `You write social media posts for ${input.brandName}. ${profile} Use only what is stated here and in the brief; do not invent facts, prices or claims. Write in ${input.language === "it" ? "Italian" : "English"} for ${input.platform}. ${input.tone ? `Tone: ${input.tone}.` : ""} Keep under ${input.maxLength ?? 2200} characters. ${input.hashtags ? "Add 3–8 relevant hashtags at the end." : "No hashtags."} Return only the post text.`;
-  const res = await http<{ choices?: Array<{ message?: { content?: string } }>; error?: { message?: string } }>(`${cfg.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${cfg.apiKey}`, "http-referer": process.env.PUBLIC_APP_URL ?? "http://localhost:3000", "x-title": "iGerald" },
-    json: { model: cfg.model, messages: [{ role: "system", content: system }, { role: "user", content: input.brief }], temperature: 0.7, max_tokens: 800 },
-    timeoutMs: 60_000,
-  });
-  const text = res.data?.choices?.[0]?.message?.content?.trim();
-  if (res.status !== 200 || !text) throw new AppError(`AI request failed: ${res.data?.error?.message ?? res.status}`, 502, "ai_error");
+  const text = await complete(cfg, { system, user: input.brief, maxTokens: 800 });
   return { text, model: cfg.model };
 }

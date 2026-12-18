@@ -1,6 +1,6 @@
 import { getLocale } from "@/lib/i18n";
 import Link from "next/link";
-import { getSecretSetting, getSetting, appUrl, providerAppStatus } from "@sm/core";
+import { getSecretSetting, getSetting, appUrl, providerAppStatus, getAiConfig } from "@sm/core";
 import { requireUser } from "@/lib/auth";
 import { SettingsForm } from "@/components/SettingsForm";
 
@@ -9,8 +9,7 @@ export default async function SettingsPage() {
   const current = {
     zernioApiKey: Boolean((await getSecretSetting("zernio.apiKey")) ?? process.env.ZERNIO_API_KEY),
     zernioWebhookSecret: Boolean((await getSecretSetting("zernio.webhookSecret")) ?? process.env.ZERNIO_WEBHOOK_SECRET),
-    aiApiKey: Boolean((await getSecretSetting("ai.apiKey")) ?? process.env.AI_API_KEY),
-    aiModel: ((await getSetting<string>("ai.model")) ?? process.env.AI_MODEL ?? "anthropic/claude-sonnet-4.5") as string,
+    ai: await getAiConfig().then((c) => ({ configured: Boolean(c), provider: c?.provider ?? null, baseUrl: c?.provider === "custom" ? c.baseUrl : "", model: c?.model ?? "" })),
     locale: await getLocale(), // the language this browser is using now (English unless switched)
     timezone: user.timezone,
   };

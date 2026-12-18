@@ -42,7 +42,7 @@ export default async function AiPage() {
       </div>
 
       <div className="grid">
-        <div className="card"><div className="kpi" style={{ fontSize: 20, letterSpacing: "-0.02em" }}>{ai ? ai.model : "Not set up"}</div><div className="kpi-label">{ai ? `active model, through ${host}` : "no API key saved"}</div></div>
+        <div className="card"><div className="kpi" style={{ fontSize: 20, letterSpacing: "-0.02em" }}>{ai ? (ai.model || "Choose a model in Settings") : "Not set up"}</div><div className="kpi-label">{ai ? `active model, through ${host}` : "no API key saved"}</div></div>
         <div className="card"><div className="kpi">{perWs.reduce((n, r) => n + r._count._all, 0)}</div><div className="kpi-label">drafts written, last 30 days</div></div>
         <div className="card"><div className="kpi">—</div><div className="kpi-label">cost — not tracked here yet; see your OpenRouter account</div></div>
         <div className="card"><div className="kpi">1<span className="muted" style={{ fontSize: 16 }}> / {AGENTS.length}</span></div><div className="kpi-label">agents built</div></div>

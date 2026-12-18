@@ -1,3 +1,4 @@
+import { normaliseProvider, type AiConfig } from "./ai-providers";
 import { prisma } from "@sm/db";
 import { decryptJson, encryptJson, type EncryptedBlob } from "@sm/security";
 
@@ -43,10 +44,20 @@ export async function getZernioConfig(): Promise<ZernioConfig | null> {
   return { apiKey, baseUrl: process.env.ZERNIO_BASE_URL ?? "https://zernio.com/api", webhookSecret };
 }
 
-export async function getAiConfig(): Promise<{ apiKey: string; baseUrl: string; model: string } | null> {
+/**
+ * The AI settings. Provider: the stored choice, else guessed from the key. No model is assumed:
+ * an id that cannot belong to the provider (an OpenRouter-style "vendor/model" on Anthropic) is
+ * treated as unset, so the owner is asked to choose instead of every request failing.
+ */
+export async function getAiConfig(): Promise<AiConfig | null> {
   const apiKey = (await getSecretSetting("ai.apiKey")) ?? process.env.AI_API_KEY ?? null;
   if (!apiKey) return null;
-  return { apiKey, baseUrl: process.env.AI_API_BASE ?? "https://openrouter.ai/api/v1", model: ((await getSetting<string>("ai.model")) ?? process.env.AI_MODEL ?? "anthropic/claude-sonnet-4.5") as string };
+  const provider = normaliseProvider((await getSetting<string>("ai.provider")) ?? process.env.AI_PROVIDER, apiKey);
+  const customBase = (await getSetting<string>("ai.baseUrl")) ?? process.env.AI_API_BASE ?? null;
+  const baseUrl = provider === "custom" ? (customBase ?? "") : provider === "anthropic" ? "https://api.anthropic.com/v1" : "https://openrouter.ai/api/v1";
+  let model = ((await getSetting<string>("ai.model")) ?? process.env.AI_MODEL ?? "") as string;
+  if (provider === "anthropic" && model.includes("/")) model = "";
+  return { provider, apiKey, baseUrl, model };
 }
 
 // ---------------------------------------------------------------------------
