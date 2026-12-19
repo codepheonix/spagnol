@@ -2,10 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@sm/core", "@sm/db", "@sm/integrations", "@sm/media", "@sm/security"],
-  serverExternalPackages: ["@prisma/client", "pino", "@aws-sdk/client-s3", "@aws-sdk/s3-request-presigner", "image-size"],
+  serverExternalPackages: ["@prisma/client", "pino", "@aws-sdk/client-s3", "@aws-sdk/s3-request-presigner", "image-size", "ffmpeg-static"],
   experimental: { serverActions: { bodySizeLimit: "320mb" } },
   // Prisma query engine lives in the pnpm store; make sure Vercel traces it into the functions.
-  outputFileTracingIncludes: { "/**/*": ["../../node_modules/.pnpm/@prisma+client*/node_modules/.prisma/client/**/*", "../../node_modules/.prisma/client/**/*", "../../node_modules/.pnpm/@prisma+engines*/node_modules/@prisma/engines/*.node"] },
+  // FFmpeg (80 MB) only for the job runner, which joins video clips.
+  outputFileTracingIncludes: { "/api/jobs/tick": ["../../node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/ffmpeg", "../../node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/*.js", "../../node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/package.json"], "/**/*": ["../../node_modules/.pnpm/@prisma+client*/node_modules/.prisma/client/**/*", "../../node_modules/.prisma/client/**/*", "../../node_modules/.pnpm/@prisma+engines*/node_modules/@prisma/engines/*.node"] },
   poweredByHeader: false,
   headers: async () => [
     {

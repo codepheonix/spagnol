@@ -10,6 +10,7 @@ import { cleanupOrphanMedia } from "./media";
 import { syncAdAccounts } from "./ads";
 import { ensurePollingArmed, pollPrivateReplyRulesJob, sendPrivateReplyJob } from "./private-replies";
 import { armWeeklyResearch, researchJob, weeklyResearchJob } from "./brain";
+import { videoJoinJob, videoPollJob, videoSubmitJob } from "./video";
 
 let registered = false;
 
@@ -42,6 +43,9 @@ export function registerAllHandlers(): void {
   registerJobHandler("poll_private_reply_rules", async () => pollPrivateReplyRulesJob());
   registerJobHandler("brain_research", async (job) => researchJob(String((job.payload as { runId: string }).runId)));
   registerJobHandler("brain_weekly", async (job) => weeklyResearchJob(String((job.payload as { brandId: string }).brandId)));
+  registerJobHandler("video_submit", async (job) => videoSubmitJob(String((job.payload as { renderId: string }).renderId)));
+  registerJobHandler("video_poll", async (job) => { const p = job.payload as { renderId: string; round?: number }; return videoPollJob(String(p.renderId), Number(p.round ?? 1)); });
+  registerJobHandler("video_join", async (job) => videoJoinJob(String((job.payload as { renderId: string }).renderId)));
 
   /** Periodic fan-out: health + analytics + inbox for every connected account; also re-arms itself. */
   registerJobHandler("periodic_sync", async (job) => {

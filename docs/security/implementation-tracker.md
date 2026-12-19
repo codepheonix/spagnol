@@ -93,3 +93,13 @@ security architecture diagrams.
   the four channels `error`. The refresh token was never used, so it stayed valid.
 - Fix: discovery and the client read happen before the lock. All core tests pass with
   `connection_limit=1`, and CI now runs them that way too.
+
+## 19 Dec 2026 — Video for ideas (OpenRouter)
+- Separate encrypted key (`video.openrouterKey`), verified with OpenRouter, saved only after a recent password.
+- Spending: a video starts only from `POST /api/brain/ideas/:id/video` after the owner confirmed the price;
+  the server recomputes it and refuses a different one; recent password required. Each clip's real cost is stored.
+- No double charge: a clip whose submission may have reached OpenRouter without its job id being saved is
+  never re-sent (`uncertain`). The key is sent only to `https://openrouter.ai`; download redirects are followed without it.
+- New table `VideoRender`: RLS on, anon/authenticated revoked (migration 20261219020000_video_render, rollback in prisma/rollback).
+- Tests: `packages/core/src/video.test.ts` (stand-in OpenRouter, real FFmpeg join), `apps/web/e2e/video.spec.ts`.
+  Not LIVE_VERIFIED until a real video is made with the owner's key.

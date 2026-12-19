@@ -74,6 +74,24 @@ videos; very large files need a worker with more memory. Comment-to-DM stays on 
 BrightBean's inbox tools need its Chat product (free: 25 contacts/month, 2 channels, 4 automations).
 Tests: `brightbean.test.ts` in integrations (16) and core (7) — stand-in server. Live read-only evidence: `docs/test-evidence/2026-12-18-brightbean-live-read-only.md`.
 
+## Video for ideas — OpenRouter video API (`packages/core/src/video.ts`, optional)
+
+Status: **IMPLEMENTED, stand-in tested — not LIVE_VERIFIED** (no real OpenRouter video has been made yet).
+
+| Step | How | Notes |
+|---|---|---|
+| Key | `video.openrouterKey` (encrypted SystemSetting), checked with `GET /api/v1/key` before saving | Separate from the AI-drafts key; saving needs a recent password |
+| Models and prices | `GET /api/v1/videos/models`, `pricing_skus.duration_seconds_with_audio / _without_audio` (USD per second) | Cached 10 min; upscale/edit-only models hidden; models without 9:16 refused |
+| Plan | One clip per scene (max 8), closest supported duration, 9:16, 720p by default | Estimate = seconds × listed price |
+| Start | `POST /api/brain/ideas/:id/video` with `confirmedUsd` | Server recomputes the price and refuses a different one; recent password required |
+| Generate | `POST /api/v1/videos` per clip, poll `polling_url` every ~30 s (max ~40 min) | A clip interrupted between sending and saving is marked `uncertain`, never re-sent |
+| Download | `unsigned_urls[0]` with the key; a redirect is followed without the key | ≤ 200 MB per clip; each clip kept in the Media library with `usage.cost` |
+| Join | FFmpeg (`ffmpeg-static`, only in the `/api/jobs/tick` bundle): normalise to 720×1280/30 fps/AAC, then concat copy | Silent clips get silence; failed scenes are left out and reported |
+| Attach | `ContentIdea.mediaId`; also added to that idea's draft/validated/scheduled posts that have no media | Nothing is published by this step |
+
+Not built: template (free) videos, subtitles, logo end card, own voiceover (Kokoro), 4K pricing.
+FFmpeg is a separate GPL binary run as a program, not linked into iGerald's code.
+
 ## Internal provider interface (what the unified platform calls)
 
 The master prompt's conceptual operations map to the adapter contract in

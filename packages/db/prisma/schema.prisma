@@ -160,6 +160,7 @@ model Brand {
   auditLogs      AuditLog[]
 
   @@unique([ownerId, slug])
+  videoRenders   VideoRender[]
 }
 
 // ---------------------------------------------------------------------------
@@ -871,4 +872,34 @@ model ContentIdea {
   updatedAt   DateTime     @updatedAt
 
   @@index([brandId, status, createdAt])
+}
+
+/// A video made for a content idea through OpenRouter: one clip per scene, joined into one file.
+model VideoRender {
+  id          String    @id @default(cuid())
+  brandId     String
+  brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  ideaId      String?
+  createdById String
+  model       String
+  resolution  String
+  aspectRatio String    @default("9:16")
+  audio       Boolean   @default(true)
+  /// queued | generating | joining | done | failed
+  status      String    @default("queued")
+  /// [{ index, seconds, prompt, status, jobId, pollingUrl, mediaId, costUsd, error }]
+  clips       Json      @default("[]")
+  /// The price the owner confirmed (USD) and what OpenRouter reported (USD).
+  estimateUsd Float
+  costUsd     Float?
+  /// The joined video in the Media library.
+  mediaId     String?
+  error       String?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([brandId, createdAt])
+  @@index([ideaId, createdAt])
 }

@@ -35,7 +35,8 @@
       "@prisma/engines",
       "prisma",
       "esbuild",
-      "sharp"
+      "sharp",
+      "ffmpeg-static"
     ],
     "overrides": {
       "next>postcss": "^8.5.33",

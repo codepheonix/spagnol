@@ -43,7 +43,7 @@ export default async function TikTokPage({ searchParams }: { searchParams: Promi
                     <div className="row">
                       <CopyButton text={tiktokPostText(idea)} label="Copy caption and hashtags" />
                       <a className="btn small" href={`/api/brain/ideas/${i.ideaId}/tiktok`}>Download text</a>
-                      {i.mediaId ? <a className="btn small" href={`/api/media/${i.mediaId}`} download>Download video</a> : <span className="badge warn">Video not made yet</span>}
+                      {i.mediaId ? <a className="btn small" href={`/api/media/${i.mediaId}`} download>Download video</a> : <><span className="badge warn">Video not made yet</span> <a className="btn small" href={`/brain#idea-${i.ideaId}`}>Make video</a></>}
                     </div>
                   </div>
                 );

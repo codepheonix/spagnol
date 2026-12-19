@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "./api";
+import { VideoMaker } from "./VideoMaker";
 
 type Platform = "linkedin" | "instagram" | "tiktok";
 const PLAT: Record<Platform, string> = { linkedin: "LinkedIn", instagram: "Instagram", tiktok: "TikTok" };
@@ -64,7 +65,7 @@ export function IdeaCard({ idea, media, timezone }: { idea: IdeaView; media: Arr
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
   return (
-    <article className="card idea">
+    <article className="card idea" id={`idea-${idea.id}`}>
       <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
         <h3 style={{ margin: 0 }}>{idea.title}</h3>
         <span className={`badge ${idea.status === "scheduled" ? "ok" : idea.status === "rejected" ? "" : idea.status === "approved" ? "info" : "warn"}`}>{STATUS[idea.status] ?? idea.status}</span>
@@ -99,6 +100,7 @@ export function IdeaCard({ idea, media, timezone }: { idea: IdeaView; media: Arr
           </select>
         </>
       )}
+      {idea.status !== "rejected" && idea.status !== "posted" && <VideoMaker ideaId={idea.id} scenes={idea.scenes.length} />}
       {err && <div className="msg err" role="alert">{err}</div>}
       {editable && <div className="row" style={{ marginTop: 10 }}><button className="primary" disabled={busy} onClick={() => void decide("approve")}>{busy ? "…" : "Approve"}</button><button disabled={busy} onClick={() => void decide("reject")}>Reject</button></div>}
     </article>
