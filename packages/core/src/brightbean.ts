@@ -162,7 +162,12 @@ async function refreshLocked(brandId: string): Promise<string> {
   }
 }
 
-function refreshInTransaction(brandId: string): Promise<string> {
+async function refreshInTransaction(brandId: string): Promise<string> {
+  // Read everything that needs its own query or a network call BEFORE taking the row lock. The
+  // transaction holds a connection; production runs one connection per server instance, so a query
+  // on the global client inside it waits for that same connection and times out.
+  const server = await discoverBrightBean();
+  const client = await oauthClient(brightBeanRedirectUri());
   return prisma.$transaction(
     async (tx) => {
       // Lock the row: only one worker refreshes; the others wait and read the new token.
@@ -172,8 +177,6 @@ function refreshInTransaction(brandId: string): Promise<string> {
       if (s.kind !== "oauth") return (s as { apiKey: string }).apiKey;
       if (c.accessExpiresAt && c.accessExpiresAt.getTime() - Date.now() > REFRESH_EARLY_MS) return s.accessToken;
       if (!s.refreshToken) throw new ProviderError("BrightBean sign-in expired. Reconnect BrightBean.", { category: "auth_expired", retryable: false });
-      const server = await discoverBrightBean();
-      const client = await oauthClient(brightBeanRedirectUri());
       const t = await refreshBrightBeanToken(server, client, s.refreshToken);
       await tx.brightBeanConnection.update({
         where: { brandId },

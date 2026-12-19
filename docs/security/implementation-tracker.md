@@ -84,3 +84,12 @@ security architecture diagrams.
    migrations only when VERCEL_ENV=preview and refuses any Supabase host. The database marks itself
    `env.name=preview` on first use, so it can never be mistaken for production.
 6. **Old preview deployments** — delete those created before 18 Nov in the Vercel dashboard.
+
+## 19 Dec 2026 — BrightBean token refresh stalled in production
+- Cause: the refresh held a row lock in a transaction and, inside it, read the stored OAuth client
+  through the global database client. Production runs one connection per server instance, so the
+  read waited for the connection the transaction held and timed out (P2024). From the first refresh
+  after the 1-hour access token expired, every BrightBean call failed and the health check marked
+  the four channels `error`. The refresh token was never used, so it stayed valid.
+- Fix: discovery and the client read happen before the lock. All core tests pass with
+  `connection_limit=1`, and CI now runs them that way too.

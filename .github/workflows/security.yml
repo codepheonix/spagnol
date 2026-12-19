@@ -83,6 +83,8 @@ jobs:
       - run: pnpm db:migrate
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Core tests with one database connection (production runs one per server instance)
+        run: DATABASE_URL="${DATABASE_URL}?connection_limit=1&pool_timeout=5" pnpm --filter @sm/core test
       - run: pnpm build
 
   e2e:
