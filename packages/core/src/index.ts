@@ -22,5 +22,6 @@ export * from "./security-center";
 export * from "./ai-providers";
 export * from "./brain";
 export * from "./video";
+export { ffmpegStatus } from "./video-join";
 export * from "./handlers";
 export * from "./brightbean";

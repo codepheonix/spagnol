@@ -1,5 +1,5 @@
 import { prisma } from "@sm/db";
-import { enqueue, processDueJobs, registerAllHandlers, queueStats } from "@sm/core";
+import { enqueue, ffmpegStatus, processDueJobs, registerAllHandlers, queueStats } from "@sm/core";
 import { handle, json, requireCronSecret } from "@/lib/api";
 
 export const maxDuration = 300;
@@ -24,8 +24,11 @@ async function tick(req: Request) {
     processed += n;
     if (n === 0) break;
   }
-  await prisma.systemSetting.upsert({ where: { key: "jobs.lastTick" }, create: { key: "jobs.lastTick", value: { at: new Date().toISOString(), processed, workerId } }, update: { value: { at: new Date().toISOString(), processed, workerId } } });
-  return json({ processed, elapsedMs: Date.now() - started, stats: await queueStats() });
+  // Whether this runner can join video clips (checked once per server instance).
+  const ffmpeg = await ffmpegStatus();
+  const last = { at: new Date().toISOString(), processed, workerId, ffmpeg: ffmpeg.ok, ffmpegVersion: ffmpeg.version };
+  await prisma.systemSetting.upsert({ where: { key: "jobs.lastTick" }, create: { key: "jobs.lastTick", value: last }, update: { value: last } });
+  return json({ processed, elapsedMs: Date.now() - started, stats: await queueStats(), ffmpeg });
 }
 
 export const GET = handle(tick);

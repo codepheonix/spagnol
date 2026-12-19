@@ -92,3 +92,17 @@ export async function joinClips(clips: Buffer[], size: { width: number; height: 
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
 }
+
+let checked: { ok: boolean; version: string | null; error: string | null } | null = null;
+/** Whether FFmpeg starts on this server (checked once per instance). Used by the job runner and System health. */
+export async function ffmpegStatus(): Promise<{ ok: boolean; version: string | null; error: string | null }> {
+  if (checked) return checked;
+  try {
+    await loadFfmpeg();
+    const { stdout } = await run(["-hide_banner", "-version"], 15_000);
+    checked = { ok: true, version: stdout.split("\n")[0]?.replace(/^ffmpeg version\s+/, "").split(" ")[0] ?? null, error: null };
+  } catch (err) {
+    checked = { ok: false, version: null, error: (err as Error).message.slice(0, 200) };
+  }
+  return checked;
+}
