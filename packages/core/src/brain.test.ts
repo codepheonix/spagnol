@@ -27,6 +27,32 @@ describe("brain helpers", () => {
     expect(brain.parseBrainOutput("blah " + JSON.stringify(answer) + " thanks").patterns.hooks[0]).toBe("Start with the result");
     expect(() => brain.parseBrainOutput("I could not find anything.")).toThrow(/expected format/);
   });
+  it("reads an answer with prose and braces around it, fixes small slips and keeps the good ideas", () => {
+    const messy = {
+      patterns: { hooks: ["x".repeat(500)], length: 25 },
+      ideas: [
+        { title: "Good one", caption: "c".repeat(3000), hashtags: "#ai", bestTimes: [{ platform: "tiktok", weekday: "Friday", time: "6:30 PM" }, { platform: "linkedin", weekday: 9, time: "noon" }], scenes: [{ seconds: 200, visual: "spin" }, "logo end card"] },
+        { hook: "no title here" },
+        { title: "Second", bestTimes: [{ platform: "instagram", weekday: 0, time: "18.05" }] },
+      ],
+    };
+    const text = "Let me search for {trends} first.\nI found useful sources.\n" + JSON.stringify(messy) + "\nHope this helps {really}.";
+    const out = brain.parseBrainOutput(text);
+    expect(out.ideas.map((i) => i.title)).toEqual(["Good one", "Second"]);
+    expect(out.dropped).toBe(1);
+    expect(out.ideas[0]!.caption).toHaveLength(2200);
+    expect(out.ideas[0]!.hashtags).toEqual(["#ai"]);
+    expect(out.ideas[0]!.bestTimes).toHaveLength(1); // "noon" is not a time: that entry is dropped, the idea kept
+    expect(out.ideas[0]!.bestTimes[0]).toEqual({ platform: "tiktok", weekday: 5, time: "18:30" });
+    expect(out.ideas[0]!.scenes[0]!.seconds).toBe(120);
+    expect(out.ideas[0]!.scenes[1]!.visual).toBe("logo end card");
+    expect(out.ideas[1]!.bestTimes[0]).toEqual({ platform: "instagram", weekday: 7, time: "18:05" });
+    expect(out.patterns.hooks[0]).toHaveLength(300);
+    expect(out.patterns.length).toBe("25");
+  });
+  it("still refuses an answer that was cut off before the JSON closed", () => {
+    expect(() => brain.parseBrainOutput(JSON.stringify(answer).slice(0, 300))).toThrow(/expected format/);
+  });
   it("places a weekday and time in the workspace's zone, across daylight saving", () => {
     const from = new Date("2026-12-18T10:00:00Z"); // Friday
     expect(brain.nextLocalSlot(1, "09:00", "Europe/Rome", from).toISOString()).toBe("2026-12-21T08:00:00.000Z"); // Monday 09:00 CET

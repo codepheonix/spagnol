@@ -159,7 +159,7 @@ export async function complete(cfg: AiConfig, input: { system: string; user: str
 }
 
 export interface ResearchSource { title: string; url: string }
-export interface ResearchResult { text: string; sources: ResearchSource[]; webSearches: number; inputTokens: number; outputTokens: number; webSearchAvailable: boolean }
+export interface ResearchResult { text: string; sources: ResearchSource[]; webSearches: number; inputTokens: number; outputTokens: number; webSearchAvailable: boolean; stopReason?: string | null }
 
 /**
  * A research turn: the model may search the web, then answers. Claude uses Anthropic's web search
@@ -183,6 +183,7 @@ export async function research(cfg: AiConfig, input: { system: string; user: str
     let searches = 0;
     let inTok = 0;
     let outTok = 0;
+    let stopReason: string | null = null;
     for (let turn = 0; turn < 4; turn++) {
       const r = await call<{ content?: Block[]; stop_reason?: string; usage?: { input_tokens?: number; output_tokens?: number; server_tool_use?: { web_search_requests?: number } } }>(cfg, "/messages", {
         method: "POST",
@@ -201,12 +202,13 @@ export async function research(cfg: AiConfig, input: { system: string; user: str
         }
         if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const res of b.content as Array<{ url?: string; title?: string }>) addSource(res.url, res.title);
       }
+      stopReason = r.data?.stop_reason ?? null;
       // A long search can pause the turn; sending the partial answer back lets it finish.
       if (r.data?.stop_reason !== "pause_turn") break;
       messages.push({ role: "assistant", content: blocks });
     }
-    if (!text.trim()) throw new AppError("The model returned no text.", 502, "ai_empty");
-    return { text, sources: [...sources.values()], webSearches: searches, inputTokens: inTok, outputTokens: outTok, webSearchAvailable: maxSearches > 0 };
+    if (!text.trim()) throw new AppError(stopReason === "max_tokens" ? "The model spent its whole token allowance thinking and searching and wrote no answer." : "The model returned no text.", 502, "ai_empty");
+    return { text, sources: [...sources.values()], webSearches: searches, inputTokens: inTok, outputTokens: outTok, webSearchAvailable: maxSearches > 0, stopReason };
   }
 
   const web = cfg.provider === "openrouter" && maxSearches > 0;

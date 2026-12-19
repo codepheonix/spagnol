@@ -155,43 +155,109 @@ async function ownBestPosts(brandId: string) {
 // ---------------------------------------------------------------------------------------------
 
 const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
-const ideaSchema = z.object({
-  title: z.string().min(1).max(200),
-  hook: z.string().max(400).default(""),
-  script: z.string().max(4000).default(""),
-  scenes: z.array(z.object({ seconds: z.number().min(0).max(120).default(3), visual: z.string().max(500).default(""), onScreenText: z.string().max(300).default(""), voiceover: z.string().max(600).default("") })).max(30).default([]),
-  caption: z.string().max(2200).default(""),
-  hashtags: z.array(z.string().max(60)).max(30).default([]),
-  platforms: z.array(z.string()).default([]),
-  bestTimes: z.array(z.object({ platform: z.string(), weekday: z.number().int().min(1).max(7), time: z.string().regex(timeRe) })).max(21).default([]),
-  why: z.string().max(1500).default(""),
-  inspiredBy: z.array(z.string().max(500)).max(10).default([]),
-});
-const outputSchema = z.object({
-  patterns: z.object({
-    hooks: z.array(z.string().max(300)).max(15).default([]),
-    structure: z.array(z.string().max(300)).max(15).default([]),
-    length: z.string().max(300).default(""),
-    captions: z.array(z.string().max(300)).max(15).default([]),
-    hashtags: z.array(z.string().max(60)).max(30).default([]),
-    postingTimes: z.array(z.string().max(200)).max(15).default([]),
-    avoid: z.array(z.string().max(300)).max(15).default([]),
-  }).default({ hooks: [], structure: [], length: "", captions: [], hashtags: [], postingTimes: [], avoid: [] }),
-  ideas: z.array(ideaSchema).max(14).default([]),
-});
-export type BrainOutput = z.infer<typeof outputSchema>;
 
-/** Reads the model's JSON, tolerating a code fence or text around it. Throws if no usable JSON is there. */
-export function parseBrainOutput(text: string): BrainOutput {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text)?.[1];
-  const candidates = [fenced, text, text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)].filter((x): x is string => Boolean(x && x.trim()));
-  for (const c of candidates) {
-    try {
-      const parsed = outputSchema.safeParse(JSON.parse(c));
-      if (parsed.success) return parsed.data;
-    } catch {
-      /* next candidate */
+// The model's answer is read leniently: text that is too long is cut, a time like "6:30 PM" or
+// "18.30" is normalised, a weekday name becomes its number, an idea without a title is dropped,
+// and one bad idea never throws away the others. Only an answer with no usable JSON fails.
+const text = (max: number) => z.preprocess((v) => (v == null ? undefined : (typeof v === "string" ? v : typeof v === "number" ? String(v) : JSON.stringify(v)).slice(0, max)), z.string().default(""));
+const list = <T extends z.ZodTypeAny>(item: T, max: number) =>
+  z.preprocess((v) => (v == null ? undefined : (Array.isArray(v) ? v : [v]).slice(0, max)), z.array(item).default([]));
+const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+function toWeekday(v: unknown): number | undefined {
+  if (typeof v === "number" && Number.isFinite(v)) return Math.min(7, Math.max(1, Math.round(v === 0 ? 7 : v)));
+  if (typeof v === "string") {
+    const n = Number(v);
+    if (Number.isFinite(n) && v.trim() !== "") return toWeekday(n);
+    const i = DAYS.findIndex((d) => d.startsWith(v.trim().toLowerCase().slice(0, 3)));
+    if (i >= 0) return i + 1;
+  }
+  return undefined;
+}
+function toTime(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const m = /^\s*(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm)?\s*$/i.exec(v);
+  if (!m) return undefined;
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? "0");
+  const ap = m[3]?.toLowerCase();
+  if (ap === "pm" && h < 12) h += 12;
+  if (ap === "am" && h === 12) h = 0;
+  if (h > 23 || min > 59) return undefined;
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+const sceneSchema = z.preprocess((v) => (v && typeof v === "object" ? v : { visual: v }), z.object({
+  seconds: z.preprocess((v) => { const n = Number(v); return Number.isFinite(n) ? Math.min(120, Math.max(0, n)) : undefined; }, z.number().default(3)),
+  visual: text(500),
+  onScreenText: text(300),
+  voiceover: text(600),
+}));
+const timeSchema = z.preprocess(
+  (v) => (v && typeof v === "object" ? { ...(v as object), weekday: toWeekday((v as { weekday?: unknown }).weekday), time: toTime((v as { time?: unknown }).time) } : v),
+  z.object({ platform: text(40), weekday: z.number().int().min(1).max(7), time: z.string().regex(timeRe) }),
+);
+const ideaSchema = z.object({
+  title: z.preprocess((v) => (typeof v === "string" ? v.trim().slice(0, 200) : v), z.string().min(1)),
+  hook: text(400),
+  script: text(4000),
+  scenes: list(sceneSchema, 30),
+  caption: text(2200),
+  hashtags: list(text(60), 30),
+  platforms: list(text(40), 10),
+  // A bad time entry is dropped (the idea falls back to a default slot), not the whole idea.
+  bestTimes: z.preprocess((v) => (Array.isArray(v) ? v.filter((t) => timeSchema.safeParse(t).success).slice(0, 21) : undefined), z.array(timeSchema).default([])),
+  why: text(1500),
+  inspiredBy: list(text(500), 10),
+});
+const patternsSchema = z.object({
+  hooks: list(text(300), 15),
+  structure: list(text(300), 15),
+  length: text(300),
+  captions: list(text(300), 15),
+  hashtags: list(text(60), 30),
+  postingTimes: list(text(200), 15),
+  avoid: list(text(300), 15),
+});
+type Idea = z.infer<typeof ideaSchema>;
+export type BrainOutput = { patterns: z.infer<typeof patternsSchema>; ideas: Idea[]; dropped: number };
+
+/** Every balanced {...} block in the text, longest first (a JSON answer may be wrapped in prose). */
+function jsonBlocks(t: string): string[] {
+  const out: string[] = [];
+  for (let i = t.indexOf("{"); i >= 0 && out.length < 40; i = t.indexOf("{", i + 1)) {
+    let depth = 0;
+    let inStr = false;
+    for (let j = i; j < t.length; j++) {
+      const c = t[j];
+      if (inStr) {
+        if (c === "\\") j++;
+        else if (c === '"') inStr = false;
+      } else if (c === '"') inStr = true;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) {
+        out.push(t.slice(i, j + 1));
+        break;
+      }
     }
+  }
+  return out.sort((a, b) => b.length - a.length);
+}
+
+/** Reads the model's JSON, tolerating code fences, prose around it and small format slips. Throws if no usable JSON is there. */
+export function parseBrainOutput(answer: string): BrainOutput {
+  const fences = [...answer.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1]).reverse();
+  const candidates = [...fences, answer, ...jsonBlocks(answer)].filter((x): x is string => Boolean(x && x.trim()));
+  for (const c of candidates) {
+    let data: unknown;
+    try {
+      data = JSON.parse(c);
+    } catch {
+      continue;
+    }
+    if (!data || typeof data !== "object" || !Array.isArray((data as { ideas?: unknown }).ideas)) continue;
+    const raw = (data as { ideas: unknown[] }).ideas.slice(0, 14);
+    const ideas = raw.map((i) => ideaSchema.safeParse(i)).filter((r) => r.success).map((r) => r.data as Idea);
+    const patterns = patternsSchema.safeParse((data as { patterns?: unknown }).patterns ?? {});
+    return { patterns: patterns.success ? patterns.data : patternsSchema.parse({}), ideas, dropped: raw.length - ideas.length };
   }
   throw new AppError("The model's answer was not in the expected format.", 502, "brain_bad_output");
 }
@@ -241,6 +307,7 @@ export async function researchJob(runId: string) {
   }
   await prisma.researchRun.update({ where: { id: runId }, data: { status: "running", startedAt: new Date(), provider: cfg.provider, model: cfg.model, error: null } });
   const notes: string[] = [];
+  let res: Awaited<ReturnType<typeof research>> | null = null;
   try {
     const query = (s.keywords.length ? s.keywords.join(" ") : s.niche || brand.industry || brand.name).slice(0, 200);
     let youtube: YoutubeFinding[] = [];
@@ -256,9 +323,13 @@ export async function researchJob(runId: string) {
       own.length ? `This account's own published posts and their numbers:\n${JSON.stringify(own)}` : "",
       `Then give ${s.ideasPerRun} original ideas for next week.`,
     ].filter(Boolean).join("\n\n");
-    const res = await research(cfg, { system: systemPrompt(brand, s), user, maxSearches: s.maxSearches });
+    // Room for 5–14 full ideas with scenes; the provider adds room for thinking on top.
+    res = await research(cfg, { system: systemPrompt(brand, s), user, maxSearches: s.maxSearches, maxTokens: 16_000 });
     if (!res.webSearchAvailable) notes.push(cfg.provider === "custom" ? "This AI server has no web search, so the web was not searched." : "Web search was switched off for this run.");
+    if (res.stopReason === "max_tokens") notes.push("The answer reached the length limit and may be cut short.");
     const out = parseBrainOutput(res.text);
+    if (out.dropped) notes.push(`${out.dropped} idea(s) in the answer were incomplete and were left out.`);
+    if (!out.ideas.length) throw new AppError(res.stopReason === "max_tokens" ? "The answer was cut off before any complete idea. Try fewer ideas per run." : "The answer held no complete idea.", 502, "brain_no_ideas");
 
     const now = new Date();
     const sources = [
@@ -283,7 +354,10 @@ export async function researchJob(runId: string) {
     return { ideas: ideas.length, sources: sources.length, webSearches: res.webSearches };
   } catch (err) {
     const message = (err as Error).message.slice(0, 500);
-    await prisma.researchRun.update({ where: { id: runId }, data: { status: "failed", error: message, finishedAt: new Date(), findings: { notes } as Prisma.InputJsonValue } });
+    // Keep what the model said and what it cost, so a failed run can be understood and is not free-looking.
+    const usage = res ? { webSearches: res.webSearches, inputTokens: res.inputTokens, outputTokens: res.outputTokens } : {};
+    const findings = { notes, ...(res ? { stopReason: res.stopReason ?? null, rawAnswer: res.text.slice(0, 20_000) } : {}) };
+    await prisma.researchRun.update({ where: { id: runId }, data: { status: "failed", error: message, finishedAt: new Date(), findings: findings as Prisma.InputJsonValue, ...usage } });
     await notify({ brandId: brand.id, level: "warning", title: "Research failed", body: message, link: "/brain" });
     throw new PermanentJobError(message);
   }
