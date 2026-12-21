@@ -1,0 +1,29 @@
+# Open-source review and licences
+
+Reviewed 21 Dec 2026 for the AI content & growth engine (branch `feature/ai-content-growth-engine`).
+Each repository was read with `git clone --depth 1 --sparse` (top-level files only) — not installed or run.
+
+## Compatibility matrix
+
+| Repository | Commit (date) | Licence | What it is | Paid dependencies | Runs on our Vercel functions? | Decision |
+|---|---|---|---|---|---|---|
+| sinjinbhatia-hub/marketing-content-pipeline | cf1e903 (2026-07-10) | MIT | Python multi-agent pipeline: research → footage → edit → human review → post → analytics | Apify (scrapers), Buffer, Anthropic; Whisper large-v3 (~3 GB) | No (Python, GPU-oriented, needs a public tunnel) | **Ideas only**: the state machine with a human gate and analytics feedback. No code copied. |
+| gitroomhq/postiz-app | 98d02c1 (2026-12-21) | **AGPL-3.0** | Social scheduling platform | — | — | **No code copied** (AGPL). Scheduling stays our own queue; BrightBean stays the connector. |
+| mifi/editly | dc46674 (2025-02-20) | MIT | Declarative video editing (Node) | none | **No**: needs `gl` (headless OpenGL) + `canvas` native builds | Not adopted now. Candidate for a local render worker later (MIT, attribution). |
+| SpaceSheepBoy/veloce-batch-video-overlayer | 79fdc5c (2026-01-17) | **none (no licence file, `license: null`)** | Electron app: image overlays on videos, batch export | Google GenAI SDK | — | **Cannot reuse any code** (no licence = all rights reserved). Overlay/batch idea implemented independently. |
+| FFmpeg/FFmpeg | 095f97f (2026-12-21) | LGPL-2.1+ / GPL (build-dependent) | Video processing | none | Yes, via `ffmpeg-static` 5.3.0 (FFmpeg 7.0.2 static, GPL build) | **Adopted**, run as a separate program (not linked). |
+| SYSTRAN/faster-whisper | 6195942 (2026-12-21) | MIT | Fast Whisper transcription (Python, CTranslate2) | none | No (Python, model weights) | Not needed for generated videos (subtitle text and timing come from the plan). Candidate for uploaded-video subtitles on a local worker. |
+| openai/whisper | 8609812 (2026-08-31) | MIT | Reference speech recognition | none | No | Same as above (alternative). |
+| Comfy-Org/ComfyUI | 70507ed (2026-12-22) | **GPL-3.0** | Node-graph image/video generation | none (local GPU) | No | Phase 9 only, as a **separate service** reached over an authenticated tunnel; never imported. |
+| ollama/ollama | fba754f (2026-12-21) | MIT | Local LLM server with an OpenAI-compatible API | none | Not on Vercel; reachable as an endpoint | Phase 1: use through the existing OpenAI-compatible provider option. |
+| microsoft/playwright | 204ed93 (2026-12-21) | Apache-2.0 | Browser testing | none | Dev only | **Already in use** (`@playwright/test` 1.66.1). |
+
+## Third-party components shipped by iGerald
+
+| Component | Version | Licence | Use |
+|---|---|---|---|
+| ffmpeg-static (FFmpeg 7.0.2 static build by John Van Sickle) | 5.3.0 | GPL-3.0 (binary), package MIT | Rendering, joining, thumbnails, checks — executed as a program |
+| Poppins (Indian Type Foundry), from google/fonts `ofl/poppins` @ ba5b6e5 | — | SIL Open Font License 1.1 (`packages/core/assets/fonts/OFL.txt`) | Typography burned into videos |
+| libass (inside the FFmpeg build) | — | ISC | Animated text and subtitles |
+| Playwright | 1.66.1 | Apache-2.0 | End-to-end tests (dev) |
+| ffprobe-static | 3.x | MIT (binary GPL) | Independent file validation in local evidence runs only (not shipped) |

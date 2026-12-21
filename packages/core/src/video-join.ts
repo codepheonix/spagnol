@@ -21,7 +21,7 @@ let resolved: string | null = null;
  * every page; next.config adds it to the job runner only. Looks in the pnpm store above the current
  * folder, then asks Node to resolve the package.
  */
-async function loadFfmpeg(): Promise<string> {
+export async function loadFfmpeg(): Promise<string> {
   if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH;
   if (resolved) return resolved;
   const { existsSync, readdirSync } = fs();
@@ -44,16 +44,16 @@ function ffmpegPath(): string {
   return process.env.FFMPEG_PATH ?? resolved!;
 }
 
-function run(args: string[], timeoutMs = 150_000): Promise<{ stdout: string; stderr: string }> {
+export function run(args: string[], timeoutMs = 150_000, cwd?: string): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    execFile(ffmpegPath(), args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(ffmpegPath(), args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, ...(cwd ? { cwd } : {}) }, (err, stdout, stderr) => {
       if (err) reject(new Error(`FFmpeg failed: ${String(stderr).split("\n").filter(Boolean).slice(-3).join(" ").slice(0, 400) || err.message}`));
       else resolve({ stdout: String(stdout), stderr: String(stderr) });
     });
   });
 }
 
-async function hasAudio(file: string): Promise<boolean> {
+export async function hasAudio(file: string): Promise<boolean> {
   // `ffmpeg -i` with no output exits with an error but prints the stream list.
   const stderr = await new Promise<string>((resolve) => execFile(ffmpegPath(), ["-hide_banner", "-i", file], { timeout: 30_000 }, (_e, _o, se) => resolve(String(se))));
   return /Stream #\d+:\d+.*Audio:/.test(stderr);

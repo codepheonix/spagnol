@@ -161,6 +161,8 @@ model Brand {
 
   @@unique([ownerId, slug])
   videoRenders   VideoRender[]
+  videoProjects  VideoProject[]
+  videoVariants  VideoVariant[]
 }
 
 // ---------------------------------------------------------------------------
@@ -902,4 +904,67 @@ model VideoRender {
 
   @@index([brandId, createdAt])
   @@index([ideaId, createdAt])
+}
+
+/// AI Video Studio: one prompt → a plan of N variants rendered by the template engine.
+model VideoProject {
+  id          String         @id @default(cuid())
+  brandId     String
+  brand       Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  createdById String
+  prompt      String
+  /// Parsed @tags and the resolved options (language, duration, format, variants, style…).
+  tags        Json           @default("{}")
+  options     Json           @default("{}")
+  /// The validated plan (or the raw AI answer when it could not be read).
+  plan        Json?
+  /// planning | rendering | ready | failed | cancelled
+  status      String         @default("planning")
+  aiProvider  String?
+  aiModel     String?
+  error       String?
+  finishedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  variants    VideoVariant[]
+
+  @@index([brandId, createdAt])
+}
+
+/// One rendered variant of a video project, reviewed in the Approval Centre.
+model VideoVariant {
+  id               String       @id @default(cuid())
+  projectId        String
+  project          VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  brandId          String
+  brand            Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  index            Int
+  theme            Int          @default(0)
+  angle            String       @default("")
+  hook             String
+  script           String       @default("")
+  scenes           Json         @default("[]")
+  cta              String
+  ctaSub           String?
+  /// { instagram, tiktok }
+  captions         Json         @default("{}")
+  hashtags         String[]     @default([])
+  suggestedTimes   Json         @default("[]")
+  /// queued | rendering | quality_check | awaiting_approval | approved | scheduled | rejected | failed | cancelled
+  status           String       @default("queued")
+  qc               Json?
+  mediaId          String?
+  thumbnailMediaId String?
+  renderMs         Int?
+  error            String?
+  postIds          String[]     @default([])
+  scheduledFor     DateTime?
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  decidedAt        DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([projectId, index])
+  @@index([brandId, status])
 }

@@ -221,7 +221,7 @@ type Idea = z.infer<typeof ideaSchema>;
 export type BrainOutput = { patterns: z.infer<typeof patternsSchema>; ideas: Idea[]; dropped: number };
 
 /** Every balanced {...} block in the text, longest first (a JSON answer may be wrapped in prose). */
-function jsonBlocks(t: string): string[] {
+export function jsonBlocks(t: string): string[] {
   const out: string[] = [];
   for (let i = t.indexOf("{"); i >= 0 && out.length < 40; i = t.indexOf("{", i + 1)) {
     let depth = 0;

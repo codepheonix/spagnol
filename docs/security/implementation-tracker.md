@@ -103,3 +103,11 @@ security architecture diagrams.
 - New table `VideoRender`: RLS on, anon/authenticated revoked (migration 20261219020000_video_render, rollback in prisma/rollback).
 - Tests: `packages/core/src/video.test.ts` (stand-in OpenRouter, real FFmpeg join), `apps/web/e2e/video.spec.ts`.
   Not LIVE_VERIFIED until a real video is made with the owner's key.
+
+## 21 Dec 2026 — AI Video Studio and Approval Centre (branch feature/ai-content-growth-engine)
+- New tables `VideoProject`, `VideoVariant`: RLS on, anon/authenticated revoked (migration 20261221220000_video_studio, rollback in prisma/rollback).
+- All studio routes use `apiUser()` and owner→workspace checks (`ownedBrand`, `ownedVariant`); another owner's project, variant or account is refused (tested).
+- Approval claims the variant atomically before creating posts, so a double click cannot schedule twice (tested).
+- Text from the AI or a storyboard is escaped before it enters the ASS script (no override tags; tested).
+- Rendering is free; the only paid call is the AI plan on the owner's own key; a storyboard needs no AI.
+- Media route: byte ranges and download names are ASCII-safe with an RFC 5987 `filename*`.

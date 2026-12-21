@@ -23,5 +23,7 @@ export * from "./ai-providers";
 export * from "./brain";
 export * from "./video";
 export { ffmpegStatus } from "./video-join";
+export * from "./studio";
+export { renderTemplateVideo, probeVideo, buildAss, FORMAT_SIZE, THEMES, type TemplateSpec, type VideoFormat } from "./video-template";
 export * from "./handlers";
 export * from "./brightbean";

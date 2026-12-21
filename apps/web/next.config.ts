@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "320mb" } },
   // Prisma query engine lives in the pnpm store; make sure Vercel traces it into the functions.
   // FFmpeg (80 MB) only for the job runner, which joins video clips.
-  outputFileTracingIncludes: { "/api/jobs/tick": ["../../node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/ffmpeg", "../../node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/*.js", "../../node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/package.json"], "/**/*": ["../../node_modules/.pnpm/@prisma+client*/node_modules/.prisma/client/**/*", "../../node_modules/.prisma/client/**/*", "../../node_modules/.pnpm/@prisma+engines*/node_modules/@prisma/engines/*.node"] },
+  outputFileTracingIncludes: { "/api/jobs/tick": ["../../node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/ffmpeg", "../../node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/*.js", "../../node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/package.json", "../../packages/core/assets/fonts/*"], "/**/*": ["../../node_modules/.pnpm/@prisma+client*/node_modules/.prisma/client/**/*", "../../node_modules/.prisma/client/**/*", "../../node_modules/.pnpm/@prisma+engines*/node_modules/@prisma/engines/*.node"] },
   poweredByHeader: false,
   headers: async () => [
     {
