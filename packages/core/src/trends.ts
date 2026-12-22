@@ -7,7 +7,6 @@
 import { prisma, type Prisma } from "@sm/db";
 import { z } from "zod";
 import { readPublicPage } from "./knowledge";
-import { similarity } from "./similarity";
 
 export const feedSchema = z.object({ name: z.string().trim().min(2).max(60), url: z.string().trim().max(300).refine((u) => u === "hackernews:top" || /^https:\/\//.test(u), "Use an https feed address, or hackernews:top."), reliability: z.enum(["official", "publication", "community"]).default("publication") });
 export type Feed = z.infer<typeof feedSchema>;
@@ -36,6 +35,30 @@ async function hackerNews(): Promise<Found[]> {
   return out;
 }
 
+const FILLER = new Set(["common", "real", "small", "versus", "behind", "the", "of", "and"]);
+/** "technologies" and "technology", "automation" and "automate" count as one word. */
+const stem = (w: string) => { const x = w.toLowerCase().replace(/ies$/, "y").replace(/(?<=[a-z]{3})e?s$/, ""); return x.length > 6 ? x.replace(/ions?$/, "").replace(/y$/, "") : x; };
+/** How much of a pillar is in a text, 0 to 1: the share of the pillar's telling words that the text has. Short words ("AI", "PC") must stand alone. */
+export function pillarFit(text: string, pillar: string): number {
+  const low = ` ${text.toLowerCase().replace(/[^a-z0-9àèéìòù]+/g, " ")} `, words = pillar.split(/\s+/).filter((w) => w && !FILLER.has(w.toLowerCase()));
+  return words.length ? words.filter((w) => (w.length <= 3 ? low.includes(` ${w.toLowerCase()} `) : low.includes(` ${stem(w)}`))).length / words.length : 0;
+}
+/** The content pillar a title and summary belong to: every telling word of the pillar must be in the text. The most specific pillar wins. */
+export function pillarOf(text: string, pillars: string[]): string | null {
+  let best: { p: string; n: number } | null = null;
+  for (const p of pillars) {
+    const words = p.split(/\s+/).filter((w) => w && !FILLER.has(w.toLowerCase())); if (!words.length || (words.length === 1 && words[0]!.length <= 3)) continue; // "AI" alone would file everything
+    if (pillarFit(text, p) === 1 && (!best || words.length > best.n)) best = { p, n: words.length };
+  }
+  return best?.p ?? null;
+}
+/** What the planner is shown: only items that belong to a pillar, official sources first, newest first, and no more than four from one source. */
+export async function researchForPlan(brandId: string, limit = 12) {
+  const rows = await prisma.researchItem.findMany({ where: { brandId, subject: { not: null }, discoveredAt: { gte: new Date(Date.now() - 14 * 86_400_000) } }, orderBy: [{ publishedAt: "desc" }], take: 200 });
+  const rank = { official: 0, publication: 1, community: 2 } as Record<string, number>, per = new Map<string, number>();
+  return rows.sort((a, b) => (rank[a.reliability] ?? 1) - (rank[b.reliability] ?? 1) || (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0))
+    .filter((r) => { const n = per.get(r.source) ?? 0; per.set(r.source, n + 1); return n < 4; }).slice(0, limit);
+}
 /** Reads every feed once and keeps what is new. A feed that fails is reported, and the others still run. */
 export async function runResearch(brandId: string, feeds: Feed[], pillars: string[]): Promise<{ added: number; feeds: Array<{ name: string; found: number; error: string | null }> }> {
   const report: Array<{ name: string; found: number; error: string | null }> = []; let added = 0;
@@ -43,12 +66,15 @@ export async function runResearch(brandId: string, feeds: Feed[], pillars: strin
     try {
       const found = f.url === "hackernews:top" ? await hackerNews() : parseFeed((await readPublicPage(f.url, 1_500_000)).html);
       const rows: Prisma.ResearchItemCreateManyInput[] = found.map((x) => {
-        const best = pillars.map((p) => ({ p, s: similarity(p, `${x.title} ${x.summary}`) })).sort((a, b) => b.s - a.s)[0];
-        return { brandId, url: x.url.slice(0, 600), title: x.title, summary: x.summary, source: f.name, platform: x.platform, publishedAt: x.publishedAt, engagement: (x.engagement ?? undefined) as Prisma.InputJsonValue | undefined, subject: best && best.s >= 0.15 ? best.p : null, reliability: f.reliability, analysis: "metadata" };
+        return { brandId, url: x.url.slice(0, 600), title: x.title, summary: x.summary, source: f.name, platform: x.platform, publishedAt: x.publishedAt, engagement: (x.engagement ?? undefined) as Prisma.InputJsonValue | undefined, subject: pillarOf(`${x.title} ${x.summary}`, pillars), reliability: f.reliability, analysis: "metadata" };
       });
       const r = rows.length ? await prisma.researchItem.createMany({ data: rows, skipDuplicates: true }) : { count: 0 };
       added += r.count; report.push({ name: f.name, found: found.length, error: null });
     } catch (e) { report.push({ name: f.name, found: 0, error: (e as Error).message.slice(0, 200) }); }
+  }
+  // Pillars change: items of the last two weeks are filed again under today's pillars.
+  for (const r of await prisma.researchItem.findMany({ where: { brandId, discoveredAt: { gte: new Date(Date.now() - 14 * 86_400_000) } }, select: { id: true, title: true, summary: true, subject: true } })) {
+    const s = pillarOf(`${r.title} ${r.summary}`, pillars); if (s !== r.subject) await prisma.researchItem.update({ where: { id: r.id }, data: { subject: s } });
   }
   return { added, feeds: report };
 }

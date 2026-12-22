@@ -1,7 +1,7 @@
 import { prisma } from "@sm/db";
 import { AGENTS, FORMATS, OBJECTIVES, REJECT_REASONS, capabilityMatrix, getCampaign, postText, type AgentPlatform, type FormatId, type ObjectiveId } from "@sm/core";
 import { requireUser } from "@/lib/auth";
-import { ItemDecision, Refresher, type CheckView } from "@/components/Autopilot";
+import { ItemDecision, Recheck, Refresher, type CheckView } from "@/components/Autopilot";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Campaign" };
@@ -24,6 +24,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
       <p className="small muted"><span className={`badge ${c.status === "review" ? "ok" : ""}`}>{CSTATE[c.status] ?? c.status}</span> Planned and written by {c.aiProvider === "local" ? "the model on your computer" : c.aiProvider} ({c.aiModel}). {calls.length} model answers kept{calls.length ? `, ${Math.round(calls.reduce((t, [, a]) => t + (a.ms ?? 0), 0) / 60000)} minutes of writing` : ""}.{active ? " This page updates by itself." : ""}</p>
       {c.error && <div className="msg err" role="alert">{c.error}</div>}
       {notes.map((n) => <div key={n} className="msg" role="note">{n}</div>)}
+      {!active && c.items.some((i) => i.content !== null) && <Recheck id={c.id} />}
 
       {d && <section className="card">
         <h2 style={{ marginTop: 0 }}>Diversity report</h2>

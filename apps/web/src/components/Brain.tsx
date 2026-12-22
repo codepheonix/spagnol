@@ -14,9 +14,9 @@ function useAct() {
 
 export function KnowledgeBoard({ brandId, items, categories, hasSite }: { brandId: string; items: KnowledgeView[]; categories: Array<[string, string]>; hasSite: boolean }) {
   const { busy, err, msg, act } = useAct();
-  const blank = { category: categories[0]![0], title: "", body: "", sourceUrl: "", price: "", currency: "EUR", unit: "", approved: true };
+  const blank = { id: "", category: categories[0]![0], title: "", body: "", sourceUrl: "", price: "", currency: "EUR", unit: "", approved: true };
   const [f, setF] = useState(blank);
-  const add = () => act("add", async () => { await api("/api/brain/knowledge", { method: "POST", json: { brandId, item: { category: f.category, title: f.title, body: f.body, sourceUrl: f.sourceUrl, approved: f.approved, ...(f.category === "pricing" && f.price ? { price: Number(f.price), currency: f.currency, unit: f.unit } : {}) } } }); setF(blank); return "Saved."; });
+  const add = () => act("add", async () => { await api("/api/brain/knowledge", { method: "POST", json: { brandId, item: { ...(f.id ? { id: f.id } : {}), category: f.category, title: f.title, body: f.body, sourceUrl: f.sourceUrl, approved: f.approved, ...(f.category === "pricing" && f.price ? { price: Number(f.price), currency: f.currency, unit: f.unit } : {}) } } }); setF(blank); return "Saved."; });
   return (
     <section className="card" id="knowledge">
       <h2 style={{ marginTop: 0 }}>Business knowledge</h2>
@@ -43,6 +43,7 @@ export function KnowledgeBoard({ brandId, items, categories, hasSite }: { brandI
                 <div className="row small" style={{ gap: 10, flexWrap: "wrap" }}>
                   <span className="muted">{i.origin === "website" ? "From your website" : "Entered by you"}{i.sourceUrl ? <> (<a href={i.sourceUrl} target="_blank" rel="noreferrer">source</a>)</> : null}</span>
                   <button className="small" disabled={Boolean(busy)} onClick={() => act(i.id, async () => { await api(`/api/brain/knowledge/${i.id}`, { method: "PATCH", json: { approved: !i.approved } }); })}>{i.approved ? "Back to draft" : "Approve"}</button>
+                  {!i.hex && <button className="small" disabled={Boolean(busy)} onClick={() => { setF({ id: i.id, category: key, title: i.title, body: i.body, sourceUrl: i.sourceUrl ?? "", price: i.price !== null ? String(i.price) : "", currency: i.currency ?? "EUR", unit: i.unit ?? "", approved: i.approved }); document.getElementById("k-form")?.scrollIntoView({ block: "center" }); }}>Edit</button>}
                   <button className="small" disabled={Boolean(busy)} onClick={() => act(i.id, async () => { await api(`/api/brain/knowledge/${i.id}`, { method: "DELETE" }); })}>Remove</button>
                 </div>
               </div>
@@ -50,7 +51,7 @@ export function KnowledgeBoard({ brandId, items, categories, hasSite }: { brandI
           </details>
         );
       })}
-      <h3>Add an item</h3>
+      <h3 id="k-form">{f.id ? "Edit the item" : "Add an item"}</h3>
       <label htmlFor="k-cat">Kind</label>
       <select id="k-cat" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{categories.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
       <label htmlFor="k-title" style={{ marginTop: 8 }}>{f.category === "prohibited" ? "The claim that must never be made" : "Title"}</label>
@@ -63,13 +64,14 @@ export function KnowledgeBoard({ brandId, items, categories, hasSite }: { brandI
         <div><label htmlFor="k-unit">Per</label><input id="k-unit" value={f.unit} placeholder="project, month…" onChange={(e) => setF({ ...f, unit: e.target.value })} /></div>
       </div>}
       <label className="row small" style={{ gap: 8, marginTop: 8 }}><input type="checkbox" checked={f.approved} onChange={(e) => setF({ ...f, approved: e.target.checked })} /> This is true and may be used in my content</label>
-      <button className="primary" style={{ marginTop: 10 }} disabled={Boolean(busy) || f.title.trim().length < 2 || (f.category === "pricing" && f.approved && !f.price)} onClick={add}>{busy === "add" ? "Saving…" : "Save item"}</button>
+      <button className="primary" style={{ marginTop: 10 }} disabled={Boolean(busy) || f.title.trim().length < 2 || (f.category === "pricing" && f.approved && !f.price)} onClick={add}>{busy === "add" ? "Saving…" : f.id ? "Save changes" : "Save item"}</button>
+      {f.id && <button style={{ marginTop: 10, marginLeft: 8 }} onClick={() => setF(blank)}>Cancel</button>}
     </section>
   );
 }
 
 export function MemoryBoard({ brandId, memories, kinds }: { brandId: string; memories: MemoryView[]; kinds: Array<[string, string]> }) {
-  const { busy, err, act } = useAct(), [kind, setKind] = useState(kinds[0]![0]), [text, setText] = useState("");
+  const { busy, err, act } = useAct(), [kind, setKind] = useState(kinds[0]![0]), [text, setText] = useState(""), [wording, setWording] = useState("");
   return (
     <section className="card" id="memory" style={{ marginTop: 16 }}>
       <h2 style={{ marginTop: 0 }}>Memory</h2>
@@ -87,8 +89,9 @@ export function MemoryBoard({ brandId, memories, kinds }: { brandId: string; mem
       <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
         <div><label htmlFor="m-kind">Kind</label><select id="m-kind" value={kind} onChange={(e) => setKind(e.target.value)}>{kinds.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div style={{ flex: "1 1 280px" }}><label htmlFor="m-text">Note</label><input id="m-text" value={text} onChange={(e) => setText(e.target.value)} /></div>
-        <button disabled={Boolean(busy) || text.trim().length < 3} onClick={() => act("add", async () => { await api("/api/brain/memory", { method: "POST", json: { brandId, memory: { kind, text } } }); setText(""); })}>Remember</button>
+        <button disabled={Boolean(busy) || text.trim().length < 3} onClick={() => act("add", async () => { await api("/api/brain/memory", { method: "POST", json: { brandId, memory: { kind, text, ...(kind === "rejected" && wording.trim() ? { wording } : {}) } } }); setText(""); setWording(""); })}>Remember</button>
       </div>
+      {kind === "rejected" && <div style={{ marginTop: 8 }}><label htmlFor="m-wording">The wording you rejected (optional)</label><textarea id="m-wording" rows={3} value={wording} onChange={(e) => setWording(e.target.value)} /><p className="small muted">New pieces are compared with it, word for word, and held when they come too close.</p></div>}
       {err && <div className="msg err" role="alert">{err}</div>}
     </section>
   );

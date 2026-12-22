@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { watchErrors } from "./errors";
 
 /** Every main page opens signed in, shows its heading, throws no script errors and never scrolls sideways. */
-const PAGES = ["/", "/organizations", "/accounts", "/connections", "/ai", "/brain", "/tiktok", "/posts", "/media", "/calendar", "/inbox", "/ads", "/analytics", "/automations", "/activity", "/architecture", "/security", "/health", "/integrations", "/settings", "/account/security"];
+const PAGES = ["/", "/organizations", "/accounts", "/connections", "/ai", "/brain", "/tiktok", "/posts", "/media", "/calendar", "/inbox", "/ads", "/analytics", "/automations", "/activity", "/architecture", "/security", "/health", "/integrations", "/settings", "/director", "/autopilot", "/objectives", "/account/security"];
 
 
 for (const path of PAGES) {

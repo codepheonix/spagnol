@@ -5,6 +5,7 @@ import { oldSite, newSite, newMobile, compMobile, SEARCH_RESULTS } from "./sites
 // ---------- helpers ----------
 const $ = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; };
 const css = (el, o) => { for (const k in o) el.style[k] = o[k]; return el; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const E = {
   lin: (t) => t,
   out: (t) => 1 - Math.pow(1 - t, 3),
@@ -220,10 +221,10 @@ SCENES.site = (root, p, dur, cue) => {
 
 /** A real clip or screen recording: full screen, or playing on a phone or laptop. Labels sit on top. */
 SCENES.clip = (root, p, dur, cue) => {
-  const full = p.frame === "full" || !p.frame, d = full ? null : deviceFor(root, p.frame, p.top ?? (p.frame === "laptop" ? 620 : 330), p.time);
+  const full = p.frame === "full" || !p.frame, win = p.frame === "window", wy = p.top ?? 600, d = full || win ? null : deviceFor(root, p.frame, p.top ?? (p.frame === "laptop" ? 620 : 330), p.time);
   const img = document.createElement("img"); css(img, { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: 2 });
-  if (full) { const box = $('<div class="abs" style="left:-40px;top:-60px;width:1160px;height:2040px;overflow:hidden"></div>'); box.appendChild(img); root.appendChild(box); } else { d.screen.appendChild(img); const is = d.screen.querySelector(".island"); if (is) is.style.zIndex = 9; if (p.hideStatus) { const sb = d.screen.querySelector(".statusbar"); if (sb) sb.style.display = "none"; } }
-  const labels = (p.labels || []).map((text, i) => { const el = $(`<div class="pill ${p.cls || "dark"}" style="left:50%;top:${full ? 250 + i * 104 : (p.frame === "laptop" ? 470 : 190) + i * 96}px;font-size:44px">${text}</div>`); root.appendChild(el); const at = 0.5 + i * Math.min(1.4, dur * 0.35); cue(at, "pop"); return { el, at }; });
+  if (full) { const box = $('<div class="abs" style="left:-40px;top:-60px;width:1160px;height:2040px;overflow:hidden"></div>'); box.appendChild(img); root.appendChild(box); } else if (win) { const box = $(`<div class="abs clipwin" style="left:40px;top:${wy}px;width:1000px;height:625px"></div>`); box.appendChild(img); root.appendChild(box); } else { d.screen.appendChild(img); const is = d.screen.querySelector(".island"); if (is) is.style.zIndex = 9; if (p.hideStatus) { const sb = d.screen.querySelector(".statusbar"); if (sb) sb.style.display = "none"; } }
+  const labels = (p.labels || []).map((text, i) => { const el = $(`<div class="pill ${p.cls || "dark"}" style="left:50%;top:${win ? wy + 700 + i * 104 : full ? 250 + i * 104 : (p.frame === "laptop" ? 470 : 190) + i * 96}px;font-size:44px">${text}</div>`); root.appendChild(el); const at = 0.5 + i * Math.min(1.4, dur * 0.35); cue(at, "pop"); return { el, at }; });
   let shown = -1;
   return async (t) => {
     if (d && p.enter !== false) enter(d.el, t, 0);
@@ -476,7 +477,7 @@ SCENES.morning = (root, p, dur, cue) => {
 
 /** End card. */
 SCENES.cta = (root, p, dur, cue) => {
-  const w = $(`<div class="cta"><div class="word" style="top:520px">${[..."iGerald"].map((ch, i) => `<span class="${i === 0 ? "i" : ""}">${ch}</span>`).join("")}</div><div class="line" style="top:800px">${p.line}</div><div class="btn" style="top:1000px">${p.button}</div></div>`);
+  const w = $(`<div class="cta"><div class="word" style="top:520px;${String(p.word ?? "").length > 9 ? `font-size:${Math.round(1500 / String(p.word).length)}px` : ""}">${[...String(p.word ?? "")].map((ch, i) => `<span class="${i === 0 ? "i" : ""}">${ch === " " ? "&nbsp;" : esc(ch)}</span>`).join("")}</div><div class="line" style="top:800px">${p.line}</div><div class="btn" style="top:1000px">${p.button}</div></div>`);
   root.appendChild(w);
   const rings = [0, 1, 2].map((i) => { const r = $(`<div class="ring" style="width:${700 + i * 220}px;height:${700 + i * 220}px;margin-left:${-(350 + i * 110)}px;top:${620 - (350 + i * 110)}px"></div>`); root.insertBefore(r, w); return r; });
   const letters = [...w.querySelectorAll(".word span")], line = w.querySelector(".line"), btn = w.querySelector(".btn");

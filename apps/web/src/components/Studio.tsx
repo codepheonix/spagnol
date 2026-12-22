@@ -137,6 +137,7 @@ export function ApprovalCard({ v, accounts, timezone }: { v: VariantView; accoun
   const [when, setWhen] = useState(v.defaultLocal);
   const [privacy, setPrivacy] = useState("PUBLIC_TO_EVERYONE");
   const [dry, setDry] = useState(false);
+  const [why, setWhy] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -151,7 +152,7 @@ export function ApprovalCard({ v, accounts, timezone }: { v: VariantView; accoun
         const r = await api<{ variant: { scheduledFor: string; postIds: string[] } }>(`/api/studio/variants/${v.id}/approve`, { method: "POST", json: { accountIds: chosen, scheduledAt: new Date(`${when}:00${offsetFor(when, timezone)}`).toISOString(), timezone, captionInstagram: ig, captionTiktok: tt, tiktokPrivacy: privacy, dryRun: dry } });
         setMsg(dry ? "Rehearsal scheduled. At that time every step is checked and nothing is sent." : `Scheduled: ${r.variant.postIds.length} post${r.variant.postIds.length === 1 ? "" : "s"}. They publish by themselves at the chosen time.`);
       } else {
-        await api(`/api/studio/variants/${v.id}/${what}`, { method: "POST" });
+        await api(`/api/studio/variants/${v.id}/${what}`, { method: "POST", ...(what === "reject" && why ? { json: { reason: why } } : {}) });
       }
       router.refresh();
     } catch (e) {
@@ -231,7 +232,7 @@ export function ApprovalCard({ v, accounts, timezone }: { v: VariantView; accoun
         {msg && <div className="msg ok" role="status">{msg}</div>}
         <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: "wrap" }}>
           {waiting && <button className="primary" disabled={Boolean(busy) || !chosen.length || !when} onClick={() => void act("approve")}>{busy === "approve" ? "Scheduling…" : dry ? "Approve and rehearse" : "Approve and schedule"}</button>}
-          {waiting && <button disabled={Boolean(busy)} onClick={() => void act("reject")}>{busy === "reject" ? "…" : "Reject"}</button>}
+          {waiting && <><label className="sr-only" htmlFor={`why-${v.id}`}>Why you reject it</label><select id={`why-${v.id}`} value={why} onChange={(e) => setWhy(e.target.value)} title="The AI Brain remembers the reason and avoids the same approach"><option value="">Reason (optional)</option><option value="generic">Generic</option><option value="repetitive">Repetitive</option><option value="fabricated">Contains something untrue</option><option value="off_brand">Not our style</option><option value="language">Poor language</option><option value="other">Other</option></select><button disabled={Boolean(busy)} onClick={() => void act("reject")}>{busy === "reject" ? "…" : "Reject"}</button></>}
           {["awaiting_approval", "failed", "rejected"].includes(v.status) && <button disabled={Boolean(busy)} onClick={() => void act("rerender")}>{busy === "rerender" ? "…" : v.filmed ? "Film again" : "Render again (new colours)"}</button>}
         </div>
       </div>

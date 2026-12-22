@@ -86,3 +86,47 @@ a second automatic rewrite when the voice misreads a line (the check names the l
 | Piper `it_IT-paola-medium` | 11% | about 9× faster than real time | engine GPL-3 |
 | Piper `it_IT-riccardo-x_low` | 23% | about 16× faster | engine GPL-3 |
 | Chatterbox Multilingual | not run | not measured (much larger model) | MIT, watermarks its audio |
+
+## Updates 004 and 005 — the AI Brain, platform agents, objectives (22 Dec 2026)
+
+Directives: `docs/directives/UPDATE-004.md`, `docs/directives/UPDATE-005.md`. Evidence:
+`docs/test-evidence/2026-12-22-update-004.md`. Nothing here is in production; the new tables exist only in
+the local test database. Screens: **AI Brain** (`/director`), **Autopilot** (`/autopilot`), **Objectives and
+leads** (`/objectives`).
+
+| Requirement | State | What is true today |
+|---|---|---|
+| 004-1. One instruction runs a week | **Done, run for real** | "Manage my social media this week…" researched, planned, wrote, checked and produced ten pieces with a free model on the test computer. See the evidence for what came out and what was held back |
+| 004-2. Knowledge per workspace | **Done** | Thirteen kinds, editable. The business's website is read into drafts; only approved items are used as fact. igerald.it was read: 28 pages, 25 drafts |
+| 004-2. Memory in six kinds, used for context | **Done** | Retrieval is by shared wording. A rejection keeps its reason and wording; the next plan is told the reason and later pieces are compared with the wording |
+| 004-2. Never invent customers, results, guarantees | **Done as rules** | Checked by code on every plan and every piece; a model is not asked. The rules catch wording, not every possible lie: the owner still reads before approving |
+| 004-3. Six platform agents | **Done** | Different role, voice, formats, limits and "never make" list each. X, YouTube and TikTok have no publishing adapter: their pieces are exports |
+| 004-3. Capability matrix against the connected provider | **Done** | Per format: publish directly or export, with the reason. Nothing is claimed that an adapter does not declare |
+| 004-4. Diversity engine | **Partial** | Before planning, every slot gets its own recordings and its fitting pillars; a report compares openings, subjects, wording, scenes, footage, captions, closing lines with this week, earlier weeks and rejected work. **Similarity is by wording, not by meaning**, and pictures are not compared |
+| 004-4. The 25 starting pillars | Done | Saved in the demonstration workspace's Autopilot settings, not in code (the product is not tied to one business) |
+| 004-5. Formats | **Partial** | Built: five kinds of video, image carousel, PDF carousel, graphic post, story, thumbnail, written post, thread. Not built: realistic AI scenes, presenter video, UGC-style, product adverts, animated infographics, long-form article, poll |
+| 004-6. Open-source review | Done | `docs/research/open-source-candidates.md`. Nothing new installed; Remotion and the AGPL tools are not adopted |
+| 004-7. Daily research | **Partial** | RSS, Atom and the Hacker News API, daily, with source, dates, published figures, reliability and "metadata". Relevance and adaptation are written only for items a plan uses. No competitor tracking, no social-platform trend source, nothing is watched |
+| 004-8. LinkedIn engine | **Partial** | PDF carousel designer (5 to 12 pages, cover, one idea per page, page numbers, progress bar, final action page), written posts in Italian and English. Native document publishing is documented by LinkedIn and Zernio but **not built**: the PDF is an export. No permitted source gives other people's post figures (`docs/research/linkedin-documents-and-research.md`) |
+| 004-9. Autopilot settings and three modes | **Done** | Objectives, platforms, countries, languages, pieces per week, preferred and excluded subjects, creative preferences, approved providers, maximum spend, posting hours. Default: approval. Full autopilot needs a recent password and has an emergency stop |
+| 004-9. The weekly loop | **Partial** | Research, plan, write, check, produce, review run. Scheduling an approved piece is built and tested against a stand-in. Performance feeding the next plan works only once metrics exist; none exist yet. **Full autopilot has never published to a real account** |
+| 004-10. Model routing | **Partial** | A model per role can be set; strategy and writing are used. A small local model never approves its own claims. Zero spending is the default and is enforced |
+| 004-11. Quality control before approval | **Done as rules** | Fourteen checks per piece (plus the design fit and the narration check on videos); a critical failure sends the piece back once, then holds it with the reason shown. "Professional Italian", "hook and storytelling" and "visual quality" are marked "for the owner to judge": no rule can decide them |
+| 004-12. Sample week for iGerald | **Run** | Ten pieces, ten different subjects. See the evidence for each piece, what is the model's and what the developer prepared |
+| 004-12. A genuine website transformation Reel | **Not possible yet** | There is no "before" recording of a real project. The slot became a showcase of real work and the plan says why |
+| 004-13. Governance | Kept | No production deployment, no live migration, no publication, no spending, Business OS untouched |
+| 005. Objective per platform and account | **Done** | Leads, followers, discovery, subscribers, local leads, authority. The objective changes the agent's brief and its closing lines |
+| 005. LinkedIn content mix | Done as a brief | The 30/25/20/15/10 mix is given to the LinkedIn agent; it is not yet enforced by counting past posts |
+| 005. Services and pricing; never invent prices | **Done** | A price appears only if it is an approved price; any other amount holds the piece. The demonstration has no approved prices, so no piece may state one |
+| 005. Leads from messages | **Done, tested with stand-ins** | The owner's example questions are recognised in Italian and English; a suggested reply uses approved knowledge only; nothing is sent. Not run on a real inbox |
+| 005. Journey from post to customer | Partial | Stages on each lead, moved by the owner. Linking a lead to the post that caused it is not built |
+| 005. Dashboards per platform | Partial | One board per platform with its objective's metrics. Every number is from records; unknown is "—". No account has history yet, so they are empty |
+| 005. Optimising towards the objective | Partial | The plan is given verified results when they exist. No experiment engine |
+| 005. International targeting | Partial | Countries and English/Italian per piece. No German. No per-country schedule |
+| 005. No purchased followers, fake engagement, spam | Kept | Nothing of the kind exists; engagement bait is a critical fault on LinkedIn |
+
+### Not built in Updates 004 and 005
+Similarity by meaning (pgvector is the candidate); watching or listening to a video; competitor tracking;
+realistic AI scenes, presenter and UGC video; polls and articles; German; publishing LinkedIn documents, X,
+YouTube and TikTok directly; counting the LinkedIn mix; linking a lead to a post; experiments.
+

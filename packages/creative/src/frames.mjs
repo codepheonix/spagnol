@@ -4,7 +4,7 @@ import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ffmpegPath } from "./capture.mjs";
 
-const SIZE = { full: [1160, 2040], phone: [876, 1856], laptop: [1344, 834] };
+const SIZE = { full: [1160, 2040], phone: [876, 1856], laptop: [1344, 834], window: [1280, 800] };
 const ff = (args) => new Promise((res, rej) => { const p = spawn(ffmpegPath(), ["-y", "-hide_banner", ...args], { stdio: ["ignore", "ignore", "pipe"] }); let e = ""; p.stderr.on("data", (d) => (e += d)); p.on("error", rej); p.on("close", (c) => (c === 0 ? res(e) : rej(new Error(`ffmpeg ${c}: ${e.slice(-500)}`)))); });
 
 /** Cuts, fills the frame, and evens out light. A clip that is a little short is slowed (at most to two thirds speed), then holds its last picture. */

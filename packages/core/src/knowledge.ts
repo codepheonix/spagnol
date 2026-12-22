@@ -79,8 +79,12 @@ export function pageFacts(url: string, html: string): { category: KnowledgeCateg
   const path = new URL(url).pathname.toLowerCase(), home = path.split("/").filter(Boolean).length <= 1;
   const category = home ? "positioning" : (GUESS.find(([re]) => re.test(path))?.[1] ?? null);
   const title = first(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i) || first(html, /<title[^>]*>([\s\S]*?)<\/title>/i);
-  const desc = decode(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i.exec(html)?.[1] ?? ""), main = strip(/<main[\s\S]*?<\/main>/i.exec(html)?.[0] ?? html);
-  return { category, title: title.slice(0, 160), body: [desc, main.slice(0, 900)].filter(Boolean).join("\n").slice(0, 1400) };
+  const desc = decode(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i.exec(html)?.[1] ?? ""), whole = /<main[\s\S]*?<\/main>/i.exec(html)?.[0] ?? html;
+  // A home page is mostly showpieces (demo widgets, sample data): only its headings say what the business is.
+  const main = home ? [...whole.matchAll(/<h[23][^>]*>([\s\S]*?)<\/h[23]>/gi)].map((m) => strip(m[1]!)).filter(Boolean).join(". ") : strip(whole);
+  // A scrolling band repeats one word many times, and pages repeat their own title: neither is knowledge.
+  const tidy = (t: string) => t.replace(/(\S[^—·|]{0,40}?)(?:\s*[—·|]\s*\1){2,}(?:\s*[—·|])?/g, "$1").split(title).join(" ").replace(/\s{2,}/g, " ").trim();
+  return { category, title: title.slice(0, 160), body: [desc, tidy(main).slice(0, 900)].filter(Boolean).join("\n").slice(0, 1400) };
 }
 /** Drafts from the workspace's website: pages as services, projects, contact and so on, plus its colours. Nothing is approved here. */
 export async function analyseWebsite(userId: string, brandId: string): Promise<{ pages: number; added: number; skipped: string[] }> {
@@ -111,6 +115,7 @@ export async function analyseWebsite(userId: string, brandId: string): Promise<{
 }
 
 // ---------- what the models and the checks are given ----------
+const vivid = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number]; return Math.max(r, g, b) - Math.min(r, g, b); };
 export interface Facts { names: string[]; prices: Array<{ title: string; price: number; currency: string; unit: string }>; prohibited: string[]; contact: string[]; colours: string[]; text: string }
 /** Approved knowledge only, as the lists the checks need. */
 export async function facts(brandId: string): Promise<Facts> {
@@ -119,7 +124,8 @@ export async function facts(brandId: string): Promise<Facts> {
     names: [...of("portfolio"), ...of("reference")].map((x) => x.title.split(/[:(,–—-]/)[0]!.trim()).filter((n) => n.length > 2),
     prices: of("pricing").map((x) => ({ title: x.title, ...(x.data as { price: number; currency: string; unit: string }) })).filter((p) => typeof p.price === "number"),
     prohibited: of("prohibited").map((x) => x.title), contact: of("contact").flatMap((x) => x.body.split("\n")).filter(Boolean),
-    colours: of("brand_colour").map((x) => (x.data as { hex?: string }).hex ?? "").filter(Boolean),
+    // The accent comes first: the colour named so, else the most vivid one.
+    colours: of("brand_colour").map((x) => ({ hex: (x.data as { hex?: string }).hex ?? "", named: /accent|primary|brand/i.test(x.title) && !/ink|text/i.test(x.title) })).filter((c) => c.hex).sort((a, b) => Number(b.named) - Number(a.named) || vivid(b.hex) - vivid(a.hex)).map((c) => c.hex),
     text: k.map((x) => `${x.title}\n${x.body}`).join("\n"),
   };
 }

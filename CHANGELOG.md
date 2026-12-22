@@ -1,6 +1,34 @@
 # Changelog
 
 ## Unreleased — `feature/ai-content-growth-engine`
+- **Updates 004 and 005, the AI Brain**: one instruction plans a whole week. New screens: AI Brain (knowledge,
+  memory, research, agents, what can be published), Autopilot (settings, the week, each piece with its checks,
+  approve or reject with a reason), Objectives and leads.
+- **Knowledge per workspace**: read from the business's own website as drafts; only what the owner approves is used
+  as fact. Thirteen kinds, including approved prices and prohibited claims.
+- **Memory**: six kinds. A rejection keeps its reason and the rejected wording; later plans are told the reason
+  and later pieces are compared with the wording.
+- **Six platform agents** with different briefs, formats and limits, and a matrix of what can be published
+  directly and what is an export.
+- **Platform objectives** (leads, followers, discovery, subscribers, local leads, authority), changeable per
+  platform and per account; they change what each agent writes and how it closes.
+- **Quality control by rules, not by the model**: placeholders, promises, invented customers, prices, figures,
+  prohibited claims, language, platform limits, engagement bait, excluded subjects, repetition. A piece that
+  fails is held and cannot be approved.
+- **Diversity**: every slot gets its own recordings and fitting pillars before the model plans; a report for
+  each week compares openings, subjects, wording, scenes, footage, captions and closing lines.
+- **Designs**: carousels, PDF document carousels, graphics, stories and thumbnails drawn as pages and saved as
+  PNG and PDF by the local computer. **Five kinds of video**, with animated words and diagrams as new scenes.
+- **Research**: RSS and Atom feeds and the Hacker News API, daily; each item keeps its source, dates, published
+  figures and the note "metadata". Nothing is said to have been watched.
+- **Leads**: inbox messages that ask for a price, a quote or a service become leads with a suggested reply built
+  from approved knowledge only. Nothing is sent by the app.
+- **Autopilot modes**: manual, approval then automatic publishing (default), full autopilot (recent password,
+  pause, limits, stop everything).
+- The video end card shows the workspace's own name. A video can be rejected with a reason.
+- A worker can be limited to some kinds of job (`IGERALD_WORKER_KINDS`).
+- Not built: similarity by meaning, watching videos, realistic AI scenes, presenter and UGC video, German,
+  direct publishing of LinkedIn documents, X, YouTube and TikTok publishing.
 - **Update 003, real footage**: a Footage library (your own clips with a stated right to use them, stock from
   Pexels and Pixabay, AI clips), four filmed scene types, the workspace's website filmed live while it scrolls,
   automatic choice of a clip from what each scene must show, "Needs footage" instead of an unrelated picture.

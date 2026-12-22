@@ -18,6 +18,16 @@ export interface QcContext { facts: Facts; excluded: string[]; history: Fingerpr
 
 const PLACEHOLDER = /\[[^\]\n]{1,40}\]|\{[^}\n]{1,40}\}|<[^>\n]{1,40}>|\b(TODO|TBD|XXX|lorem ipsum|inserire qui|insert here)\b/i;
 const GUARANTEE = /\b(garanti\w+|guarantee\w*|risultat[oi] (assicurat|cert)\w+|senza rischi|risk[- ]free|sicuramente aument\w+|raddoppi\w+ (le|i|il)|double your)\b/i;
+/** Promises without a number: round-the-clock service, never failing, no effort. */
+const ABSOLUTE = /\b(24\s?\/\s?7|h24|24 ore su 24|around the clock|non sbagli\w* mai|mai più (errori|sbagli)|senza (alcun )?error[ei]|zero error[ei]|never (fails?|wrong|miss(es)?)|error[- ]free|always (right|works)|100\s?%)(?![\p{L}\d])/iu;
+/** Something offered for nothing. Allowed only when the approved knowledge offers something free too. */
+const FREE = /\b(gratis|gratuit[oaie]|gratuitamente|omaggio|for free|free (trial|demo|audit|consultation|quote|call))\b/i, FREE_KNOWN = /\b(gratis|gratuit[oaie]|gratuitamente|free)\b/i;
+/** "I tested…", "we installed…": the business says it did something. What it names must then be in its knowledge or in the writer's sources. */
+const DID = /\b(ho|abbiamo|io ho|noi abbiamo)\s+(?:\p{L}+\s+){0,2}?(testato|provato|caricato|installato|usato|utilizzato|fatto girare|messo|costruito|configurato|misurato)\b|\b(i|we)(?:'ve| have)?\s+(?:just\s+|already\s+)?(tested|tried|ran|run|installed|used|built|loaded|measured|deployed|set up)\b/iu;
+/** Names inside a sentence: capitalised words not at its start, with the digits and words that belong to them ("Raspberry Pi 5"). */
+const NAME = /(?<=[\p{Ll},;:)”"]\s)(\p{Lu}[\p{L}\d]*(?:[ -](?:\p{Lu}[\p{L}\d]*|\d+))*)/gu;
+const COMMON = new Set(["ai", "ia", "pmi", "pdf", "crm", "pc", "cpu", "gpu", "ram", "llm", "gb", "it", "seo", "api", "sme", "smes", "italia", "italy", "europa", "europe", "italian", "english", "i"]);
+const PRICING = /\b(si pag\w+ (in base|a consumo|al mese|all['’]uso)|in base all['’]uso|a consumo|pay[- ]as[- ]you[- ]go|pay per use|canone mensile|cost\w+ (meno|solo|appena|quanto)|costs? (less|only|as little)|a partire da|starting (at|from))\b/iu;
 /** Sentences that tell of a customer or a finished job. Allowed only when they name an approved project or reference. */
 const CUSTOMER = /\b(un[oa']?\s*(nostr[oa]|mi[oa])\s+client\w+|(il|la|i|le)\s+(nostr[oaie]|mi[oaei]+)\s+client\w+|per un[oa']?\s*(nostr[oa]\s+)?client\w+|(abbiamo|ho)\s+(ri)?(fatto|realizzato|creato|sviluppato|costruito|progettato|lanciato|aiutato|seguito)\b[^.!?\n]{0,90}\b(di|per|a)\s+(un[oa']?|il|la|lo|l')\s*\p{L}+|caso (di )?studio|case study|testimonianz\w+|(one of )?(our|my) clients?\b|\ba client\b|we (built|rebuilt|helped|created|launched|designed)\b[^.!?\n]{0,90}\bfor (a|an|one)\b|testimonial)/iu;
 const QUOTED = /[“"«][^”"»\n]{20,}[”"»]\s*[,—–-]\s*\p{Lu}\p{L}+/u;
@@ -26,6 +36,24 @@ const FIGURE = /\d+(?:[.,]\d+)?\s?(?:%|per ?cento|percent)|\b\d+(?:[.,]\d+)?\s?(
 const BAIT = /\b(commenta (con|qui|sotto)|scrivi\s+["“«]?\w+["”»]?\s+nei commenti|metti (un )?like|tagga (un|qualcuno)|condividi se|sei d'accordo\s*\?\s*$|comment\s+["“]?\w+["”]?\s+(below|if)|like if|tag (a|someone)|agree\s*\?\s*$|repost if)\b/im;
 const IT = new Set("il lo la gli le un una che di per con non è sono come più anche questo questa perché quando dove ogni tra nel nella dei delle del alla".split(" ")), EN = new Set("the and is are of to for with not this that when where every between from your you it in on as by an be can".split(" "));
 const num = (s: string) => Number(s.replace(/['\s]/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", "."));
+
+/** A result promised or told as a story: "saved 15 hours", "increases sales", "a real example of a company that…". */
+const RESULT = /\b(ha(nno)? (risparmiato|aumentato|raddoppiato|guadagnato)|aument\w+ (le|il|i) (vendit\w+|fatturat\w+|client\w+|conversion\w+)|più vendite|(increase|boost|grow|raise)s?d? (your |their )?(sales|revenue|conversions?)|higher conversions?( rates?)?|saved? \d|real[- ]world (example|case|client|customer)|real (case|example|client|customer|benchmark\w*)s?|client[ei] real[ei]|esempi[oi] real[ei]|storia (vera|reale)|(questa|quest'|una?)\s?(pmi|azienda|impresa|negozio|ditta)\b[^.!?]{0,50}\bha\b|si ripag\w+|ripagarsi|pays? for itself|return on investment|\bROI\b)/i;
+/** The first unbacked claim in a plan line, or null: a customer or job that is not an approved project, a guarantee, a promised figure, a told result. */
+export function unbacked(text: string, facts?: Pick<Facts, "names" | "text">): string | null {
+  const known = (facts?.text ?? "").toLowerCase();
+  for (const s of sentences(text)) {
+    const named = (facts?.names ?? []).some((n) => s.toLowerCase().includes(n.toLowerCase())), m = PROMISE.exec(s);
+    if (GUARANTEE.test(s) || ABSOLUTE.test(s) || RESULT.test(s) || (m !== null && !known.includes(m[0].toLowerCase())) || ((CUSTOMER.test(s) || QUOTED.test(s)) && !named)) return s.slice(0, 120);
+  }
+  return null;
+}
+
+/** A plan's creative idea with its unbacked parts cut out, clause by clause. What is left still guides the writer. */
+export function backedOnly(text: string, facts?: Pick<Facts, "names" | "text">): string {
+  const kept = text.split(/(?<=[.!?])\s+|[;:]\s+|,\s+|\s+[—–]\s+|\s+(?=(?:using|with|con|usando)\b)/).map((c) => c.trim()).filter((c) => c && !unbacked(c, facts));
+  return kept.join(", ").replace(/[,\s]+$/, "");
+}
 
 export function detectLanguage(text: string): "it" | "en" | null {
   const w = text.toLowerCase().split(/[^\p{L}']+/u); let it = 0, en = 0;
@@ -42,17 +70,28 @@ export function reviewPiece(p: QcInput, ctx: QcContext): { ok: boolean; checks: 
   add("Unresolved placeholders", "critical", !ph, ph ? `"${ph[0]}" was left in the text.` : "None.");
 
   // A figure the writer was given (a measured time in a source, say) is a fact, not a promise.
-  const prom = sentences(p.text).find((s) => { const m = PROMISE.exec(s); return GUARANTEE.test(s) || (m !== null && !known.includes(m[0].toLowerCase())); });
-  add("Unverified promises", "critical", !prom, prom ? `"${prom.slice(0, 140)}" promises a result, a time or a number.` : "None.");
+  const prom = sentences(p.text).find((s) => { const m = PROMISE.exec(s); return GUARANTEE.test(s) || ABSOLUTE.test(s) || RESULT.test(s) || (m !== null && !known.includes(m[0].toLowerCase())); });
+  add("Unverified promises", "critical", !prom, prom ? `"${prom.slice(0, 140)}" promises a result, a time, a number or something absolute (always, never, round the clock).` : "None.");
+  const free = FREE.test(p.text) && !FREE_KNOWN.test(ctx.facts.text) ? FREE.exec(p.text)![0] : null;
+  add("Approved offers", "critical", !free, free ? `"${free}" offers something for nothing, and no approved knowledge says the business does.` : "No offer beyond the approved knowledge.");
 
   const told = sentences(p.text).filter((s) => CUSTOMER.test(s) || QUOTED.test(s)).filter((s) => !ctx.facts.names.some((n) => s.toLowerCase().includes(n.toLowerCase())));
   add("Invented customers", "critical", !told.length, told.length ? `"${told[0]!.slice(0, 140)}" tells of a customer or a job that is not among the approved projects and references.` : ctx.facts.names.length ? "Only approved projects are named." : "No customer or project is claimed.");
 
   const prices = [...p.text.matchAll(MONEY)].map((m) => num(m[1] ?? m[2] ?? "")).filter((n) => Number.isFinite(n)), badPrice = prices.find((n) => !ctx.facts.prices.some((x) => x.price === n));
-  add("Prices", "critical", badPrice === undefined, badPrice !== undefined ? `${badPrice} is not in the approved price list.` : prices.length ? "Every price is in the approved price list." : "No price is stated.");
+  // How a service is paid for is pricing too: "pay per use", "costs less than…", "from…". Allowed only once a price list is approved.
+  const terms = ctx.facts.prices.length ? null : PRICING.exec(p.text);
+  add("Prices", "critical", badPrice === undefined && !terms, terms ? `"${terms[0]}" says how the service is priced, and no price list is approved.` : badPrice !== undefined ? `${badPrice} is not in the approved price list.` : prices.length ? "Every price is in the approved price list." : "No price is stated.");
 
   const figs = [...p.text.matchAll(FIGURE)].map((m) => m[0]), badFig = figs.find((f) => !known.includes(f.toLowerCase().replace(/\s+/g, " ")) && !known.includes(f.toLowerCase().replace(/\s+/g, "")));
   add("Factual accuracy", "critical", !badFig, badFig ? `"${badFig}" is a figure with no source in the approved knowledge or the research given to the writer.` : figs.length ? "Every figure appears in the knowledge or the sources." : "No statistics are claimed. Statements of fact beyond that are for the owner to check.");
+
+  // What the business says it did itself must name only things it really has: a small model put its own test on a device nobody used.
+  const names = (t: string) => [...t.matchAll(NAME)].map((m) => m[1]!).filter((n) => n.length > 2 && !COMMON.has(n.toLowerCase()) && !known.includes(n.toLowerCase()));
+  const did = sentences(p.text).map((s) => ({ s, n: DID.test(s) ? names(s) : [] })).find((x) => x.n.length);
+  add("Claims about what we did", "critical", !did, did ? `"${did.s.slice(0, 120)}" says the business did something with "${did.n[0]}", which is in neither the approved knowledge nor the sources given to the writer.` : "No first-person claim names anything outside the knowledge and the sources.");
+  const loose = [...new Set(names(p.text))].slice(0, 6);
+  if (loose.length) add("Names to verify", "advice", null, `Named in the text but not in the approved knowledge or the sources: ${loose.join(", ")}. For the owner to check.`);
 
   const forb = ctx.facts.prohibited.find((c) => similarity(c, p.text) >= 0.35 || p.text.toLowerCase().includes(c.toLowerCase()));
   add("Prohibited claims", "critical", !forb, forb ? `The text comes close to a prohibited claim: "${forb}".` : "None.");

@@ -270,3 +270,4 @@ body { font-family: "Hanken", "DejaVu Sans", sans-serif; color: #fff; -webkit-fo
 .dn.last { background: var(--uv-deep); border-color: var(--uv); }
 .da { height: 66px; display: grid; place-items: center; color: var(--titan-2); transform-origin: top; }
 .da svg { height: 100%; }
+.clipwin { border-radius: 26px; overflow: hidden; z-index: 2; box-shadow: 0 40px 120px rgba(0, 0, 0, .6), 0 0 0 2px rgba(255, 255, 255, .14); }

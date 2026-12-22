@@ -19,6 +19,8 @@ import { FOOTAGE_MODES, placeFootage, type FootageMode, type Missing } from "./f
 import { stockStatus } from "./stock";
 import type { AiConfig } from "./ai-providers";
 import { enqueueCreative } from "./creative";
+import { REJECT_REASONS, remember, type RejectReason } from "./memory";
+import { firstSentence } from "./similarity";
 import { discoverYoutube, structureBrief, type FoundVideo } from "./viral";
 import { FORMAT_SIZE, probeVideo, renderTemplateVideo, type VideoFormat } from "./video-template";
 
@@ -235,7 +237,7 @@ async function filmVariant(variantId: string): Promise<{ missing: Missing[] }> {
     return { missing };
   }
   await prisma.videoVariant.update({ where: { id: v.id }, data: { status: "queued", footage: { placed, missing: [] } as unknown as Prisma.InputJsonValue, error: null } });
-  await enqueueCreative({ ownerId: v.project.createdById, brandId: v.brandId, kind: "render", variantId: v.id, payload: { id: v.id, plan: v.storyboard, websiteUrl: v.project.brand.websiteUrl, footage: placed } });
+  await enqueueCreative({ ownerId: v.project.createdById, brandId: v.brandId, kind: "render", variantId: v.id, payload: { id: v.id, plan: v.storyboard, websiteUrl: v.project.brand.websiteUrl, brandName: v.project.brand.name, footage: placed } });
   return { missing };
 }
 
@@ -549,10 +551,12 @@ export async function approveVariant(userId: string, variantId: string, input: z
   return prisma.videoVariant.update({ where: { id: v.id }, data: { status: "scheduled", postIds, scheduledFor: when, dryRun: input.dryRun, error: null } });
 }
 
-export async function rejectVariant(userId: string, variantId: string): Promise<VideoVariant> {
+/** A reason is optional; when given it is remembered with the video's wording, so the next plan and the next check avoid the same approach. */
+export async function rejectVariant(userId: string, variantId: string, why?: { reason?: RejectReason; note?: string }): Promise<VideoVariant> {
   const v = await ownedVariant(userId, variantId);
   if (!["awaiting_approval", "failed"].includes(v.status)) throw new AppError("Only a video waiting for approval can be rejected.", 409, "studio_not_awaiting");
-  await audit({ actorUserId: userId, brandId: v.brandId, action: "studio.rejected", targetType: "video_variant", targetId: v.id });
+  await audit({ actorUserId: userId, brandId: v.brandId, action: "studio.rejected", targetType: "video_variant", targetId: v.id, details: why?.reason ? { reason: why.reason } : undefined });
+  if (why?.reason) await remember(v.brandId, "rejected", `${REJECT_REASONS[why.reason]}${why.note ? `: ${why.note}` : ""} (video "${v.hook}")`, { reason: why.reason, text: v.script.slice(0, 3000), opening: firstSentence(v.script) }, { type: "video_variant", id: v.id });
   return prisma.videoVariant.update({ where: { id: v.id }, data: { status: "rejected", decidedAt: new Date() } });
 }
 

@@ -71,3 +71,30 @@ Making a video never buys a clip; see `docs/research/video-generators.md`.
 
 ## Not built yet
 A ComfyUI adapter for local AI clips, automatic trimming to the best moment of a clip (it starts near the beginning), choosing clips by looking at their pictures (it reads their descriptions), English narration voices, voice cloning (only with proven permission), drag-and-drop editing, 4K, generated people or places.
+
+## Updates 004 and 005 — kinds of video, new scenes, designs
+Five kinds of video, each with its own scenes and brief (`TREATMENTS` in `packages/core/src/campaign.ts`):
+
+| Kind | Opening | Body | Recordings needed |
+|---|---|---|---|
+| Showcase of real work | a recording | recordings only, few words | 2 |
+| Before-and-after transformation | a recording | "before" recordings, then "after" | a pair whose descriptions start with `Before:` and `After:` |
+| Experiment | animated words | words, a diagram, the recording as proof | 1 |
+| Explainer | animated words | words and diagrams | none |
+| Software demonstration | animated words | words, a diagram, the tool on a laptop or phone | 1 |
+
+New scenes in `scenes/stage.js`: `kinetic` (two to four lines of large animated words) and `diagram` (two to
+four labelled boxes joined by arrows that draw themselves). A wide recording in a full-screen scene is shown in
+a window frame instead of being cropped. The end card shows the workspace's own name.
+
+A before-and-after video is offered only when the Footage library holds a real pair. Without one the slot
+becomes another kind of video and the week's plan says why.
+
+**Designs** (`src/design.mjs`, `scenes/design.*`): carousels and PDF carousels 1080×1350, graphics 1080×1080,
+stories 1080×1920, thumbnails 1280×720. Pages are HTML photographed by Chrome (PNG) and printed (PDF). Three
+themes chosen by platform; the accent is the workspace's approved brand colour. Each page has one idea and,
+when asked for, one of four drawn visuals: steps, versus, checklist, flow. Text that does not fit is reported
+and the piece is written again.
+
+Not built: realistic AI scenes, a human presenter, UGC-style video, animated infographics, long-form articles
+as designed pages, polls. These formats appear in the agents' lists as "not built" and cannot be chosen.

@@ -97,6 +97,13 @@ export function AutopilotPanel({ brandId, settings, platforms, formats, objectiv
 }
 
 /** Reloads the page while the campaign is still being made. */
+/** Runs the rules again over a finished week. No model is asked; a piece can only be held back by this. */
+export function Recheck({ id }: { id: string }) {
+  const router = useRouter(), [busy, setBusy] = useState(false), [msg, setMsg] = useState<string | null>(null);
+  const go = async () => { setBusy(true); setMsg(null); try { const r = await api<{ checked: number; held: number; reread: number }>(`/api/campaigns/${id}/recheck`, { method: "POST" }); setMsg(`Checked ${r.checked} piece${r.checked === 1 ? "" : "s"} with today's rules and approved knowledge. ${r.held ? `${r.held} held back.` : "None held back."}${r.reread ? ` ${r.reread} answer${r.reread === 1 ? "" : "s"} that could not be read ${r.reread === 1 ? "is" : "are"} being read again.` : ""}`); router.refresh(); } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); } };
+  return <p className="small"><button className="small" disabled={busy} onClick={() => void go()}>{busy ? "Checking…" : "Check the week again"}</button> <span className="muted" role="status">{msg ?? "After you change your approved knowledge or prohibited claims. No model is used."}</span></p>;
+}
+
 export function Refresher({ active }: { active: boolean }) {
   const router = useRouter();
   useEffect(() => { if (!active) return; const t = setInterval(() => router.refresh(), 12_000); return () => clearInterval(t); }, [active, router]);
@@ -109,7 +116,8 @@ export function ItemDecision({ id, status, accounts, reasons, canPublish, why, z
   const [reason, setReason] = useState(""), [note, setNote] = useState(""), [account, setAccount] = useState(accounts[0]?.[0] ?? ""), [when, setWhen] = useState("");
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
   const send = async (json: object) => { setBusy(true); setErr(null); try { await api(`/api/campaigns/items/${id}`, { method: "POST", json }); router.refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
-  if (!["ready", "held", "approved"].includes(status)) return null;
+  const again = async () => { setBusy(true); setErr(null); try { await api(`/api/campaigns/items/${id}/rewrite`, { method: "POST" }); router.refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  if (!["ready", "held", "approved", "rejected"].includes(status)) return null;
   return (
     <div style={{ borderTop: "1px solid var(--line, #333)", marginTop: 10, paddingTop: 10 }}>
       {status === "ready" && <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -120,11 +128,12 @@ export function ItemDecision({ id, status, accounts, reasons, canPublish, why, z
         </> : <span className="small muted">Export only: {why}</span>}
         <button disabled={busy} onClick={() => void send({ decision: "approve" })}>{canPublish && accounts.length ? "Approve without scheduling" : "Approve for manual posting"}</button>
       </div>}
-      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginTop: 8 }}>
+      {status !== "rejected" && <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginTop: 8 }}>
         <div><label htmlFor={`why-${id}`}>Reject because</label><select id={`why-${id}`} value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Choose…</option>{reasons.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div style={{ flex: "1 1 220px" }}><label htmlFor={`note-${id}`}>In your words (the AI Brain remembers this)</label><input id={`note-${id}`} value={note} onChange={(e) => setNote(e.target.value)} /></div>
         <button disabled={busy || !reason} onClick={() => void send({ decision: "reject", reason, note })}>Reject</button>
-      </div>
+      </div>}
+      {status !== "approved" && <p className="small" style={{ margin: "8px 0 0" }}><button className="small" disabled={busy} onClick={() => void again()}>Write it again</button> <span className="muted">The writer is told why this version was refused{status === "held" ? " by the checks" : status === "rejected" ? " by you" : ""}; the earlier answer is kept.</span></p>}
       {err && <div className="msg err" role="alert">{err}</div>}
     </div>
   );

@@ -44,6 +44,22 @@ Each repository was read with `git clone --depth 1 --sparse` (top-level files on
 | Pexels, Pixabay (services) | their own terms: free use, link back, no bulk copying, no hot-linking (Pixabay) | Adapters built; **not run with a real key** |
 | Wikimedia Commons (service) | per file | Built, off by default; only public domain, CC0 and CC BY files |
 
+## Added for Updates 004 and 005
+
+No new component was added to the product. Eighteen candidates were reviewed for the AI Brain; the table with
+each licence, the latest release seen and the decision is in `docs/research/open-source-candidates.md`.
+The points that need the owner's attention:
+
+| Component | Licence | Why it matters |
+|---|---|---|
+| Remotion | Its own licence, not open source: free up to 3 employees, paid company licence above | Not adopted. A product sold to agencies cannot assume its customers qualify |
+| SearXNG, Firecrawl | AGPL-3.0 | Not adopted. No AGPL code is in the repository |
+| ComfyUI | GPL-3.0 | Not adopted; would be a separate program on the customer's machine |
+| AutoGen | MIT code, CC-BY-4.0 documentation, in maintenance mode | Not adopted |
+| Crawl4AI | Apache-2.0 with an added attribution requirement | Not adopted |
+| pgvector | PostgreSQL licence | Candidate for similarity by meaning; needs a database change, so it waits for approval |
+| Fonts used in designs and videos (Bricolage Grotesque, Hanken Grotesk) | SIL Open Font Licence 1.1 | Already shipped; embedded in the PDFs the worker makes, which the licence allows |
+
 ## Third-party components shipped by iGerald
 
 | Component | Version | Licence | Use |

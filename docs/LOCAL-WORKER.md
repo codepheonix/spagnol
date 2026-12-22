@@ -47,8 +47,18 @@ computer. Measured on the test machine (2 processor cores, no graphics card, 8 G
 (Apache-2.0, 4.7 GB file) writes one 30-second script in about 9 minutes. On that machine the text model
 and the filming do not fit in memory together, so the test ran them one after the other; 16 GB or more avoids that.
 
+## Campaigns and designs
+The same worker writes a week's plan and every piece (kind `write`), and draws carousels, PDF carousels, graphics,
+stories and thumbnails (kind `design`: each page is an HTML page photographed by Chrome as PNG, and printed to
+PDF for a document carousel). A design whose text does not fit its page is refused and written again, not shrunk.
+
+`IGERALD_WORKER_KINDS` limits what this computer takes, for example `IGERALD_WORKER_KINDS=write` on a machine
+whose memory is full with the text model. Without it the worker takes everything it can do.
+
+Measured on the test machine for one weekly campaign of ten pieces: see `docs/test-evidence/2026-12-22-update-004.md`.
+
 ## Settings
-`IGERALD_LLM_URL`, `IGERALD_LLM_KEY` (only if your model server asks for one), `CREATIVE_MODEL_DIR`, `CREATIVE_WORK_DIR`, `CREATIVE_PYTHON`, `CREATIVE_CHROME_PATH`, `CREATIVE_WHISPER` (default `small`), `FFMPEG_PATH`.
+`IGERALD_WORKER_KINDS`, `IGERALD_LLM_URL`, `IGERALD_LLM_KEY` (only if your model server asks for one), `CREATIVE_MODEL_DIR`, `CREATIVE_WORK_DIR`, `CREATIVE_PYTHON`, `CREATIVE_CHROME_PATH`, `CREATIVE_WHISPER` (default `small`), `FFMPEG_PATH`.
 
 ## AI video models on this computer (not built)
 The engine above does not use a video-generation model. Evaluated for the BOSGAME (Ryzen AI Max+ 395, 128 GB), not run on it:

@@ -132,3 +132,15 @@ security architecture diagrams.
 - Website filming visits only a public https address (no IP addresses, no local names) and presses only "refuse" on a cookie notice.
 - Clip descriptions and stock titles reach the AI inside a data block marked as information, not instructions.
 - Uploads need a stated right to use the clip ("mine" or a named licence); the choice is kept with the clip.
+
+## 22 Dec 2026 — Updates 004 and 005: AI Brain, Autopilot, objectives and leads (branch feature/ai-content-growth-engine, not in production)
+- New tables `KnowledgeItem`, `BrainMemory`, `ResearchItem`, `Campaign`, `CampaignItem`, `Lead`; new columns `CreativeJob.campaignId`, `CreativeJob.itemId`. RLS on, anon/authenticated revoked (migration 20261222180000_ai_brain, rollback in prisma/rollback). **Applied to the local test database only.**
+- Spending: with "maximum expenditure" at 0 (the default) only a model on the owner's computer may write a campaign. A hosted provider is used only when its name is in the owner's approved list and the limit is above 0. Tested.
+- Full autopilot (the only mode that publishes without the owner looking first) can be switched on only with a recently entered password. "Stop everything" pauses Autopilot, stops live campaigns, cancels their writing, design and filming jobs and withdraws their scheduled posts. Tested.
+- Nothing is published by a campaign run. A piece that fails a critical check is held and cannot be approved; it can only be rejected or written again.
+- Website analysis and research feeds go through `assertPublicHttpsUrl` (no private addresses, redirects followed by hand, size cap). Everything read from a website becomes a draft; only what the owner approves is used as fact.
+- Text from websites, feeds, clip descriptions and owner notes reaches the model inside a data block marked as information, not instructions. The model's answer is untrusted: parsed against the format's schema, then put through the deterministic checks on the server.
+- A model never approves its own claims: placeholders, promises, customers, prices, figures and prohibited claims are checked by code against the approved knowledge.
+- Leads: a suggested reply is built from approved knowledge and approved prices only, and is never sent by the app.
+- Rejection reasons and the rejected wording are stored per workspace and never shown to another owner (owner → brand checks on every route).
+

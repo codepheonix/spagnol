@@ -34,7 +34,7 @@ const REAL = new Set(["hook_kinetic", "kinetic", "diagram", "hook_footage", "foo
 /** What the small label in the corner must say: which pictures are staged, and which were made by AI. */
 export const labelFor = (plan, footage = {}) => [plan.beats.some((b) => !REAL.has(b.beat)) && "Scene dimostrative", Object.values(footage).some((f) => f.generated) && "Immagini generate con AI"].filter(Boolean).join(" · ");
 
-export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null } = {}) {
+export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null, brandName = "" } = {}) {
   label ??= labelFor(plan, footage);
   const scenes = plan.beats.map((b, i) => {
     const base = PRESETS[b.beat];
@@ -64,7 +64,7 @@ export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null 
     }
     if (b.beat === "kinetic") s.params.lines = L.length ? L.slice(0, 3) : b.say.replace(/[.!?]+$/, "").split(/,\s*|\s+(?=(?:ma|e|che|perché|but|and|so)\s)/i).slice(0, 3);
     if (b.beat === "diagram") { if (L.length < 2) throw new Error(`Beat ${i + 1} is a diagram and needs 2 to 4 labels.`); s.params.nodes = L.slice(0, 4); }
-    if (b.beat === "end_card") Object.assign(s.params, { line: b.line || b.say, button: b.button || "Scrivici" });
+    if (b.beat === "end_card") Object.assign(s.params, { line: b.line || b.say, button: b.button || "Scrivici", word: String(brandName).slice(0, 22) });
     if (b.beat.startsWith("my_site")) {
       if (!websiteUrl) throw new Error("This beat films the workspace's website, but no website is saved in the workspace.");
       s.params.url = websiteUrl; s.params.labels = L.slice(0, 2);
@@ -74,6 +74,8 @@ export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null 
       // A screen recording keeps its shape: wide ones play on the laptop, tall ones on the phone.
       if (b.beat === "footage_phone" && footage[i].wide) Object.assign(s, structuredClone(PRESETS.footage_laptop));
       else if (b.beat === "footage_laptop" && footage[i].wide === false) Object.assign(s, structuredClone(PRESETS.footage_phone));
+      // A wide recording shown "full screen" would lose its sides: it plays in a wide window instead.
+      if (footage[i].wide && (b.beat === "footage" || b.beat === "hook_footage")) Object.assign(s.params, { frame: "window", ...(b.beat === "hook_footage" ? { top: 900 } : {}) });
       Object.assign(s.params, { file: footage[i].file, start: footage[i].start ?? 0, labels: b.beat === "hook_footage" ? [] : L.slice(0, 2) });
     }
     delete s.stills;

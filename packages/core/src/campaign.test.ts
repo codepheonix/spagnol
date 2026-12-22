@@ -85,23 +85,92 @@ describe("diversity", () => {
   });
 });
 
+describe("reading a model's answer", () => {
+  it("keeps an answer whose text has real line breaks inside it, as a small model wrote in a real run", () => {
+    const raw = '{"hook":"Quanto tempo perdi?","body":"Primo paragrafo.\n\nSecondo paragrafo con \\"virgolette\\".","cta":"Scrivimi."}';
+    expect(() => JSON.parse(raw)).toThrow();
+    expect(JSON.parse(camp.mendJson(raw))).toEqual({ hook: "Quanto tempo perdi?", body: 'Primo paragrafo.\n\nSecondo paragrafo con "virgolette".', cta: "Scrivimi." });
+    expect(camp.mendJson('{"a":1,\n"b":"x"}')).toBe('{"a":1,\n"b":"x"}'); // a break between fields is left alone
+  });
+});
+
+describe("promises without a number, and offers nobody approved", () => {
+  const ctx = { facts: { names: [], prices: [], prohibited: [], contact: [], colours: [], text: "Siti web e configuratori 3D." }, excluded: [], history: [], rejected: [] };
+  const piece = (text: string) => qc.reviewPiece({ platform: "instagram", format: "carousel", language: "it", objective: "followers", subject: "s", sources: "", text, opening: text, cta: "", hashtags: ["#a", "#b", "#c"] }, ctx);
+  const failed = (text: string) => piece(text).checks.filter((c) => c.ok === false).map((c) => c.name);
+  it("holds round-the-clock and never-wrong claims, which a small model wrote in a real run", () => {
+    expect(failed("Il ristorante che risponde alle recensioni 24/7 mentre tu cucini.")).toContain("Unverified promises");
+    expect(failed("La sarta che non sbaglia mai taglia grazie al programma.")).toContain("Unverified promises");
+    expect(failed("Un programma ordina le richieste in arrivo e una persona le controlla.")).not.toContain("Unverified promises");
+  });
+  it("holds a first-person claim that names something the business does not have", () => {
+    const src = "screen recording: the language model Ministral 3 8B answering on a computer with 2 processor cores";
+    const said = (text: string) => qc.reviewPiece({ platform: "tiktok", format: "video_experiment", language: "it", objective: "discovery", subject: "s", sources: src, text, opening: text, cta: "", hashtags: ["#a", "#b", "#c"] }, ctx).checks;
+    // From the real run: the test was on an ordinary computer, and the model wrote "Raspberry Pi".
+    expect(said("Ho testato Ministral 3 8B su una Raspberry Pi con solo due processori.").find((c) => c.name === "Claims about what we did")).toMatchObject({ ok: false, detail: expect.stringContaining("Raspberry Pi") });
+    expect(said("Ho testato Ministral 3 8B su un computer con due processori.").find((c) => c.name === "Claims about what we did")).toMatchObject({ ok: true });
+    // Outside a first-person claim a name is only listed for the owner, never a reason to hold the piece.
+    const listed = said("Molti usano Excel per questo lavoro, e funziona fino a un certo punto.");
+    expect(listed.find((c) => c.name === "Claims about what we did")).toMatchObject({ ok: true }); expect(listed.find((c) => c.name === "Names to verify")).toMatchObject({ ok: null, detail: expect.stringContaining("Excel") });
+  });
+  it("holds talk of how the service is paid for, and of paying for itself, while no price list is approved", () => {
+    expect(failed("Gli strumenti si pagano in base all'uso, come una licenza.")).toContain("Prices");
+    expect(failed("Questo computer costava meno di un caffè.")).toContain("Prices");
+    expect(failed("Il sistema inizia a ripagarsi dopo poco tempo.")).toContain("Unverified promises");
+    expect(failed("Un configuratore mostra il prodotto prima dell'acquisto.")).toEqual([]);
+  });
+  it("holds a free offer unless the approved knowledge offers something free", () => {
+    expect(failed("Provala gratis e scopri come funziona il programma.")).toContain("Approved offers");
+    expect(qc.reviewPiece({ platform: "instagram", format: "carousel", language: "it", objective: "followers", subject: "s", sources: "", text: "Prova gratis il nostro calcolatore per capire i costi.", opening: "", cta: "", hashtags: ["#a", "#b", "#c"] }, { ...ctx, facts: { ...ctx.facts, text: "Il calcolatore è gratuito." } }).checks.find((c) => c.name === "Approved offers")).toMatchObject({ ok: true });
+  });
+});
+
 describe("plans, formats and shapes", () => {
   const A = camp.autopilotSchema.parse({ slots: [{ platform: "tiktok" }, { platform: "linkedin", format: "text_post" }], pillars: ["AI agents", "Web design", "Productivity"], excluded: ["old websites"] });
   const clips = [{ id: "c1", shows: "terminal recording of a local model answering", wide: true }, { id: "c2", shows: "our calculator page", wide: true }];
-  const slots = [{ formats: ["video_experiment", "video_explainer"] as agents.FormatId[] }, { formats: ["text_post"] as agents.FormatId[] }];
-  const P = (over: object[] = [{}, {}]) => ({ items: [{ format: "video_experiment", pillar: "AI agents", subject: "running a language model on a small office computer", why: "w", audience: "a", angle: "g", source: 0, clips: ["c1"], ...over[0] }, { format: "text_post", pillar: "Productivity", subject: "automating the copy of orders between two systems", why: "w", audience: "a", angle: "g", source: 0, clips: [], ...over[1] }] });
-  it("accepts a varied week and refuses repeats, excluded subjects, shared recordings and impossible formats", () => {
-    expect(camp.checkPlan(P(), A, slots, clips)).toHaveLength(2);
-    expect(() => camp.checkPlan(P([{}, { pillar: "AI agents" }]), A, slots, clips)).toThrow(/same pillar/);
-    expect(() => camp.checkPlan(P([{}, { subject: "running a language model on a small office computer today" }]), A, slots, clips)).toThrow(/same subject/);
-    expect(() => camp.checkPlan(P([{}, { subject: "why old websites lose customers" }]), A, slots, clips)).toThrow(/excluded/);
-    expect(() => camp.checkPlan(P([{ clips: [] }, {}]), A, slots, clips)).toThrow(/needs at least 1 recording/);
-    expect(() => camp.checkPlan(P([{}, { format: "carousel" }]), A, slots, clips)).toThrow(/not possible for this slot/);
-    expect(() => camp.checkPlan({ items: [P().items[0]] }, A, slots, clips)).toThrow(/2 slots/);
+  const slots: import("./campaign.js").SlotPlan[] = [{ formats: ["video_experiment", "video_explainer"], note: null, pillars: ["AI agents", "Web design"], clips: ["c1"], sources: [2] }, { formats: ["text_post"], note: null, pillars: ["Productivity"], clips: [], sources: [] }];
+  const P = (over: object[] = [{}, {}]) => ({ items: [{ format: "video_experiment", pillar: "AI agents", subject: "running a language model on a small office computer", why: "w", audience: "a", angle: "g", source: 2, ...over[0] }, { format: "text_post", pillar: "Productivity", subject: "automating the copy of orders between two systems", why: "w", audience: "a", angle: "g", source: 2, ...over[1] }] });
+  it("accepts a varied week, keeps each piece inside its slot, and refuses repeats, excluded subjects and unbacked stories", () => {
+    const ok = camp.checkPlan(P(), A, slots);
+    expect(ok.map((i) => i.clips)).toEqual([["c1"], []]); // recordings come from the slot, not from the answer
+    expect(ok.map((i) => i.source)).toEqual([2, 0]); // a source outside the slot is dropped
+    expect(() => camp.checkPlan(P([{}, { pillar: "AI agents" }]), A, slots)).toThrow(/not one of this slot's pillars/);
+    expect(() => camp.checkPlan(P([{}, { subject: "running a language model on a small office computer today" }]), A, slots)).toThrow(/same subject/);
+    expect(() => camp.checkPlan(P([{}, { subject: "why old websites lose customers" }]), A, slots)).toThrow(/excluded/);
+    expect(() => camp.checkPlan(P([{}, {}]), A, [{ ...slots[0]!, clips: [] }, slots[1]!])).toThrow(/needs at least 1 recording/);
+    expect(() => camp.checkPlan(P([{}, { format: "carousel" }]), A, slots)).toThrow(/not possible for this slot/);
+    expect(() => camp.checkPlan({ items: [P().items[0]] }, A, slots)).toThrow(/2 slots/);
+    // What a small model really planned in a rehearsal: a saving nobody measured, and a "real example" that does not exist.
+    expect(() => camp.checkPlan(P([{}, { subject: "Questa PMI ha risparmiato 15 ore/settimana con l'AI" }]), A, slots)).toThrow(/cannot back/);
+    // In the creative idea the unbacked part is cut and the rest still guides the writer; nobody is asked to plan again for it.
+    const cut = camp.checkPlan(P([{ angle: "Show the configurator in action with a slow scroll through real client customization moments." }, { angle: "Explain the trade-offs in simple terms with real-world examples, using diagrams." }]), A, slots);
+    expect(cut.map((i) => i.angle)).toEqual(["Show the configurator in action", "Explain the trade-offs in simple terms, using diagrams."]);
+    expect(camp.checkPlan(P([{}, { why: "It matters now. It will increase sales by 30%." }]), A, slots)[1]!.why).toBe("It matters now.");
+  });
+  it("gives every slot its own pillars, recordings and research, so pieces cannot share them", () => {
+    const W = camp.autopilotSchema.parse({ pillars: ["AI agents", "web design", "local LLMs", "business automation", "software demonstrations", "technical experiments", "productivity", "design trends"], slots: [
+      { platform: "instagram", format: "video_showcase", about: "A reel that shows our web design work" }, { platform: "tiktok", format: "video_experiment", about: "A technical experiment with a local model" },
+      { platform: "linkedin", format: "text_post", about: "A post about business automation" }, { platform: "youtube", format: "video_demo", about: "A software demonstration of the calculator" }] });
+    const lib = [{ id: "t", shows: "screen recording of an experiment: a local language model answering", wide: false }, { id: "k", shows: "screen recording of our calculator: a software demonstration", wide: true }, { id: "w1", shows: "our web design service page scrolling", wide: true }, { id: "w2", shows: "a website we designed, the home page", wide: true }];
+    const plan = camp.allot(W, lib, [{ subject: "business automation" }, { subject: "local LLMs" }, { subject: null }]);
+    expect(plan.map((s) => s.clips)).toEqual([expect.arrayContaining(["w1", "w2"]), ["t"], [], ["k"]]); // no recording in two pieces
+    expect(plan.map((s) => s.pillars[0])).toEqual(["web design", "technical experiments", "business automation", "software demonstrations"]); // the best fit leads
+    expect(plan[2]!.sources).toEqual([1]); expect(plan.every((s) => s.pillars.length === 4)).toBe(true);
+    // Two pieces that choose the same pillar: the second moves to the free pillar nearest to its subject.
+    const twice = camp.checkPlan({ items: [{ format: "text_post", pillar: "AI agents", subject: "what an agent does all day", why: "w", audience: "a", angle: "g", source: 0 }, { format: "text_post", pillar: "AI agents", subject: "three design trends for shop pages", why: "w", audience: "a", angle: "g", source: 0 }] },
+      camp.autopilotSchema.parse({ pillars: ["AI agents", "design trends", "productivity"], slots: [{ platform: "linkedin" }, { platform: "linkedin" }] }), [0, 1].map(() => ({ formats: ["text_post"], note: null, pillars: ["AI agents", "design trends"], clips: [], sources: [] })) as import("./campaign.js").SlotPlan[]);
+    expect(twice.map((i) => i.pillar)).toEqual(["AI agents", "design trends"]);
+    // A pillar used last week moves to the back of the rotation when nothing else decides.
+    expect(camp.allot(camp.autopilotSchema.parse({ pillars: ["one", "two"], slots: [{ platform: "x" }] }), [], [], ["one"])[0]!.pillars).toEqual(["two", "one"]);
+    // A before-and-after video is refused its format when the library has no labelled pair, and the slot says why.
+    const swapped = camp.allot(camp.autopilotSchema.parse({ pillars: ["a1"], slots: [{ platform: "instagram", format: "video_transformation" }] }), lib, [])[0]!;
+    expect(swapped).toMatchObject({ formats: ["video_showcase"], note: expect.stringMatching(/Before:/) }); expect(swapped.clips).toHaveLength(2); // still a video, with real recordings
   });
   it("offers a transformation video only when the library has a before and an after, and says so otherwise", () => {
     const no = camp.formatsFor("instagram", clips, "video_transformation");
-    expect(no.formats).not.toContain("video_transformation"); expect(no.note).toMatch(/no recordings described as "before" and "after"/);
+    expect(no.formats).not.toContain("video_transformation"); expect(no.note).toMatch(/no recordings whose description starts with "Before:" and "After:"/);
+    // An ordinary sentence with "prima" or "after" in it is not a before-and-after pair.
+    expect(camp.formatsFor("instagram", [{ id: "x", shows: "the page says: componilo prima di comprarlo", wide: true }, { id: "y", shows: "the first word arrives after 21 seconds", wide: false }], "video_transformation").formats).not.toContain("video_transformation");
     expect(camp.formatsFor("instagram", [...clips, { id: "b", shows: "before: the old home page", wide: true }, { id: "a", shows: "after: the new home page", wide: true }], "video_transformation")).toEqual({ formats: ["video_transformation"], note: null });
     expect(camp.formatsFor("tiktok", [], undefined).formats).toEqual(["video_explainer"]); // nothing that needs a recording
   });
@@ -142,7 +211,10 @@ describe("leads and research", () => {
   });
   it("turns a website page into a draft with a guessed kind, never an approved fact", () => {
     const html = `<html><head><title>Siti web | Studio</title><meta name="description" content="Siti chiari e veloci."></head><body><nav>Menu</nav><main><h1>Siti web ed <em>e-commerce</em></h1><p>Progetto e realizzo siti aziendali.</p></main><footer>P.IVA</footer></body></html>`;
-    expect(k.pageFacts("https://example.it/it/servizi/siti-web/", html)).toEqual({ category: "service", title: "Siti web ed e-commerce", body: "Siti chiari e veloci.\nSiti web ed e-commerce Progetto e realizzo siti aziendali." });
+    expect(k.pageFacts("https://example.it/it/servizi/siti-web/", html)).toEqual({ category: "service", title: "Siti web ed e-commerce", body: "Siti chiari e veloci.\nProgetto e realizzo siti aziendali." }); // the page's own title is not repeated in the text
+    expect(k.pageFacts("https://example.it/it/servizi/siti-web/", html.replace("<p>", "<p>Studio — Studio — Studio — Studio ")).body).toBe("Siti chiari e veloci.\nStudio Progetto e realizzo siti aziendali."); // a scrolling band counts once
+    // A home page keeps its headings only: demo widgets and sample data on it are not facts about the business.
+    expect(k.pageFacts("https://example.it/it/", html.replace("</main>", "<h2>Cosa faccio</h2><div>Fornitore Rossi srl € 1.240</div></main>")).body).toBe("Siti chiari e veloci.\nCosa faccio");
     expect(k.pageFacts("https://example.it/it/", html).category).toBe("positioning");
     expect(k.pageFacts("https://example.it/it/blog/post/", html).category).toBeNull();
   });
@@ -155,8 +227,9 @@ describe.skipIf(!dbOk)("a week from one instruction", () => {
   const CAROUSEL = { title: "AI in azienda", cover: { heading: "Sei lavori che l'AI può alleggerire", sub: "Per chi dirige una piccola impresa" }, pages: ["Rispondere alle domande ricorrenti", "Riassumere documenti lunghi", "Preparare bozze di preventivo", "Ordinare le richieste in arrivo", "Cercare nei documenti interni", "Controllare dati ripetitivi"].map((h) => ({ heading: h, text: "Una persona controlla sempre il risultato.", visual: "flow", items: ["Arriva il lavoro", "L'AI prepara", "Una persona approva"] })), closing: { heading: "Un lavoro alla volta", text: "Si parte dal più ripetitivo.", action: "Salva il post" }, caption: "Sei lavori ripetitivi da cui cominciare.", hashtags: ["#ai", "#pmi", "#automazione"] };
   const VIDEO = { title: "Agente o chatbot?", voice: "im_nicola", mood: "uplift", hook: { beat: "hook_kinetic", say: "Un agente non è un chatbot." }, body: [{ beat: "kinetic", say: "Un chatbot risponde a una domanda e si ferma lì.", labels: ["Chatbot", "risponde"] }, { beat: "diagram", say: "Un agente riceve un obiettivo e sceglie i passi da fare.", labels: ["Obiettivo", "Passi", "Controllo"] }, { beat: "kinetic", say: "Per questo serve qualcuno che controlli cosa ha fatto.", labels: ["Serve", "un controllo"] }, { beat: "kinetic", say: "La differenza sta in chi decide il prossimo passo.", labels: ["Chi decide?"] }], end: { say: "Seguimi per il prossimo esperimento.", line: "Un concetto alla volta", button: "Seguimi" }, caption: "Agente o chatbot: la differenza in pochi secondi.", hashtags: ["#ai", "#agenti"] };
   const PLAN = { items: [{ format: "text_post", pillar: "Business automation", subject: "copying orders by hand between two business programs", why: "It costs hours every week.", audience: "Owners of small Italian companies", angle: "One concrete process, no hype.", source: 0, clips: [] }, { format: "thread", pillar: "Local large language models", subject: "what running a language model inside the company really requires", why: "Privacy.", audience: "Developers", angle: "Trade-offs, plainly.", source: 0, clips: [] }, { format: "carousel", pillar: "Artificial intelligence", subject: "six repetitive office jobs that software can lighten", why: "Where to start.", audience: "SME owners", angle: "One job per page.", source: 0, clips: [] }, { format: "video_explainer", pillar: "AI agents", subject: "the difference between an agent and a chatbot explained simply", why: "Confusion.", audience: "Curious people", angle: "Who decides the next step.", source: 0, clips: [] }] };
-  const answer = (system: string) => JSON.stringify(/marketing director/.test(system) ? PLAN : /Format: Written post/.test(system) ? TEXT : /Format: Thread/.test(system) ? THREAD : /Format: Swipeable/.test(system) ? CAROUSEL : VIDEO);
-  const serve = () => vi.stubGlobal("fetch", vi.fn(async (_u: unknown, init: { body: string }) => { const b = JSON.parse(init.body) as { messages: Array<{ role: string; content: string }> }; const system = b.messages.find((m) => m.role === "system")!.content, user = b.messages.find((m) => m.role === "user")!.content; asked.push({ system, user }); return new Response(JSON.stringify({ choices: [{ message: { content: answer(system) } }] }), { status: 200, headers: { "content-type": "application/json" } }); }));
+  // The stand-in director answers inside each slot's own pillars, as the request tells it to.
+  const answer = (system: string, user = "") => JSON.stringify(/marketing director/.test(system) ? { items: PLAN.items.map((it, i) => ({ ...it, pillar: [...user.matchAll(/Pillars: "([^"]+)"/g)][i]?.[1] ?? it.pillar })) } : /Format: Written post/.test(system) ? TEXT : /Format: Thread/.test(system) ? THREAD : /Format: Swipeable/.test(system) ? CAROUSEL : VIDEO);
+  const serve = () => vi.stubGlobal("fetch", vi.fn(async (_u: unknown, init: { body: string }) => { const b = JSON.parse(init.body) as { messages: Array<{ role: string; content: string }> }; const system = b.messages.find((m) => m.role === "system")!.content, user = b.messages.find((m) => m.role === "user")!.content; asked.push({ system, user }); return new Response(JSON.stringify({ choices: [{ message: { content: answer(system, user) } }] }), { status: 200, headers: { "content-type": "application/json" } }); }));
   const SETTINGS = { mode: "approval", maxSpendUsd: 5, providers: ["openai"], languages: ["it"], pillars: ["Business automation", "Local large language models", "Artificial intelligence", "AI agents", "Web design"], excluded: ["old websites"], slots: [{ platform: "linkedin", format: "text_post" }, { platform: "x", format: "thread", language: "en" }, { platform: "instagram", format: "carousel" }, { platform: "tiktok", format: "video_explainer" }] };
   const runAll = async (id: string) => { for (let i = 0; i < 4; i++) await camp.campaignRunJob(id); };
 
@@ -203,6 +276,10 @@ describe.skipIf(!dbOk)("a week from one instruction", () => {
     // The designed files and the video come back from the owner's computer.
     const design = await prisma.creativeJob.findFirstOrThrow({ where: { campaignId: c.id, kind: "design" } });
     expect((design.payload as { slides: unknown[]; size: number[] }).slides).toHaveLength(8); expect(design.itemId).toBe(got.items[2]!.id);
+    // The owner's computer can take it: a worker that offers nothing gets nothing, one that offers "design" gets this job.
+    const creative = await import("./creative.js"), pc = await creative.authenticateWorker(`Bearer ${(await creative.createWorker(owner, "Design PC")).token}`);
+    expect((await creative.claimCreativeJob(pc, { kinds: [] })).job).toBeNull();
+    expect((await creative.claimCreativeJob(pc, creative.claimSchema.parse({ kinds: ["design"] }))).job?.id).toBe(design.id);
     const media = await prisma.mediaAsset.create({ data: { brandId, originalName: "01.png", mimeType: "image/png", sizeBytes: 10, storageKey: `k-${randomBytes(6).toString("hex")}`, status: "ready", checksum: "c" } });
     await camp.designDone(got.items[2]!.id, [media.id]);
     const v = await prisma.videoVariant.findFirstOrThrow({ where: { projectId: got.items[3]!.projectId! } });
@@ -228,6 +305,41 @@ describe.skipIf(!dbOk)("a week from one instruction", () => {
     expect(held.status).toBe("held"); expect(held.attempts).toBe(2);
     expect((held.qc as { checks: Array<{ name: string; ok: boolean | null; detail: string }> }).checks.find((x) => x.name === "Repetition")).toMatchObject({ ok: false });
     await expect(camp.decideItem(owner, held.id, { decision: "approve", timezone: "Europe/Rome" })).rejects.toThrow(/held this piece back/);
+    // The owner can send a held piece back to the writer: the fault is passed on and the earlier answers are kept.
+    asked = [];
+    await expect(camp.rewriteItem(other, held.id)).rejects.toThrow();
+    expect(await camp.rewriteItem(owner, held.id)).toMatchObject({ version: 1 });
+    await runAll(next.id);
+    expect(asked[0]!.user).toMatch(/An earlier version of this piece was refused[\s\S]*Repetition/);
+    expect(Object.keys((await camp.getCampaign(owner, next.id)).answers as object)).toEqual(expect.arrayContaining(["item1", "item1.v1", "item1.v1.fix"]));
+    // Checking a week again uses today's approved knowledge, asks no model, and can only hold a piece back.
+    const banned = await k.saveKnowledge(owner, brandId, { category: "prohibited", title: "domande ricorrenti", body: "", approved: true }); asked = [];
+    expect(await camp.recheckCampaign(owner, c.id)).toMatchObject({ held: 1, reread: 0 }); // the first week's carousel, which was ready
+    await expect(camp.recheckCampaign(other, c.id)).rejects.toThrow();
+    const first = (await camp.getCampaign(owner, c.id)).items;
+    expect(first[2]!.status).toBe("held"); expect((first[2]!.qc as { checks: Array<{ name: string; ok: boolean | null }> }).checks.find((x) => x.name === "Prohibited claims")).toMatchObject({ ok: false });
+    expect(first[1]!.status).toBe("approved"); // a piece the owner already approved is not taken back by this
+    expect(asked).toHaveLength(0);
+    await k.removeKnowledge(owner, banned.id);
+  });
+  it("asks again only for the refused pieces, and uses the owner's own words when a subject is refused twice", async () => {
+    await camp.saveAutopilot(owner, brandId, { ...SETTINGS, slots: [{ platform: "linkedin", format: "text_post", about: "A post about connecting two business programs." }, { platform: "x", format: "thread", language: "en", about: "A thread about running a model inside the company." }] }, { recentAuth: false });
+    const item = (subject: string, user: string, i: number) => ({ format: i ? "thread" : "text_post", pillar: [...user.matchAll(/Pillars: "([^"]+)"/g)][i]![1], subject, why: "w", audience: "a", angle: "g", source: 0 });
+    vi.stubGlobal("fetch", vi.fn(async (_u: unknown, init: { body: string }) => {
+      const b = JSON.parse(init.body) as { messages: Array<{ role: string; content: string }> }, user = b.messages.find((m) => m.role === "user")!.content; asked.push({ system: b.messages[0]!.content, user });
+      const items = /Write again ONLY/.test(user) ? [item("linking the order program to the invoicing program", user, 0), item("How a client cut costs by 40% with a local model", user, 1)] : [item("Questa azienda ha risparmiato 15 ore a settimana", user, 0), item("Our AI costs less than 200€ a month", user, 1)];
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ items }) } }] }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    const c = await camp.startCampaign(owner, brandId, "A week whose first plan makes claims nobody can back.");
+    expect(await camp.campaignRunJob(c.id)).toMatchObject({ planned: 2 });
+    expect(asked).toHaveLength(2); // the plan, then one request for the two refused pieces: never a third
+    expect(asked[1]!.user).toMatch(/Write again ONLY/); expect(asked[1]!.user).toMatch(/- Slot 1: .*cannot back/); expect(asked[1]!.user).toMatch(/- Slot 2: /);
+    const got = await camp.getCampaign(owner, c.id), briefs = got.items.map((i) => i.brief as { subject: string; note: string | null });
+    expect(briefs[0]).toMatchObject({ subject: "linking the order program to the invoicing program", note: null }); // corrected by the model
+    expect(briefs[1]!.subject).toBe("A thread about running a model inside the company"); expect(briefs[1]!.note).toMatch(/refused twice/); // the owner's words
+    expect(Object.keys(got.answers as object).sort()).toEqual(["plan", "plan.pieces", "research"]);
+    await camp.failCampaign(c.id, "End of this test.");
+    await camp.saveAutopilot(owner, brandId, SETTINGS, { recentAuth: false });
   });
   it("stops everything at once, and nothing starts while it is stopped", async () => {
     serve();
@@ -238,7 +350,7 @@ describe.skipIf(!dbOk)("a week from one instruction", () => {
     expect((await camp.getCampaign(owner, live.id)).status).toBe("stopped");
     expect(await camp.campaignRunJob(live.id)).toMatchObject({ skipped: "stopped" }); // a job already queued does nothing
     expect(camp.autopilotOf(await prisma.brand.findUniqueOrThrow({ where: { id: brandId } }))).toMatchObject({ paused: true });
-    expect(await prisma.creativeJob.count({ where: { brandId, campaignId: { not: null }, status: { in: ["queued", "running"] } } })).toBe(0);
+    expect(await prisma.creativeJob.count({ where: { campaignId: live.id, status: { in: ["queued", "running"] } } })).toBe(0);
     await expect(camp.startCampaign(owner, brandId, "Start again please.")).rejects.toThrow(/stopped/);
     await expect(camp.stopAutopilot(other, brandId)).rejects.toThrow();
   });

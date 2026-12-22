@@ -100,7 +100,8 @@ export async function authenticateWorker(header: string | null): Promise<Creativ
 }
 
 export const claimSchema = z.object({
-  kinds: z.array(z.enum(["render", "analyse", "write"])).min(1).max(3),
+  /** What this computer can do right now. Empty is allowed: the worker is alive but can take nothing (its text model is not running, say). */
+  kinds: z.array(z.enum(["render", "analyse", "write", "design"])).max(4),
   stats: z.object({ cpu: z.number(), memUsedGb: z.number(), memTotalGb: z.number(), diskFreeGb: z.number().nullable(), platform: z.string().max(80), gpu: z.string().max(120).nullable(), version: z.string().max(20) }).partial().optional(),
 });
 
@@ -119,6 +120,7 @@ export async function claimCreativeJob(w: CreativeWorker, input: z.infer<typeof 
   await prisma.creativeWorker.update({ where: { id: w.id }, data: { lastSeenAt: new Date(), ...(input.stats ? { stats: J(input.stats) } : {}) } });
   await reapLostCreativeJobs();
   if (w.paused) return { paused: true, job: null };
+  if (!input.kinds.length) return { paused: false, job: null };
   const rows = await prisma.$queryRaw<CreativeJob[]>`
     UPDATE "CreativeJob" SET status = 'running', "workerId" = ${w.id}, attempts = attempts + 1, progress = 0, stage = 'starting',
       "heartbeatAt" = (now() AT TIME ZONE 'UTC'), "startedAt" = COALESCE("startedAt", (now() AT TIME ZONE 'UTC')), "updatedAt" = (now() AT TIME ZONE 'UTC')

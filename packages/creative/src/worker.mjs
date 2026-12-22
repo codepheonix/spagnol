@@ -84,7 +84,7 @@ export async function runJob(client, job, { workDir, modelDir }) {
     if (job.kind === "render") {
       const { id, plan, websiteUrl, footage = {} } = job.payload, files = {};
       for (const [i, f] of Object.entries(footage)) { await report(2, "fetching the clips"); const file = path.join(dir, `clip-${f.mediaId}`); if (!(await stat(file).catch(() => null))) await client.clip(job.id, f.mediaId, file); files[i] = { file, start: f.start, generated: f.generated === true, wide: f.wide === true }; }
-      const board = compileBoard(plan, { id: `video-${id}`, footage: files, websiteUrl });
+      const board = compileBoard(plan, { id: `video-${id}`, footage: files, websiteUrl, brandName: job.payload.brandName });
       const steps = plan.beats.length + 3; let n = 0;
       const rep = await render(board, { outDir: dir, modelDir, log: async (m) => { if (stopped) throw new Stopped(); await report(3 + (90 * n++) / steps, m); } });
       await report(94, "uploading");
@@ -104,7 +104,8 @@ export async function runJob(client, job, { workDir, modelDir }) {
       await client.complete(job.id, { mediaIds, ms: Date.now() - t });
     } else if (job.kind === "write") {
       await report(5, "writing with the local model");
-      const { text, model } = await askLocal(job.payload);
+      // "fetch failed" tells an owner nothing: say which program did not answer.
+      const { text, model } = await askLocal(job.payload).catch((e) => { throw /fetch failed|ECONNREFUSED/i.test(String(e?.message)) ? new Error("The text model on this computer did not answer. Start LM Studio, Ollama or your model server, then try again.") : e; });
       await client.complete(job.id, { text, model, ms: Date.now() - t });
     } else {
       const file = path.join(dir, "input.bin");
@@ -132,11 +133,16 @@ async function main() {
   await mkdir(workDir, { recursive: true });
   const speaks = await stat(path.join(modelDir, "kokoro-v1.0.onnx")).then(() => true, () => false);
   if (!speaks) console.error(`Voice model not found in ${modelDir}: this computer will only analyse videos. See docs/LOCAL-WORKER.md.`);
-  let quit = false, wait = 5; process.on("SIGINT", () => { if (quit) process.exit(1); quit = true; console.error("Finishing the current job, then stopping. Press Ctrl+C again to stop now."); });
+  let quit = false, wait = 5, toldDown = false; process.on("SIGINT", () => { if (quit) process.exit(1); quit = true; console.error("Finishing the current job, then stopping. Press Ctrl+C again to stop now."); });
   console.error(`iGerald creative worker ${VERSION} → ${new URL(url).host}`);
   while (!quit) {
     try {
-      const { job, paused } = await client.claim({ kinds: ["analyse", "design", ...(speaks ? ["render"] : []), ...(LLM() ? ["write"] : [])], stats: await machineStats(workDir) });
+      // IGERALD_WORKER_KINDS narrows what this computer takes (for example "write" on a machine whose memory is full with the text model).
+      // Writing is offered only while the model server answers: a week waits for the model instead of failing three times in a second.
+      const writes = LLM() ? await fetch(`${LLM()}/models`, { signal: AbortSignal.timeout(4000) }).then((r) => r.ok, () => false) : false;
+      if (LLM() && !writes && !toldDown) { console.error("The text model on this computer is not answering. Writing jobs wait until it does."); toldDown = true; } else if (writes && toldDown) { console.error("The text model answers again."); toldDown = false; }
+      const only = (process.env.IGERALD_WORKER_KINDS ?? "").split(",").map((k) => k.trim()).filter(Boolean), able = ["analyse", "design", ...(speaks ? ["render"] : []), ...(writes ? ["write"] : [])];
+      const { job, paused } = await client.claim({ kinds: only.length ? able.filter((k) => only.includes(k)) : able, stats: await machineStats(workDir) });
       wait = 5;
       if (job) { console.error(`job ${job.id} (${job.kind})`); console.error(`job ${job.id}: ${await runJob(client, job, { workDir, modelDir })}`); if (!once) continue; }
       if (once) break;
