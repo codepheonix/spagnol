@@ -1,0 +1,105 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { api } from "./api";
+
+export interface KnowledgeView { id: string; category: string; title: string; body: string; sourceUrl: string | null; origin: string; approved: boolean; price: number | null; currency: string | null; unit: string | null; hex: string | null }
+export interface MemoryView { id: string; kind: string; text: string; at: string }
+
+function useAct() {
+  const router = useRouter(), [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState<string | null>(null), [msg, setMsg] = useState<string | null>(null);
+  const act = async (what: string, fn: () => Promise<string | void>) => { setBusy(what); setErr(null); setMsg(null); try { const m = await fn(); if (m) setMsg(m); router.refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } };
+  return { busy, err, msg, act };
+}
+
+export function KnowledgeBoard({ brandId, items, categories, hasSite }: { brandId: string; items: KnowledgeView[]; categories: Array<[string, string]>; hasSite: boolean }) {
+  const { busy, err, msg, act } = useAct();
+  const blank = { category: categories[0]![0], title: "", body: "", sourceUrl: "", price: "", currency: "EUR", unit: "", approved: true };
+  const [f, setF] = useState(blank);
+  const add = () => act("add", async () => { await api("/api/brain/knowledge", { method: "POST", json: { brandId, item: { category: f.category, title: f.title, body: f.body, sourceUrl: f.sourceUrl, approved: f.approved, ...(f.category === "pricing" && f.price ? { price: Number(f.price), currency: f.currency, unit: f.unit } : {}) } } }); setF(blank); return "Saved."; });
+  return (
+    <section className="card" id="knowledge">
+      <h2 style={{ marginTop: 0 }}>Business knowledge</h2>
+      <p className="small muted" style={{ maxWidth: 720 }}>What the AI Brain may state as fact. Only approved items are used. What is read from your website arrives as a draft for you to check; customers and prices are never taken from anywhere but your approval.</p>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button className="primary" disabled={Boolean(busy) || !hasSite} onClick={() => act("site", async () => { const r = await api<{ pages: number; added: number }>("/api/brain/knowledge/website", { method: "POST", json: { brandId } }); return `Read ${r.pages} pages; ${r.added} new drafts to check.`; })}>{busy === "site" ? "Reading your website…" : "Read my website"}</button>
+        {!hasSite && <span className="small muted">Save the workspace&apos;s website first.</span>}
+      </div>
+      {msg && <div className="msg ok" role="status">{msg}</div>}
+      {err && <div className="msg err" role="alert">{err}</div>}
+      {categories.map(([key, label]) => {
+        const mine = items.filter((i) => i.category === key);
+        return (
+          <details key={key} open={mine.length > 0 && mine.length < 9} style={{ marginTop: 10 }}>
+            <summary><b>{label}</b> <span className="small muted">({mine.filter((i) => i.approved).length} approved{mine.some((i) => !i.approved) ? `, ${mine.filter((i) => !i.approved).length} to check` : ""})</span></summary>
+            {mine.length === 0 && <p className="small muted">Nothing yet.</p>}
+            {mine.map((i) => (
+              <div key={i.id} style={{ borderTop: "1px solid var(--line, #333)", padding: "8px 0" }}>
+                <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
+                  <b>{i.hex && <span aria-hidden style={{ display: "inline-block", width: 14, height: 14, borderRadius: 4, background: i.hex, marginRight: 8, verticalAlign: "middle" }} />}{i.title}{i.price !== null ? `: ${i.price} ${i.currency} ${i.unit ?? ""}` : ""}</b>
+                  <span className={`badge ${i.approved ? "ok" : ""}`}>{i.approved ? "approved" : "draft"}</span>
+                </div>
+                {i.body && <p className="small" style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{i.body.length > 320 ? `${i.body.slice(0, 320)}…` : i.body}</p>}
+                <div className="row small" style={{ gap: 10, flexWrap: "wrap" }}>
+                  <span className="muted">{i.origin === "website" ? "From your website" : "Entered by you"}{i.sourceUrl ? <> (<a href={i.sourceUrl} target="_blank" rel="noreferrer">source</a>)</> : null}</span>
+                  <button className="small" disabled={Boolean(busy)} onClick={() => act(i.id, async () => { await api(`/api/brain/knowledge/${i.id}`, { method: "PATCH", json: { approved: !i.approved } }); })}>{i.approved ? "Back to draft" : "Approve"}</button>
+                  <button className="small" disabled={Boolean(busy)} onClick={() => act(i.id, async () => { await api(`/api/brain/knowledge/${i.id}`, { method: "DELETE" }); })}>Remove</button>
+                </div>
+              </div>
+            ))}
+          </details>
+        );
+      })}
+      <h3>Add an item</h3>
+      <label htmlFor="k-cat">Kind</label>
+      <select id="k-cat" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{categories.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      <label htmlFor="k-title" style={{ marginTop: 8 }}>{f.category === "prohibited" ? "The claim that must never be made" : "Title"}</label>
+      <input id="k-title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+      <label htmlFor="k-body" style={{ marginTop: 8 }}>Details</label>
+      <textarea id="k-body" rows={3} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
+      {f.category === "pricing" && <div className="row" style={{ gap: 8, marginTop: 8 }}>
+        <div><label htmlFor="k-price">Price</label><input id="k-price" type="number" min={0} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></div>
+        <div><label htmlFor="k-cur">Currency</label><input id="k-cur" value={f.currency} maxLength={3} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></div>
+        <div><label htmlFor="k-unit">Per</label><input id="k-unit" value={f.unit} placeholder="project, month…" onChange={(e) => setF({ ...f, unit: e.target.value })} /></div>
+      </div>}
+      <label className="row small" style={{ gap: 8, marginTop: 8 }}><input type="checkbox" checked={f.approved} onChange={(e) => setF({ ...f, approved: e.target.checked })} /> This is true and may be used in my content</label>
+      <button className="primary" style={{ marginTop: 10 }} disabled={Boolean(busy) || f.title.trim().length < 2 || (f.category === "pricing" && f.approved && !f.price)} onClick={add}>{busy === "add" ? "Saving…" : "Save item"}</button>
+    </section>
+  );
+}
+
+export function MemoryBoard({ brandId, memories, kinds }: { brandId: string; memories: MemoryView[]; kinds: Array<[string, string]> }) {
+  const { busy, err, act } = useAct(), [kind, setKind] = useState(kinds[0]![0]), [text, setText] = useState("");
+  return (
+    <section className="card" id="memory" style={{ marginTop: 16 }}>
+      <h2 style={{ marginTop: 0 }}>Memory</h2>
+      <p className="small muted" style={{ maxWidth: 720 }}>What the AI Brain keeps between weeks. When you reject a piece, the reason is stored here and the next plan and the next quality check avoid the same approach.</p>
+      {kinds.map(([key, label]) => {
+        const mine = memories.filter((m) => m.kind === key);
+        return (
+          <details key={key} open={key === "rejected" && mine.length > 0} style={{ marginTop: 8 }}>
+            <summary><b>{label}</b> <span className="small muted">({mine.length})</span></summary>
+            {mine.length === 0 ? <p className="small muted">Nothing yet.</p> : <ul className="small" style={{ paddingLeft: 18 }}>{mine.map((m) => <li key={m.id}>{m.text} <span className="muted">({m.at})</span> <button className="small" disabled={Boolean(busy)} onClick={() => act(m.id, async () => { await api(`/api/brain/memory/${m.id}`, { method: "DELETE" }); })}>Forget</button></li>)}</ul>}
+          </details>
+        );
+      })}
+      <h3>Tell it something to remember</h3>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <div><label htmlFor="m-kind">Kind</label><select id="m-kind" value={kind} onChange={(e) => setKind(e.target.value)}>{kinds.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+        <div style={{ flex: "1 1 280px" }}><label htmlFor="m-text">Note</label><input id="m-text" value={text} onChange={(e) => setText(e.target.value)} /></div>
+        <button disabled={Boolean(busy) || text.trim().length < 3} onClick={() => act("add", async () => { await api("/api/brain/memory", { method: "POST", json: { brandId, memory: { kind, text } } }); setText(""); })}>Remember</button>
+      </div>
+      {err && <div className="msg err" role="alert">{err}</div>}
+    </section>
+  );
+}
+
+export function ResearchNow({ brandId, feeds }: { brandId: string; feeds: number }) {
+  const { busy, err, msg, act } = useAct();
+  return (<>
+    <button disabled={Boolean(busy) || feeds === 0} onClick={() => act("go", async () => { const r = await api<{ added: number; feeds: Array<{ name: string; found: number; error: string | null }> }>("/api/brain/research", { method: "POST", json: { brandId } }); const bad = r.feeds.filter((f) => f.error); return `${r.added} new items from ${r.feeds.length - bad.length} sources.${bad.length ? ` Could not read: ${bad.map((f) => f.name).join(", ")}.` : ""}`; })}>{busy ? "Reading the sources…" : "Research now"}</button>
+    {feeds === 0 && <span className="small muted"> Add sources in <a href="/autopilot#feeds">Autopilot</a> first.</span>}
+    {msg && <div className="msg ok" role="status">{msg}</div>}
+    {err && <div className="msg err" role="alert">{err}</div>}
+  </>);
+}

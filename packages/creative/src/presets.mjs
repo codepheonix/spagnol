@@ -10,12 +10,16 @@ const v1 = load("demo-1-trasformazione.json"), v2 = load("demo-2-clienti-persi.j
 
 const site = (kind) => ({ type: "clip", dur: 4.6, transition: "zoom", camera: kind === "desktop" ? [[0, [1.0, 540, 930]], [4.6, [1.07, 540, 930]]] : [[0, [1.08, 540, 800]], [4.6, [1.14, 540, 800]]], params: { frame: kind === "desktop" ? "laptop" : "phone", site: kind } });
 const clip = (frame, dur = 3.2) => ({ type: "clip", dur, transition: frame === "full" ? "cut" : "zoom", camera: frame === "full" ? [[0, [1.0, 540, 960]], [dur, [1.06, 540, 960]]] : [[0, [1.04, 540, 860]], [dur, [1.1, 540, 860]]], params: { frame } });
+const kin = (dur) => ({ type: "kinetic", dur, transition: "cut", camera: [[0, [1.0, 540, 900]], [dur, [1.05, 540, 900]]], params: { lines: [] } });
 export const PRESETS = {
   hook_old_site: v1[0], old_site_tour: v1[1], old_site_phone: v1[2], transform_laptop: v1[3], new_site_tour: v1[4], phone_booking: v1[5], end_card: v1[6],
   hook_search: v2[0], search: v2[1], slow_site: v2[2], competitor: v2[3], transform_phone: v2[4],
   hook_night: v3[0], night_enquiry: v3[1], chat: v3[2], calendar: v3[3], dashboard: v3[4], morning: v3[5],
   my_site_tour: site("desktop"),
   my_site_phone: site("mobile"),
+  hook_kinetic: { ...kin(3.2), overlay: { text: "", start: 0.1, gap: 0.09 }, subtitles: false },
+  kinetic: kin(3.4),
+  diagram: { type: "diagram", dur: 4.2, transition: "zoom", camera: [[0, [1.0, 540, 900]], [4.2, [1.04, 540, 900]]], params: { nodes: [] } },
   hook_footage: { ...clip("full", 3.4), overlay: { text: "", start: 0.1, gap: 0.09 }, subtitles: false },
   footage: clip("full"),
   footage_phone: clip("phone"),
@@ -26,7 +30,7 @@ const MATCH = new Set(["hook_old_site>old_site_tour", "hook_search>search", "sea
 
 const clean = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-const REAL = new Set(["hook_footage", "footage", "footage_phone", "footage_laptop", "my_site_tour", "my_site_phone", "end_card"]);
+const REAL = new Set(["hook_kinetic", "kinetic", "diagram", "hook_footage", "footage", "footage_phone", "footage_laptop", "my_site_tour", "my_site_phone", "end_card"]);
 /** What the small label in the corner must say: which pictures are staged, and which were made by AI. */
 export const labelFor = (plan, footage = {}) => [plan.beats.some((b) => !REAL.has(b.beat)) && "Scene dimostrative", Object.values(footage).some((f) => f.generated) && "Immagini generate con AI"].filter(Boolean).join(" · ");
 
@@ -58,6 +62,8 @@ export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null 
       b.chat.slice(0, said.length).forEach((t, k) => { said[k].text = t; });
       if (b.chat.length < said.length) { const drop = new Set(said.slice(b.chat.length)); s.params.script = s.params.script.filter((m) => !drop.has(m)); }
     }
+    if (b.beat === "kinetic") s.params.lines = L.length ? L.slice(0, 3) : b.say.replace(/[.!?]+$/, "").split(/,\s*|\s+(?=(?:ma|e|che|perché|but|and|so)\s)/i).slice(0, 3);
+    if (b.beat === "diagram") { if (L.length < 2) throw new Error(`Beat ${i + 1} is a diagram and needs 2 to 4 labels.`); s.params.nodes = L.slice(0, 4); }
     if (b.beat === "end_card") Object.assign(s.params, { line: b.line || b.say, button: b.button || "Scrivici" });
     if (b.beat.startsWith("my_site")) {
       if (!websiteUrl) throw new Error("This beat films the workspace's website, but no website is saved in the workspace.");

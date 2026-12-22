@@ -1,0 +1,63 @@
+import { prisma } from "@sm/db";
+import { AGENTS, FORMATS, OBJECTIVES, REJECT_REASONS, capabilityMatrix, getCampaign, postText, type AgentPlatform, type FormatId, type ObjectiveId } from "@sm/core";
+import { requireUser } from "@/lib/auth";
+import { ItemDecision, Refresher, type CheckView } from "@/components/Autopilot";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Campaign" };
+const STATE: Record<string, string> = { planned: "Planned", writing: "Being written", producing: "Files being made", held: "Held back by quality control", ready: "Ready for you", approved: "Approved", rejected: "Rejected", scheduled: "Scheduled" };
+const CSTATE: Record<string, string> = { planning: "Planning the week", writing: "Writing the pieces", producing: "Producing the files", review: "Ready for your review", failed: "Stopped with an error", stopped: "Stopped by you" };
+interface Repeat { a: string; b: string; aspect: string; level: string; score: number }
+
+export default async function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser(), c = await getCampaign(user.id, (await params).id);
+  const [routes, accounts, media] = await Promise.all([capabilityMatrix(c.brandId), prisma.socialAccount.findMany({ where: { brandId: c.brandId, status: "connected" } }), prisma.mediaAsset.findMany({ where: { id: { in: c.items.flatMap((i) => i.mediaIds) } }, select: { id: true, mimeType: true } })]);
+  const mime = new Map(media.map((m) => [m.id, m.mimeType])), d = c.diversity as { ok: boolean; method: string; pieces: number; comparedWithEarlier: number; pillars: number; formats: number; platforms: number; highest: Record<string, number>; repeats: Repeat[] } | null;
+  const active = ["planning", "writing", "producing"].includes(c.status), notes = ((c.plan as { notes?: string[] } | null)?.notes ?? []);
+  const answers = c.answers as Record<string, { model: string; ms?: number }>, calls = Object.entries(answers).filter(([k]) => k !== "research");
+  return (
+    <main className="page">
+      <Refresher active={active} />
+      <p className="small"><a href="/autopilot">Autopilot</a></p>
+      <h1>Week of {c.weekOf.toISOString().slice(0, 10)} — {c.brand.name}</h1>
+      <p style={{ maxWidth: 760 }}>{c.instruction}</p>
+      <p className="small muted"><span className={`badge ${c.status === "review" ? "ok" : ""}`}>{CSTATE[c.status] ?? c.status}</span> Planned and written by {c.aiProvider === "local" ? "the model on your computer" : c.aiProvider} ({c.aiModel}). {calls.length} model answers kept{calls.length ? `, ${Math.round(calls.reduce((t, [, a]) => t + (a.ms ?? 0), 0) / 60000)} minutes of writing` : ""}.{active ? " This page updates by itself." : ""}</p>
+      {c.error && <div className="msg err" role="alert">{c.error}</div>}
+      {notes.map((n) => <div key={n} className="msg" role="note">{n}</div>)}
+
+      {d && <section className="card">
+        <h2 style={{ marginTop: 0 }}>Diversity report</h2>
+        <p className="small">{d.pieces} pieces on {d.platforms} platforms, in {d.formats} formats, across {d.pillars} content pillars. Compared with each other and with {d.comparedWithEarlier} earlier pieces. <span className={`badge ${d.ok ? "ok" : ""}`}>{d.ok ? "No repeated idea found" : "Repetition found"}</span></p>
+        <p className="small muted">{d.method} Closest pair inside this week: openings {Math.round((d.highest.opening ?? 0) * 100)}%, subjects {Math.round((d.highest.subject ?? 0) * 100)}%, whole wording {Math.round((d.highest.wording ?? 0) * 100)}%, captions {Math.round((d.highest.caption ?? 0) * 100)}% alike (a repeat starts at 55 to 70%).</p>
+        {d.repeats.length > 0 && <div className="table-wrap"><table><thead><tr><th>Piece</th><th>Too close to</th><th>In its</th><th>Alike</th></tr></thead><tbody>{d.repeats.map((r, i) => <tr key={i}><td>{r.a}</td><td>{r.b}</td><td>{r.aspect}{r.level === "advice" ? " (advice)" : ""}</td><td>{Math.round(r.score * 100)}%</td></tr>)}</tbody></table></div>}
+      </section>}
+
+      {c.items.length === 0 && active && <p className="muted">The AI Brain is planning the week…</p>}
+      {c.items.map((i) => {
+        const brief = i.brief as { subject: string; why: string; audience: string; angle: string; note?: string | null; source?: { title: string; url: string; from: string } | null }, format = i.format as FormatId, route = routes.find((r) => r.platform === i.platform && r.format === i.format);
+        const checks = ((i.qc as { checks?: CheckView[] } | null)?.checks ?? []), text = i.content ? postText(format, i.content) : "", posts = format === "thread" && i.content ? (i.content as { posts: string[] }).posts : null;
+        const images = i.mediaIds.filter((m) => mime.get(m)?.startsWith("image/")), pdf = i.mediaIds.find((m) => mime.get(m) === "application/pdf"), video = i.mediaIds.find((m) => mime.get(m)?.startsWith("video/"));
+        return (
+          <article className="card" key={i.id} style={{ marginTop: 16 }}>
+            <div className="row" style={{ justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+              <h2 style={{ margin: 0 }}>{i.index + 1}. {AGENTS[i.platform as AgentPlatform].label.replace(" agent", "")}: {FORMATS[format].label}</h2>
+              <span className={`badge ${["ready", "approved", "scheduled"].includes(i.status) ? "ok" : ""}`}>{STATE[i.status] ?? i.status}</span>
+            </div>
+            <p className="small muted" style={{ margin: "4px 0" }}>Pillar: {i.pillar ?? "—"} · Purpose: {OBJECTIVES[(i.objective ?? "authority") as ObjectiveId].label} · {i.language === "it" ? "Italian" : "English"}{i.aiModel ? ` · written by ${i.aiModel}${i.attempts > 1 ? ", corrected once" : ""}` : ""}</p>
+            <p className="small" style={{ margin: "6px 0" }}><b>Subject:</b> {brief.subject}<br /><b>Why now:</b> {brief.why}<br /><b>For:</b> {brief.audience}<br /><b>Idea:</b> {brief.angle}{brief.source ? <><br /><b>Builds on:</b> <a href={brief.source.url} target="_blank" rel="noreferrer">{brief.source.title}</a> ({brief.source.from}; title and description only)</> : null}</p>
+            {brief.note && <div className="msg" role="note">{brief.note}</div>}
+            {i.error && <div className="msg err" role="alert">{i.error}</div>}
+            {i.rejectReason && <p className="small">Rejected: {i.rejectReason}</p>}
+            {video && <video src={`/api/media/${video}`} controls playsInline preload="metadata" style={{ width: 260, aspectRatio: "9 / 16", borderRadius: 12, background: "#000" }} />}
+            {images.length > 0 && !video && <div className="row" style={{ gap: 8, overflowX: "auto", paddingBottom: 6 }}>{images.map((m, k) => <a key={m} href={`/api/media/${m}`} target="_blank" rel="noreferrer">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/api/media/${m}`} alt={`Page ${k + 1}`} loading="lazy" style={{ height: 300, borderRadius: 8, display: "block" }} /></a>)}</div>}
+            {(pdf || images.length > 0 || video) && <p className="small">Files: {pdf ? <a href={`/api/media/${pdf}`} target="_blank" rel="noreferrer">PDF document</a> : null}{pdf && images.length ? " · " : ""}{images.length > 0 && !video ? `${images.length} image${images.length === 1 ? "" : "s"} (open one to save it)` : ""}{video ? <a href={`/api/media/${video}`} target="_blank" rel="noreferrer">MP4 video</a> : null}</p>}
+            {posts ? <ol className="small" style={{ paddingLeft: 20 }}>{posts.map((p, k) => <li key={k} style={{ marginBottom: 6 }}>{p} <span className="muted">({p.length} characters)</span></li>)}</ol> : text ? <details open={!video && images.length === 0}><summary>{FORMATS[format].kind === "text" ? "Text" : "Text posted with it"}</summary><p className="small" style={{ whiteSpace: "pre-wrap" }}>{text}</p></details> : null}
+            {checks.length > 0 && <details><summary>Quality control: {checks.filter((k) => k.ok === false && k.level === "critical").length ? "held back" : "passed"} ({checks.filter((k) => k.ok === true).length} passed, {checks.filter((k) => k.ok === false).length} failed, {checks.filter((k) => k.ok === null).length} for you to judge)</summary>
+              <ul className="small" style={{ paddingLeft: 18 }}>{checks.map((k) => <li key={k.name}><b>{k.ok === true ? "Passed" : k.ok === false ? (k.level === "critical" ? "Failed" : "Advice") : "Yours to judge"}</b> — {k.name}: {k.detail}</li>)}</ul></details>}
+            <ItemDecision id={i.id} status={i.status} zone={c.brand.timezone} reasons={Object.entries(REJECT_REASONS)} canPublish={route?.route === "publish"} why={route?.why ?? "This format is prepared as files to post by hand."} accounts={accounts.filter((x) => x.provider === AGENTS[i.platform as AgentPlatform].provider).map((x) => [x.id, x.displayName ?? x.provider])} />
+          </article>
+        );
+      })}
+    </main>
+  );
+}

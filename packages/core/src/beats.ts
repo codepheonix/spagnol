@@ -25,6 +25,9 @@ export const BEATS = {
   calendar: "The appointment flies into the week calendar.",
   dashboard: "A dashboard counts enquiries and appointments (labelled as demonstration data).",
   morning: "Morning: the laptop opens on an overnight summary; labels are its lines (up to 3).",
+  hook_kinetic: "Opening. Big hook text alone on the stage, no device and no footage.",
+  kinetic: "Big animated words, one line at a time. labels = the 1 to 3 short lines shown.",
+  diagram: "Boxes joined by arrows, built one by one. labels = the 2 to 4 boxes, in order.",
   hook_footage: "Opening. Big hook text over real filmed footage. Needs visual.",
   footage: "Real filmed footage, full screen. Needs visual. Up to 2 labels.",
   footage_phone: "Real footage or a screen recording playing on a phone held upright. Needs visual.",
@@ -43,7 +46,7 @@ export const beatSchema = z.object({
   say: s(220, 1),
   /** How to speak it when that differs from the text (times, brand names). */
   spoken: s(260).optional(),
-  labels: z.array(s(44)).max(3).optional(),
+  labels: z.array(s(44)).max(4).optional(),
   chat: z.array(s(120)).max(6).optional(),
   emphasis: z.array(s(24)).max(2).optional(),
   /** Filmed beats: what must be seen, in plain English words, and optionally the library clip to use. */

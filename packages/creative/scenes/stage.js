@@ -233,6 +233,29 @@ SCENES.clip = (root, p, dur, cue) => {
   };
 };
 
+/** Big words that arrive one line at a time. No device and no footage: the words are the picture. */
+SCENES.kinetic = (root, p, dur, cue) => {
+  const lines = (p.lines || []).filter(Boolean).slice(0, 3), strong = lines.length - 1;
+  const wrap = $(`<div class="kin">${lines.map((l, i) => `<div class="kl${i === strong ? " strong" : ""}" style="font-size:${Math.round(Math.max(62, Math.min(132, 1650 / Math.max(8, l.length))))}px">${l}</div>`).join("")}</div>`);
+  root.appendChild(wrap);
+  const els = [...wrap.children], step = Math.min(0.9, (dur - 0.9) / Math.max(1, lines.length));
+  els.forEach((_, i) => cue(0.25 + i * step, i === els.length - 1 ? "impact" : "pop"));
+  return (t) => { els.forEach((el, i) => { const s = 0.25 + i * step, k = E.back(P(t, s, s + 0.45)), out = P(t, dur - 0.3, dur - 0.05); css(el, { opacity: `${P(t, s, s + 0.14) * (1 - out)}`, transform: `translateX(${(1 - k) * (i % 2 ? 90 : -90)}px) scale(${0.92 + 0.08 * k})` }); }); };
+};
+
+/** Boxes joined by arrows, built one after the other: a process or a chain of cause and effect. */
+SCENES.diagram = (root, p, dur, cue) => {
+  const nodes = (p.nodes || []).filter(Boolean).slice(0, 4);
+  const wrap = $(`<div class="dia" style="top:${760 - nodes.length * 115}px">${nodes.map((n, i) => `${i ? '<div class="da"><svg viewBox="0 0 24 60"><path d="M12 2v50M3 42l9 12 9-12" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' : ""}<div class="dn${i === nodes.length - 1 ? " last" : ""}"><span>${i + 1}</span><b>${n}</b></div>`).join("")}</div>`);
+  root.appendChild(wrap);
+  const boxes = [...wrap.querySelectorAll(".dn")], arrows = [...wrap.querySelectorAll(".da")], step = Math.min(0.8, (dur - 1.1) / Math.max(1, nodes.length));
+  boxes.forEach((_, i) => cue(0.3 + i * step, i === boxes.length - 1 ? "impact" : "pop"));
+  return (t) => {
+    boxes.forEach((b, i) => { const s = 0.3 + i * step, k = E.back(P(t, s, s + 0.4)); css(b, { opacity: `${P(t, s, s + 0.15)}`, transform: `translateY(${(1 - k) * 50}px) scale(${0.9 + 0.1 * k})` }); });
+    arrows.forEach((a, i) => { const s = 0.3 + (i + 1) * step - 0.25; css(a, { opacity: `${P(t, s, s + 0.2)}`, transform: `scaleY(${E.out(P(t, s, s + 0.3))})` }); });
+  };
+};
+
 /** Old page turns into the new one under a scanning line. */
 SCENES.transform = (root, p, dur, cue) => {
   const d = deviceFor(root, p.device, p.top);

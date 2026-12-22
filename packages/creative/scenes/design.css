@@ -1,0 +1,54 @@
+/* Still designs: carousels, PDF documents, graphics. One idea per page, one accent colour, the workspace's own name. */
+@font-face { font-family: "Bricolage"; src: url(fonts/bricolage-grotesque-latin-wght-normal.woff2) format("woff2"); font-weight: 200 800; }
+@font-face { font-family: "Bricolage"; src: url(fonts/bricolage-grotesque-latin-ext-wght-normal.woff2) format("woff2"); font-weight: 200 800; unicode-range: U+0100-02AF, U+1E00-1E9F, U+20A0-20AB; }
+@font-face { font-family: "Hanken"; src: url(fonts/hanken-grotesk-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Hanken"; src: url(fonts/hanken-grotesk-latin-ext-wght-normal.woff2) format("woff2"); font-weight: 100 900; unicode-range: U+0100-02AF, U+1E00-1E9F, U+20A0-20AB; }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #777; }
+#deck { display: block; }
+.slide { --m: calc(var(--w) * 0.078); position: relative; width: var(--w); height: var(--h); overflow: hidden; background: var(--bg); color: var(--fg); font-family: "Hanken", sans-serif; display: flex; flex-direction: column; padding: var(--m); break-after: page; page-break-after: always; }
+.ink { --bg: #0c0e13; --fg: #f2f3f5; --soft: #a3a8b4; --line: rgba(255,255,255,.16); --card: rgba(255,255,255,.06); }
+.paper { --bg: #f3f4f6; --fg: #11141a; --soft: #5a6170; --line: rgba(17,20,26,.16); --card: #ffffff; }
+.warm { --bg: var(--tint); --fg: #14161c; --soft: #585d69; --line: rgba(20,22,28,.15); --card: #ffffff; }
+.top { display: flex; justify-content: space-between; align-items: baseline; font-size: calc(var(--w) * 0.026); font-weight: 600; letter-spacing: .01em; }
+.top .brand { font-family: "Bricolage", sans-serif; font-weight: 700; font-size: calc(var(--w) * 0.03); }
+.top .count { font-variant-numeric: tabular-nums; color: var(--soft); }
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--w) * 0.034); padding: calc(var(--w) * 0.03) 0; }
+.cover .body, .closing .body, .poster .body { justify-content: flex-end; padding-bottom: calc(var(--w) * 0.05); }
+h1, h2 { font-family: "Bricolage", sans-serif; font-weight: 800; line-height: 1.02; letter-spacing: -.022em; text-wrap: balance; }
+h1 { font-size: calc(var(--w) * 0.118); }
+h2 { font-size: calc(var(--w) * 0.074); }
+p.text { font-size: calc(var(--w) * 0.037); line-height: 1.36; color: var(--soft); max-width: 22em; text-wrap: pretty; }
+.cover p.text, .poster p.text, .closing p.text { color: var(--fg); opacity: .82; font-size: calc(var(--w) * 0.042); }
+.num { font-family: "Bricolage", sans-serif; font-weight: 800; font-size: calc(var(--w) * 0.2); line-height: .8; color: transparent; -webkit-text-stroke: calc(var(--w) * 0.0032) var(--accent); font-variant-numeric: tabular-nums; }
+.rule { width: calc(var(--w) * 0.16); height: calc(var(--w) * 0.012); background: var(--accent); border-radius: 99px; }
+.mark { position: absolute; right: calc(var(--m) * -0.9); top: calc(var(--m) * 1.1); width: calc(var(--w) * 0.46); height: calc(var(--w) * 0.46); z-index: 0; }
+.body > :not(.mark) { position: relative; z-index: 1; }
+.foot { display: flex; flex-direction: column; gap: calc(var(--w) * 0.02); }
+.bar { display: flex; gap: calc(var(--w) * 0.008); }
+.bar i { flex: 1; height: calc(var(--w) * 0.006); border-radius: 9px; background: var(--line); }
+.bar i.on { background: var(--accent); }
+.site { display: flex; justify-content: space-between; font-size: calc(var(--w) * 0.024); color: var(--soft); font-weight: 500; }
+/* diagrams */
+.viz { display: flex; flex-direction: column; gap: calc(var(--w) * 0.018); margin-top: calc(var(--w) * 0.01); }
+.viz .row { display: flex; align-items: center; gap: calc(var(--w) * 0.028); font-size: calc(var(--w) * 0.04); font-weight: 600; line-height: 1.15; }
+.steps .dot { flex: none; width: calc(var(--w) * 0.07); height: calc(var(--w) * 0.07); border-radius: 50%; background: var(--accent); color: var(--on); display: grid; place-items: center; font-family: "Bricolage", sans-serif; font-weight: 800; font-size: calc(var(--w) * 0.036); }
+.steps { position: relative; }
+.steps::before { content: ""; position: absolute; left: calc(var(--w) * 0.035 - 1.5px); top: calc(var(--w) * 0.04); bottom: calc(var(--w) * 0.04); width: 3px; background: var(--line); }
+.steps .row { position: relative; }
+.check .tick { flex: none; width: calc(var(--w) * 0.06); height: calc(var(--w) * 0.06); border-radius: calc(var(--w) * 0.014); border: 3px solid var(--accent); display: grid; place-items: center; }
+.check .tick svg { width: 62%; height: 62%; }
+.flow { align-items: stretch; gap: 0; }
+.flow .box { border: 2.5px solid var(--line); background: var(--card); border-radius: calc(var(--w) * 0.02); padding: calc(var(--w) * 0.024) calc(var(--w) * 0.032); font-size: calc(var(--w) * 0.038); font-weight: 600; }
+.flow .box.last { background: var(--accent); border-color: var(--accent); color: var(--on); }
+.flow .arrow { height: calc(var(--w) * 0.044); display: grid; place-items: center; }
+.flow .arrow svg { height: 100%; }
+.versus { flex-direction: row; gap: calc(var(--w) * 0.026); align-items: stretch; }
+.versus .side { flex: 1; border-radius: calc(var(--w) * 0.024); padding: calc(var(--w) * 0.032); display: flex; flex-direction: column; gap: calc(var(--w) * 0.018); font-size: calc(var(--w) * 0.036); font-weight: 600; line-height: 1.18; background: var(--card); border: 2.5px solid var(--line); }
+.versus .side.b { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.versus .side div + div { padding-top: calc(var(--w) * 0.018); border-top: 2px solid var(--line); }
+.action { align-self: flex-start; background: var(--accent); color: var(--on); font-weight: 700; font-size: calc(var(--w) * 0.04); padding: calc(var(--w) * 0.024) calc(var(--w) * 0.044); border-radius: 999px; }
+.poster h1 { font-size: calc(var(--w) * 0.11); }
+.wide.poster h1 { font-size: calc(var(--w) * 0.082); }
+.wide .mark { width: calc(var(--h) * 0.8); height: calc(var(--h) * 0.8); top: calc(var(--m) * .6); }
+@page { margin: 0; }

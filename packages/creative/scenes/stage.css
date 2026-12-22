@@ -258,3 +258,15 @@ body { font-family: "Hanken", "DejaVu Sans", sans-serif; color: #fff; -webkit-fo
 .kb i { flex: 0 0 36px; height: 50px; border-radius: 7px; background: #fff; box-shadow: 0 1px 0 #898c93; font: 400 22px "Hanken"; font-style: normal; color: #111; display: grid; place-items: center; }
 .kb i.on { background: #b3a6ff; transform: scale(1.18); }
 .kb i.sp { flex: 0 0 230px; } .kb i.en { flex: 0 0 90px; background: #3d5afe; color: #fff; font-size: 17px; }
+
+/* words and diagrams */
+.kin { position: absolute; left: 70px; right: 70px; top: 470px; display: flex; flex-direction: column; gap: 30px; }
+.kl { font: 800 104px/1.02 "Bricolage", sans-serif; letter-spacing: -.022em; color: #fff; text-wrap: balance; }
+.kl.strong { color: var(--uv); }
+.dia { position: absolute; left: 90px; right: 90px; display: flex; flex-direction: column; align-items: stretch; }
+.dn { background: rgba(255, 255, 255, .07); border: 2px solid rgba(255, 255, 255, .22); border-radius: 28px; padding: 32px 38px; color: #fff; display: flex; gap: 28px; align-items: center; }
+.dn b { font: 700 50px/1.12 "Hanken", sans-serif; }
+.dn span { flex: none; width: 72px; height: 72px; border-radius: 50%; background: rgba(255, 255, 255, .12); display: grid; place-items: center; font: 800 38px "Bricolage", sans-serif; }
+.dn.last { background: var(--uv-deep); border-color: var(--uv); }
+.da { height: 66px; display: grid; place-items: center; color: var(--titan-2); transform-origin: top; }
+.da svg { height: 100%; }

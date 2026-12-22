@@ -91,6 +91,17 @@ export async function runJob(client, job, { workDir, modelDir }) {
       const video = await client.upload(job.id, path.join(dir, rep.file), "video/mp4");
       const image = await client.upload(job.id, path.join(dir, rep.file.replace(/\.mp4$/, ".jpg")), "image/jpeg");
       await client.complete(job.id, { videoMediaId: video, imageMediaId: image, ms: Date.now() - t, report: rep });
+    } else if (job.kind === "design") {
+      await report(10, "drawing the pages");
+      const { renderDesign } = await import("./design.mjs");
+      const r = await renderDesign(job.payload, path.join(dir, "design"));
+      const bad = r.fits.indexOf(false);
+      if (bad >= 0) throw Object.assign(new Error(`The text does not fit on page ${bad + 1}. Shorten it.`), { permanent: true });
+      await report(70, "uploading");
+      const mediaIds = [];
+      for (const f of r.images) mediaIds.push(await client.upload(job.id, f, "image/png"));
+      if (r.pdf) mediaIds.push(await client.upload(job.id, r.pdf, "application/pdf"));
+      await client.complete(job.id, { mediaIds, ms: Date.now() - t });
     } else if (job.kind === "write") {
       await report(5, "writing with the local model");
       const { text, model } = await askLocal(job.payload);
@@ -125,7 +136,7 @@ async function main() {
   console.error(`iGerald creative worker ${VERSION} → ${new URL(url).host}`);
   while (!quit) {
     try {
-      const { job, paused } = await client.claim({ kinds: ["analyse", ...(speaks ? ["render"] : []), ...(LLM() ? ["write"] : [])], stats: await machineStats(workDir) });
+      const { job, paused } = await client.claim({ kinds: ["analyse", "design", ...(speaks ? ["render"] : []), ...(LLM() ? ["write"] : [])], stats: await machineStats(workDir) });
       wait = 5;
       if (job) { console.error(`job ${job.id} (${job.kind})`); console.error(`job ${job.id}: ${await runJob(client, job, { workDir, modelDir })}`); if (!once) continue; }
       if (once) break;

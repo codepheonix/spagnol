@@ -85,7 +85,7 @@ test("every beat really draws, with no page error, and the same moment twice loo
   const st = await openStage(dir);
   try {
     for (const name of Object.keys(PRESETS)) {
-      const s = compileBoard(beats([{ beat: name, say: "Prova di scena" }]), { id: "x", websiteUrl: "https://example.com", footage: { 0: { file: film } } }).scenes[0];
+      const s = compileBoard(beats([{ beat: name, say: "Prova di scena", labels: ["Arriva la domanda", "Il modello risponde"] }]), { id: "x", websiteUrl: "https://example.com", footage: { 0: { file: film } } }).scenes[0];
       if (s.type === "clip") { const { frame, labels } = s.params; s.params = { frame, labels, dir: frame, count: count[frame] }; }
       const { cues } = await st.setup({ type: s.type, dur: s.dur, params: s.params, overlay: s.overlay && { end: s.dur, ...s.overlay }, camera: s.camera, t0: 0, bg: s.bg });
       assert.ok(cues.every((c) => c.t >= 0 && c.t <= s.dur), name);

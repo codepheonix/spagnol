@@ -1,0 +1,144 @@
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { api } from "./api";
+
+type Pair = [string, string];
+interface Slot { platform: string; format?: string; language?: string; about?: string }
+export interface AutopilotView { mode: string; paused: boolean; instruction: string; goals: string; countries: string[]; languages: string[]; slots: Slot[]; preferred: string[]; excluded: string[]; creative: string; pillars: string[]; providers: string[]; maxSpendUsd: number; hours: { from: string; to: string }; objectives: Record<string, { objective: string }>; feeds: Array<{ name: string; url: string; reliability: string }>; routes: Record<string, { provider: string; model: string }>; fullSince: string | null; stoppedAt: string | null }
+const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+
+export function AutopilotPanel({ brandId, settings, platforms, formats, objectives, defaults, providers, aiLabel, running }: { brandId: string; settings: AutopilotView; platforms: Pair[]; formats: Record<string, Pair[]>; objectives: Pair[]; defaults: Record<string, string>; providers: string[]; aiLabel: string | null; running: boolean }) {
+  const router = useRouter();
+  const [s, setS] = useState(settings), [instruction, setInstruction] = useState(settings.instruction || "");
+  const [text, setText] = useState({ pillars: settings.pillars.join("\n"), excluded: settings.excluded.join("\n"), preferred: settings.preferred.join("\n"), countries: settings.countries.join(", "), feeds: settings.feeds.map((f) => `${f.name} | ${f.url} | ${f.reliability}`).join("\n") });
+  const [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState<string | null>(null), [msg, setMsg] = useState<string | null>(null);
+  const go = async (what: string, fn: () => Promise<string | void>) => { setBusy(what); setErr(null); setMsg(null); try { const m = await fn(); if (m) setMsg(m); router.refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } };
+  const body = (over: Partial<AutopilotView> = {}) => { const { fullSince: _f, stoppedAt: _s, ...rest } = { ...s, ...over }; return { ...rest, instruction, pillars: lines(text.pillars), excluded: lines(text.excluded), preferred: lines(text.preferred), countries: text.countries.split(",").map((x) => x.trim()).filter(Boolean), feeds: lines(text.feeds).map((l) => { const [name, url, reliability] = l.split("|").map((x) => x.trim()); return { name: name ?? "", url: url ?? "", reliability: reliability || "publication" }; }), slots: s.slots.map((x) => ({ platform: x.platform, ...(x.format ? { format: x.format } : {}), ...(x.language ? { language: x.language } : {}), ...(x.about?.trim() ? { about: x.about.trim() } : {}) })) }; };
+  const save = (over: Partial<AutopilotView> = {}, done = "Saved.") => go("save", async () => { const r = await api<{ settings: AutopilotView }>("/api/autopilot", { method: "PUT", json: { brandId, settings: body(over) } }); setS(r.settings); return done; });
+  const slot = (i: number, patch: Partial<Slot>) => setS({ ...s, slots: s.slots.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
+  return (
+    <>
+      <section className="card">
+        <h2 style={{ marginTop: 0 }}>This week</h2>
+        {s.paused ? <div className="msg err" role="alert">Autopilot is stopped{s.stoppedAt ? ` since ${s.stoppedAt.slice(0, 16).replace("T", " ")} UTC` : ""}. Nothing is planned, written or scheduled until you resume it. <button disabled={Boolean(busy)} onClick={() => save({ paused: false }, "Autopilot resumed.")}>Resume</button></div> : <>
+          <label htmlFor="ap-instruction">One instruction for the week</label>
+          <textarea id="ap-instruction" rows={3} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="Manage my social media this week and generate content that attracts businesses interested in web development and AI automation." />
+          <p className="small muted" style={{ margin: "4px 0 10px" }}>The AI Brain researches, chooses a different subject for every piece, writes with each platform&apos;s own agent, checks the facts against your approved knowledge and produces the files. {aiLabel ? `Written by ${aiLabel}.` : "Choose an AI provider in Settings first."} Nothing is published without your approval{s.mode === "full" ? ", except pieces that pass every check while full autopilot is on" : ""}.</p>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <button className="primary" disabled={Boolean(busy) || running || !aiLabel || instruction.trim().length < 10 || s.slots.length === 0} onClick={() => go("start", async () => { await api("/api/autopilot", { method: "PUT", json: { brandId, settings: body() } }); const r = await api<{ campaign: { id: string } }>("/api/campaigns", { method: "POST", json: { brandId, instruction: instruction.trim() } }); router.push(`/autopilot/${r.campaign.id}`); })}>{busy === "start" ? "Starting…" : running ? "A campaign is being prepared" : "Plan and produce this week"}</button>
+            <button className="danger" disabled={busy === "stop"} onClick={() => go("stop", async () => { const r = await api<{ campaigns: number; withdrawn: number }>("/api/autopilot/stop", { method: "POST", json: { brandId } }); setS({ ...s, paused: true, stoppedAt: new Date().toISOString() }); return `Stopped. ${r.campaigns} campaign(s) halted, ${r.withdrawn} scheduled piece(s) withdrawn.`; })}>Emergency stop</button>
+          </div>
+          {s.slots.length === 0 && <p className="small muted">Add the pieces you want each week below first.</p>}
+        </>}
+        {msg && <div className="msg ok" role="status">{msg}</div>}
+        {err && <div className="msg err" role="alert">{err}</div>}
+      </section>
+
+      <section className="card" style={{ marginTop: 16 }}>
+        <h2 style={{ marginTop: 0 }}>Settings</h2>
+        <label htmlFor="ap-mode">How much it may do alone</label>
+        <select id="ap-mode" value={s.mode} onChange={(e) => setS({ ...s, mode: e.target.value })}>
+          <option value="manual">Manual: it plans only when I ask</option>
+          <option value="approval">I approve, then it publishes at the chosen time (recommended)</option>
+          <option value="full">Full autopilot: it publishes what passes every check</option>
+        </select>
+        {s.mode === "full" && <p className="small" style={{ margin: "4px 0" }}>Full autopilot schedules, without asking, only the pieces that pass every check and that a connected account can publish. Everything else still waits for you. Turning it on asks for your password again{s.fullSince ? `; on since ${s.fullSince.slice(0, 10)}` : ""}. The emergency stop above halts it at once.</p>}
+
+        <h3>Pieces each week</h3>
+        <p className="small muted">One line per piece: this is your posting frequency. Leave the format on &quot;AI Brain decides&quot; to let it choose.</p>
+        {s.slots.map((x, i) => (
+          <div key={i} className="row" style={{ gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+            <select aria-label={`Platform of piece ${i + 1}`} value={x.platform} onChange={(e) => slot(i, { platform: e.target.value, format: undefined })}>{platforms.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            <select aria-label={`Format of piece ${i + 1}`} value={x.format ?? ""} onChange={(e) => slot(i, { format: e.target.value || undefined })}><option value="">AI Brain decides</option>{(formats[x.platform] ?? []).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            <select aria-label={`Language of piece ${i + 1}`} value={x.language ?? ""} onChange={(e) => slot(i, { language: e.target.value || undefined })}><option value="">Default language</option><option value="it">Italian</option><option value="en">English</option></select>
+            <input aria-label={`Instruction for piece ${i + 1}`} style={{ flex: "1 1 220px" }} value={x.about ?? ""} placeholder="Optional: what this piece must be about" onChange={(e) => slot(i, { about: e.target.value })} />
+            <button className="small" onClick={() => setS({ ...s, slots: s.slots.filter((_, k) => k !== i) })}>Remove</button>
+          </div>
+        ))}
+        <button className="small" disabled={s.slots.length >= 30} onClick={() => setS({ ...s, slots: [...s.slots, { platform: platforms[0]![0] }] })}>Add a piece</button>
+
+        <h3>What each platform is for</h3>
+        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+          {platforms.map(([k, l]) => <div key={k}><label htmlFor={`ap-obj-${k}`}>{l}</label><select id={`ap-obj-${k}`} value={s.objectives[k]?.objective ?? defaults[k]} onChange={(e) => setS({ ...s, objectives: { ...s.objectives, [k]: { ...(s.objectives[k] ?? {}), objective: e.target.value } } })}>{objectives.map(([ok, ol]) => <option key={ok} value={ok}>{ol}</option>)}</select></div>)}
+        </div>
+
+        <h3>Subjects</h3>
+        <label htmlFor="ap-goals">Business objectives</label><textarea id="ap-goals" rows={2} value={s.goals} onChange={(e) => setS({ ...s, goals: e.target.value })} />
+        <label htmlFor="ap-pillars" style={{ marginTop: 8 }}>Content pillars, one per line (the AI Brain rotates through them)</label><textarea id="ap-pillars" rows={6} value={text.pillars} onChange={(e) => setText({ ...text, pillars: e.target.value })} />
+        <div className="row" style={{ gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+          <div style={{ flex: "1 1 260px" }}><label htmlFor="ap-pref">Preferred subjects, one per line</label><textarea id="ap-pref" rows={3} value={text.preferred} onChange={(e) => setText({ ...text, preferred: e.target.value })} /></div>
+          <div style={{ flex: "1 1 260px" }}><label htmlFor="ap-excl">Excluded subjects, one per line</label><textarea id="ap-excl" rows={3} value={text.excluded} onChange={(e) => setText({ ...text, excluded: e.target.value })} /></div>
+        </div>
+        <label htmlFor="ap-creative" style={{ marginTop: 8 }}>Creative preferences</label><textarea id="ap-creative" rows={2} value={s.creative} onChange={(e) => setS({ ...s, creative: e.target.value })} />
+        <div className="row" style={{ gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+          <div style={{ flex: "1 1 260px" }}><label htmlFor="ap-countries">Target countries, separated by commas</label><input id="ap-countries" value={text.countries} onChange={(e) => setText({ ...text, countries: e.target.value })} /></div>
+          <div><label htmlFor="ap-lang">Default language</label><select id="ap-lang" value={s.languages[0]} onChange={(e) => setS({ ...s, languages: [e.target.value, ...s.languages.filter((x) => x !== e.target.value)].slice(0, 2) })}><option value="it">Italian</option><option value="en">English</option></select></div>
+          <div><label htmlFor="ap-from">Posting hours</label><div className="row" style={{ gap: 4 }}><input id="ap-from" type="time" value={s.hours.from} onChange={(e) => setS({ ...s, hours: { ...s.hours, from: e.target.value } })} /><input aria-label="Until" type="time" value={s.hours.to} onChange={(e) => setS({ ...s, hours: { ...s.hours, to: e.target.value } })} /></div></div>
+        </div>
+
+        <h3 id="feeds">Research sources</h3>
+        <p className="small muted">One per line: name | https feed address | official, publication or community. Use &quot;hackernews:top&quot; as the address for Hacker News.</p>
+        <textarea aria-label="Research sources" rows={4} value={text.feeds} onChange={(e) => setText({ ...text, feeds: e.target.value })} />
+
+        <h3 id="models">Models and spending</h3>
+        <label htmlFor="ap-spend">Most Autopilot may spend on AI in a month (US dollars)</label>
+        <input id="ap-spend" type="number" min={0} max={1000} value={s.maxSpendUsd} onChange={(e) => setS({ ...s, maxSpendUsd: Number(e.target.value) })} style={{ maxWidth: 140 }} />
+        <p className="small muted" style={{ margin: "4px 0" }}>At $0 Autopilot uses only the model on your computer. Above $0 it may use the providers you tick; the app cannot meter a text provider&apos;s exact charges, so also set a hard limit on that provider&apos;s own site.</p>
+        <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>{providers.filter((p) => p !== "local").map((p) => <label key={p} className="row small" style={{ gap: 6 }}><input type="checkbox" checked={s.providers.includes(p)} onChange={(e) => setS({ ...s, providers: e.target.checked ? [...s.providers, p] : s.providers.filter((x) => x !== p) })} /> {p}</label>)}</div>
+        {(["strategy", "writing"] as const).map((role) => <div key={role} className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "flex-end" }}>
+          <div><label htmlFor={`ap-r-${role}`}>{role === "strategy" ? "Planning model" : "Writing model"}</label><select id={`ap-r-${role}`} value={s.routes[role]?.provider ?? ""} onChange={(e) => { const r = { ...s.routes }; if (e.target.value) r[role] = { provider: e.target.value, model: r[role]?.model ?? "" }; else delete r[role]; setS({ ...s, routes: r }); }}><option value="">Same as Settings</option><option value="default">My provider, another model</option><option value="local">The model on my computer</option></select></div>
+          {s.routes[role] && <div style={{ flex: "1 1 220px" }}><label htmlFor={`ap-m-${role}`}>Model name</label><input id={`ap-m-${role}`} value={s.routes[role]!.model} onChange={(e) => setS({ ...s, routes: { ...s.routes, [role]: { ...s.routes[role]!, model: e.target.value } } })} /></div>}
+        </div>)}
+        <div style={{ marginTop: 14 }}><button className="primary" disabled={Boolean(busy)} onClick={() => save()}>{busy === "save" ? "Saving…" : "Save settings"}</button></div>
+      </section>
+    </>
+  );
+}
+
+/** Reloads the page while the campaign is still being made. */
+export function Refresher({ active }: { active: boolean }) {
+  const router = useRouter();
+  useEffect(() => { if (!active) return; const t = setInterval(() => router.refresh(), 12_000); return () => clearInterval(t); }, [active, router]);
+  return null;
+}
+
+export interface CheckView { name: string; level: string; ok: boolean | null; detail: string }
+export function ItemDecision({ id, status, accounts, reasons, canPublish, why, zone }: { id: string; status: string; accounts: Pair[]; reasons: Pair[]; canPublish: boolean; why: string; zone: string }) {
+  const router = useRouter();
+  const [reason, setReason] = useState(""), [note, setNote] = useState(""), [account, setAccount] = useState(accounts[0]?.[0] ?? ""), [when, setWhen] = useState("");
+  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const send = async (json: object) => { setBusy(true); setErr(null); try { await api(`/api/campaigns/items/${id}`, { method: "POST", json }); router.refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  if (!["ready", "held", "approved"].includes(status)) return null;
+  return (
+    <div style={{ borderTop: "1px solid var(--line, #333)", marginTop: 10, paddingTop: 10 }}>
+      {status === "ready" && <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+        {canPublish && accounts.length > 0 ? <>
+          <div><label htmlFor={`acc-${id}`}>Post to</label><select id={`acc-${id}`} value={account} onChange={(e) => setAccount(e.target.value)}>{accounts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+          <div><label htmlFor={`at-${id}`}>Publish at ({zone})</label><input id={`at-${id}`} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></div>
+          <button className="primary" disabled={busy || !when} onClick={() => void send({ decision: "approve", accountId: account, scheduledAt: new Date(when).toISOString(), timezone: zone })}>Approve and schedule</button>
+        </> : <span className="small muted">Export only: {why}</span>}
+        <button disabled={busy} onClick={() => void send({ decision: "approve" })}>{canPublish && accounts.length ? "Approve without scheduling" : "Approve for manual posting"}</button>
+      </div>}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginTop: 8 }}>
+        <div><label htmlFor={`why-${id}`}>Reject because</label><select id={`why-${id}`} value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Choose…</option>{reasons.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+        <div style={{ flex: "1 1 220px" }}><label htmlFor={`note-${id}`}>In your words (the AI Brain remembers this)</label><input id={`note-${id}`} value={note} onChange={(e) => setNote(e.target.value)} /></div>
+        <button disabled={busy || !reason} onClick={() => void send({ decision: "reject", reason, note })}>Reject</button>
+      </div>
+      {err && <div className="msg err" role="alert">{err}</div>}
+    </div>
+  );
+}
+
+export function LeadRow({ id, stage, value }: { id: string; stage: string; value: number | null }) {
+  const router = useRouter(), [s, setS] = useState(stage), [v, setV] = useState(value === null ? "" : String(value)), [busy, setBusy] = useState(false);
+  const save = async (next: string) => { setS(next); setBusy(true); try { await api(`/api/leads/${id}`, { method: "PATCH", json: { stage: next, ...(next === "customer" && v ? { value: Number(v), currency: "EUR" } : {}) } }); router.refresh(); } finally { setBusy(false); } };
+  return (<div className="row" style={{ gap: 6 }}>
+    <select aria-label="Stage" value={s} disabled={busy} onChange={(e) => void save(e.target.value)}><option value="enquiry">Enquiry</option><option value="quotation">Quotation sent</option><option value="customer">Confirmed customer</option><option value="lost">Lost</option></select>
+    {s === "customer" && <input aria-label="Value in euro" type="number" min={0} placeholder="Value €" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => void save("customer")} style={{ maxWidth: 110 }} />}
+  </div>);
+}
+export function ScanInbox({ brandId }: { brandId: string }) {
+  const router = useRouter(), [busy, setBusy] = useState(false), [msg, setMsg] = useState<string | null>(null);
+  return <><button disabled={busy} onClick={() => { setBusy(true); void api<{ read: number; leads: number }>("/api/leads/scan", { method: "POST", json: { brandId } }).then((r) => { setMsg(`Read ${r.read} messages; ${r.leads} new lead(s).`); router.refresh(); }).catch((e: Error) => setMsg(e.message)).finally(() => setBusy(false)); }}>{busy ? "Reading the inbox…" : "Look for leads in the inbox"}</button>{msg && <span className="small muted"> {msg}</span>}</>;
+}
