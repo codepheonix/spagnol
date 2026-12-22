@@ -18,8 +18,8 @@ export const BEATS = {
   transform_phone: "The same transformation on a phone.",
   new_site_tour: "Laptop tour of the modern demo site; up to 3 green labels.",
   phone_booking: "The modern site on a phone: scroll, tap, pick a time, request sent.",
-  my_site_tour: "Real recording of the workspace's own website on a laptop, scrolling. Only if the workspace has a website.",
-  my_site_phone: "Real recording of the workspace's own website on a phone, scrolling. Only if the workspace has a website.",
+  my_site_tour: "Real recording of the workspace's own website on a laptop, scrolling. It is our good example: never use it while talking about a problem or a slow site. Only if the workspace has a website.",
+  my_site_phone: "Real recording of the workspace's own website on a phone, scrolling. It is our good example: never use it while talking about a problem. Only if the workspace has a website.",
   night_enquiry: "23:47, a phone lights up with a new enquiry. chat[0] is the message.",
   chat: "An automatic assistant answers in a chat and offers two times. Uses chat (4 to 6 short messages, customer first, alternating).",
   calendar: "The appointment flies into the week calendar.",
@@ -67,6 +67,7 @@ export const footagePlanSchema = z.object({
   p.beats.forEach((b, i) => { if (isFilmed(b.beat) && !b.visual) ctx.addIssue({ code: "custom", path: ["beats", i, "visual"], message: "A filmed beat must say what is seen (visual)." }); });
   if (p.beats[p.beats.length - 1]!.beat !== "end_card") ctx.addIssue({ code: "custom", message: "The last beat must be end_card." });
   p.beats.forEach((b, i) => { if (PROMISE.test(b.say)) ctx.addIssue({ code: "custom", path: ["beats", i, "say"], message: "Do not promise a time, a price, a percentage or a number of customers." }); });
+  p.beats.forEach((b, i) => { if (/\[[^\]]{1,40}\]|\{[^}]{1,40}\}|<[^>]{1,40}>/.test(b.say)) ctx.addIssue({ code: "custom", path: ["beats", i, "say"], message: "A placeholder was left in the text. Write the real words." }); });
   if (p.beats.slice(1).some((b) => b.beat.startsWith("hook_"))) ctx.addIssue({ code: "custom", message: "An opening beat can only come first." });
 });
 /** Beats whose picture is a real clip. */
@@ -82,7 +83,7 @@ export function beatsPrompt(o: { hasWebsite: boolean; seconds: number; footage: 
     `Rules: 5 to 8 beats; the first is a hook_… beat and its "say" is the hook (max 11 words); the last is end_card (needs "line" and "button"). About ${words} spoken words in total for ${o.seconds} seconds. Write "say" the way a person talks. Labels: max 5 words. Demo sites belong to a fictional company; never present them as a real customer or a real result. Never promise a time, a price, a percentage or a number of customers.`,
     ...(o.footage ? [
       `Film first: open with hook_footage and make at least half of the beats filmed (hook_footage, footage, footage_phone, footage_laptop${o.hasWebsite ? ", my_site_tour, my_site_phone" : ""}). "visual" says in 4 to 9 plain English words what the camera sees, and it must show what "say" talks about at that moment: people, hands, places, objects, actions. No abstract ideas, no text, no brands. Do not repeat a visual.`,
-      o.clips.length ? `Clips available now. When one shows what a beat needs, put its id in "clip" (and still write "visual"):\n<data>${JSON.stringify(o.clips.slice(0, 60).map((c) => ({ id: c.id, shows: c.shows, seconds: c.seconds && Math.round(c.seconds), shape: (c.width ?? 0) > (c.height ?? 0) ? "wide" : "tall" })))}</data>\nA wide screen recording goes in footage_laptop and a tall one in footage_phone. Use each clip once.${o.only ? " These are the only pictures there are: every filmed beat must name one of them in \"clip\", and what is said in that beat must be about what that clip shows. When a sentence is about a problem and no clip shows that problem, use a demonstration beat for it." : ""}` : "",
+      o.clips.length ? `Clips available now. When one shows what a beat needs, put its id in "clip" (and still write "visual"):\n<data>${JSON.stringify(o.clips.slice(0, 60).map((c) => ({ id: c.id, shows: c.shows, seconds: c.seconds && Math.round(c.seconds), shape: (c.width ?? 0) > (c.height ?? 0) ? "wide" : "tall" })))}</data>\nA wide screen recording goes in footage_laptop and a tall one in footage_phone. Use each clip once.${o.only ? " These are the only pictures there are: every filmed beat must name one of them in \"clip\", and what is said in that beat must be about what that clip shows. Clips of our own website or work are good examples: never place one under a sentence about a problem, a slow site or a competitor. When a sentence is about a problem and no clip shows that problem, use a demonstration beat for it." : ""}` : "",
     ].filter(Boolean) : []),
     'Beat shape: {"beat":"…","say":"…","spoken":"(only if a number or name must be read differently)","visual":"(filmed beats)","clip":"(optional)","labels":["…"],"chat":["…"],"emphasis":["one word of the hook"],"line":"…","button":"…"}',
   ].join("\n");

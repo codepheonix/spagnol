@@ -184,6 +184,12 @@ export const completeSchema = z.object({
 
 interface RenderReport { duration?: number; probe?: { video?: { width: number; height: number } | null; audio?: unknown; duration?: number | null; loudnessLufs?: number | null }; narration?: { voice?: string; worstLetterErrorRate?: number }; qc?: Record<string, boolean> }
 
+/** The line the voice did not say clearly, so the owner knows what to reword. */
+function unclear(report: unknown): string {
+  const lines = ((report as { scenes?: Array<{ narration?: { text?: string; heardBack?: string; letterErrorRate?: number } }> } | null)?.scenes ?? []).map((x) => x.narration).filter((n): n is { text: string; heardBack: string; letterErrorRate: number } => Boolean(n?.text) && typeof n?.letterErrorRate === "number");
+  const worst = lines.sort((a, b) => b.letterErrorRate - a.letterErrorRate)[0];
+  return worst ? `. Not clear: “${worst.text.slice(0, 120)}” was heard as “${String(worst.heardBack).slice(0, 120)}”. English words and abbreviations are often the cause.` : "";
+}
 export async function completeCreativeJob(w: CreativeWorker, id: string, input: z.infer<typeof completeSchema>) {
   const j = await held(w, id);
   const image = input.imageMediaId ? await finalizeMediaUpload(j.brandId, input.imageMediaId) : null;
@@ -196,7 +202,7 @@ export async function completeCreativeJob(w: CreativeWorker, id: string, input: 
       { name: "size", ok: q.resolution === true, detail: `${r.probe?.video?.width ?? "?"}×${r.probe?.video?.height ?? "?"}` },
       { name: "length", ok: q.lengthOk === true, detail: `${r.probe?.duration ?? "?"} s` },
       { name: "sound", ok: q.hasAudio === true && q.loudnessOk === true, detail: `${r.probe?.loudnessLufs ?? "?"} LUFS (target −14)` },
-      { name: "narration", ok: q.narrationOk === true, detail: heard === undefined ? "not checked" : `listened back to: at most ${Math.round(heard * 100)}% of the letters differ in any line` },
+      { name: "narration", ok: q.narrationOk === true, detail: heard === undefined ? "not checked" : `listened back to: at most ${Math.round(heard * 100)}% of the letters differ in any line${q.narrationOk === true ? "" : unclear(input.report)}` },
     ];
     const ok = checks.every((c) => c.ok);
     await prisma.mediaAsset.update({ where: { id: m.id }, data: { width: r.probe?.video?.width ?? undefined, height: r.probe?.video?.height ?? undefined, durationMs: r.probe?.duration ? Math.round(r.probe.duration * 1000) : undefined } });

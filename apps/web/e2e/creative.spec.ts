@@ -50,3 +50,48 @@ test("the worker's address answers only to a worker's token", async ({ request }
     expect(r.status()).toBe(401);
   }
 });
+
+test("Footage: a clip needs a stated right, stock needs a key, paid AI clips are off", async ({ page }) => {
+  await page.goto("/footage");
+  await expect(page.getByRole("heading", { name: "Add your own clip" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add clip" })).toBeDisabled(); // no file, no description, no right chosen
+  await expect(page.locator("#stock-src")).toContainText("Pexels (needs a free key)");
+  await expect(page.locator("#stock-src")).toContainText("Wikimedia Commons (off)");
+  await expect(page.getByText("No AI video service is on.")).toBeVisible();
+});
+
+test("Settings: every paid video service starts off, with a limit of $0", async ({ page }) => {
+  await page.goto("/settings");
+  const card = page.locator("#ai-video");
+  await expect(card.getByText("Approved this month: $0.00 of $0.00.")).toBeVisible();
+  for (const name of ["OpenRouter", "Runway", "Kling", "Higgsfield"]) await expect(card.getByText(name, { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Turn on" }).first()).toBeDisabled(); // no key saved, so nothing to turn on
+  await expect(page.locator("#ai-provider")).toContainText("A model on my own computer (free)");
+  await expect(page.locator("#ai-provider")).toContainText("OpenAI");
+});
+
+test("AI Video Studio: the owner chooses where the pictures come from", async ({ page }) => {
+  await page.goto("/studio");
+  await expect(page.locator("#studio-pictures")).toContainText("Free, on my computer");
+  await expect(page.locator("#studio-pictures")).toContainText("Paid AI clips");
+  await page.locator("#studio-pictures").selectOption("external_ai");
+  await expect(page.getByText("Making a video never buys one.")).toBeVisible();
+});
+
+test("with a model on the owner's computer chosen, the AI pages still open", async ({ page }) => {
+  test.skip(live, "changes a setting");
+  await page.goto("/settings");
+  await page.locator("#ai-provider").selectOption("local");
+  await page.locator("#ai-model").fill("test-model");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.getByText("now writes with the model on your computer")).toBeVisible();
+  expect((await page.goto("/ai"))?.status()).toBe(200);
+  await expect(page.getByText("your own computer").first()).toBeVisible();
+  expect((await page.goto("/studio"))?.status()).toBe(200);
+  await expect(page.getByText("at no cost")).toBeVisible();
+  // Back to no provider, so the other tests start clean.
+  await page.goto("/settings");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Remove key" }).click();
+  await expect(page.locator(".badge", { hasText: "not set" }).first()).toBeVisible();
+});

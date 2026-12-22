@@ -29,7 +29,7 @@ export default async function AiPage() {
     prisma.auditLog.groupBy({ by: ["brandId"], where: { action: "ai.draft", brandId: { in: ids }, createdAt: { gte: since } }, _count: { _all: true } }),
   ]);
   const name = new Map(workspaces.map((w) => [w.id, w.name]));
-  const host = ai ? new URL(ai.baseUrl).host : null;
+  const host = ai ? (ai.provider === "local" ? "your own computer" : new URL(ai.baseUrl).host) : null; // a local model has no address the server knows
 
   return (
     <div>

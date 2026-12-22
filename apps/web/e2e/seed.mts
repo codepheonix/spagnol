@@ -18,7 +18,8 @@ await prisma.brightBeanConnection.create({ data: { brandId: a.id, method: "oauth
 await prisma.socialAccount.create({ data: { brandId: a.id, provider: "instagram", backend: "brightbean", externalAccountId: "e2e-ig", gatewayAccountId: "e2e-ig", displayName: "igeraldit", username: "igeraldit", status: "connected", healthStatus: "healthy" } });
 await prisma.socialAccount.create({ data: { brandId: a.id, provider: "linkedin", backend: "brightbean", externalAccountId: "e2e-li", gatewayAccountId: "e2e-li", displayName: "gerald", username: "gerald", status: "needs_reconnect", healthStatus: "error", lastError: "Reconnect this channel in BrightBean (Workspace settings → Social Accounts)." } });
 await prisma.contentIdea.create({ data: { brandId: a.id, status: "proposed", title: "E2E idea: 3 AI tools", hook: "Stop doing this by hand", scenes: [{ seconds: 4, visual: "animated clock", onScreenText: "5 hours", voiceover: "Stop" }], caption: "Which one?", hashtags: ["#ai"], platforms: ["tiktok"] } });
-await prisma.systemSetting.deleteMany({ where: { key: "video.openrouterKey" } });
+// Settings a previous local run may have left behind: every run starts with no AI provider, no paid video service and no stock library.
+await prisma.systemSetting.deleteMany({ where: { key: { in: ["video.openrouterKey", "ai.provider", "ai.model", "ai.baseUrl", "ai.apiKey", "gen.enabled", "gen.monthlyLimitUsd", "stock.commonsOn", "stock.pexelsKey", "stock.pixabayKey"] } } });
 // A stand-in destination that validates offline, and one real rendered video waiting for approval.
 await prisma.socialAccount.create({ data: { brandId: a.id, provider: "telegram", externalAccountId: "-100e2e", displayName: "E2E test channel", status: "connected", healthStatus: "healthy" } });
 {

@@ -34,27 +34,36 @@ describe("writing for footage", () => {
     expect(p.beats.map((b) => b.beat)).toEqual(["hook_footage", "footage_laptop", "chat", "my_site_phone", "end_card"]);
     expect(p.beats[1]!.say).toBe("Ecco una pagina chiara.");
     expect(p.beats[4]).toMatchObject({ line: "Analisi gratuita", button: "Richiedila" });
+    const messy = structuredClone(PARTS); messy.variants[0]!.hashtags = ["#siti #pmi, #web", "#siti", "#" + "x".repeat(40), "#ok_1"];
+    expect(studio.parseFootagePlan(JSON.stringify(messy), 1).variants[0]!.hashtags).toEqual(["#siti", "#pmi", "#web", "#ok_1"]); // one tag each, no repeats, no runaway
+
   });
   it("sends back a script that promises a time, a price or a number of customers", () => {
     for (const say of ["In 24 ore il tuo sito è nuovo.", "Aumenta le vendite del 30%.", "Da 99 euro al mese.", "Porta 10 clienti in più."]) {
       const bad = structuredClone(PARTS); bad.variants[0]!.middle[0]!.say = say;
       expect(() => studio.parseFootagePlan(JSON.stringify(bad), 1), say).toThrow(/promise/);
     }
+    const blank = structuredClone(PARTS); blank.variants[0]!.middle[0]!.say = "Cerca un ristorante a [città] e non ti trova.";
+    expect(() => studio.parseFootagePlan(JSON.stringify(blank), 1)).toThrow(/placeholder/);
     const fine = structuredClone(PARTS); fine.variants[0]!.middle[0]!.say = "Tre motivi, spiegati in 30 secondi.";
     expect(studio.parseFootagePlan(JSON.stringify(fine), 1).variants).toHaveLength(1);
   });
-  it("holds a local model to a film-first pattern, and to the clips that exist", () => {
-    const s = studio.footageJsonSchema(1, { footage: true, hasWebsite: true, seconds: 30, clipIds: ["c1", "c2"], only: true }) as { properties: { variants: { items: { properties: { hook: { anyOf: Array<{ properties: { beat: { enum: string[] }; clip?: { enum: string[] } }; required: string[] }> }; middle: { prefixItems: Array<{ anyOf: Array<{ properties: { beat: { enum: string[] } } }> }>; items: boolean } } } } } };
-    const v = s.properties.variants.items.properties;
-    expect(v.hook.anyOf[0]!.properties.beat.enum).toEqual(["hook_footage"]);
-    expect(v.hook.anyOf[0]!.properties.clip!.enum).toEqual(["c1", "c2"]); expect(v.hook.anyOf[0]!.required).toContain("clip");
-    expect(v.hook.anyOf[1]!.properties.beat.enum).toContain("hook_search");
-    expect(v.middle.prefixItems).toHaveLength(5); expect(v.middle.items).toBe(false);
-    const names = (i: number) => v.middle.prefixItems[i]!.anyOf.flatMap((x) => x.properties.beat.enum);
-    for (const i of [1, 3, 4]) expect(names(i)).toEqual(["footage", "footage_phone", "footage_laptop", "my_site_tour", "my_site_phone"]); // filmed only
-    expect(names(0)).toContain("chat"); expect(names(0)).not.toContain("hook_search"); expect(names(0)).not.toContain("end_card");
-    const none = studio.footageJsonSchema(1, { footage: false, hasWebsite: false }) as { properties: { variants: { items: { properties: { hook: { properties: { beat: { enum: string[] } } } } } } } };
-    expect(none.properties.variants.items.properties.hook.properties.beat.enum).not.toContain("hook_footage");
+  it("holds a local model to problem first, then a solution made of real pictures, from the clips that exist", () => {
+    type Beat = { properties: { beat: { enum: string[] }; clip?: { enum: string[] } }; required: string[] };
+    type List = { items: { anyOf: Beat[] }; minItems: number; maxItems: number };
+    const v = (studio.footageJsonSchema(1, { footage: true, hasWebsite: true, seconds: 30, clipIds: ["c1", "c2"], only: true }) as { properties: { variants: { items: { required: string[]; properties: { hook: { anyOf: Beat[] }; problem: List; solution: List; middle?: unknown } } } } }).properties.variants.items;
+    const names = (l: List) => l.items.anyOf.flatMap((x) => x.properties.beat.enum), p = v.properties;
+    expect(p.hook.anyOf[0]!.properties.beat.enum).toEqual(["hook_footage"]);
+    expect(p.hook.anyOf[0]!.properties.clip!.enum).toEqual(["c1", "c2"]); expect(p.hook.anyOf[0]!.required).toContain("clip");
+    expect(p.hook.anyOf[1]!.properties.beat.enum).toContain("hook_search");
+    expect([p.problem.minItems, p.problem.maxItems, p.solution.minItems, p.solution.maxItems]).toEqual([2, 2, 3, 3]);
+    expect(names(p.solution)).toEqual(["footage", "footage_phone", "footage_laptop", "my_site_tour", "my_site_phone"]); // real pictures only
+    expect(names(p.problem)).toContain("slow_site"); expect(names(p.problem)).not.toContain("hook_search"); expect(names(p.problem)).not.toContain("end_card");
+    expect(p.middle).toBeUndefined(); expect(v.required).toEqual(expect.arrayContaining(["problem", "solution"]));
+    const split = { variants: [{ ...PARTS.variants[0], middle: undefined, problem: [{ beat: "slow_site", say: "Il sito è lento." }], solution: [{ beat: "my_site_tour", say: "Ecco il nostro lavoro." }] }] };
+    expect(studio.parseFootagePlan(JSON.stringify(split), 1).variants[0]!.beats.map((b) => b.beat)).toEqual(["hook_footage", "slow_site", "my_site_tour", "end_card"]);
+    const none = (studio.footageJsonSchema(1, { footage: false, hasWebsite: false }) as { properties: { variants: { items: { properties: { hook: Beat; middle: unknown; problem?: unknown } } } } }).properties.variants.items.properties;
+    expect(none.hook.properties.beat.enum).not.toContain("hook_footage"); expect(none.middle).toBeDefined(); expect(none.problem).toBeUndefined();
   });
 });
 
