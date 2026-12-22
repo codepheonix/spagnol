@@ -2,6 +2,9 @@
  * AI providers. The owner brings any key:
  *   - anthropic:  a Claude API key (sk-ant-…), called through Anthropic's Messages API.
  *   - openrouter: an OpenRouter key (sk-or-…), hundreds of models, open and closed.
+ *   - openai:     an OpenAI API key (sk-proj-…). A ChatGPT subscription is not API access.
+ *   - local:      a model server on the owner's own computer (Ollama, llama.cpp, LM Studio). The
+ *                 hosted app cannot reach it, so the local worker asks it and sends the text back.
  *   - custom:     any OpenAI-compatible server (Together, Groq, DeepInfra, Featherless, a model
  *                 server of your own, …) at an https address you give, with its key.
  *
@@ -14,13 +17,14 @@
 import { assertPublicHttpsUrl, readLimited } from "@sm/integrations";
 import { AppError } from "./connections";
 
-export type AiProvider = "anthropic" | "openrouter" | "custom";
-export const AI_PROVIDERS: AiProvider[] = ["anthropic", "openrouter", "custom"];
+export type AiProvider = "anthropic" | "openrouter" | "openai" | "local" | "custom";
+export const AI_PROVIDERS: AiProvider[] = ["anthropic", "openrouter", "openai", "local", "custom"];
 export interface AiConfig { provider: AiProvider; apiKey: string; baseUrl: string; model: string }
 export interface AiModel { id: string; name: string; contextLength: number | null }
 
 const ANTHROPIC = "https://api.anthropic.com/v1";
 const OPENROUTER = "https://openrouter.ai/api/v1";
+const OPENAI = "https://api.openai.com/v1";
 const ANTHROPIC_VERSION = "2023-06-01";
 const MAX_ANSWER = 8 * 1024 * 1024; // model lists can be large
 const isProvider = (v: unknown): v is AiProvider => typeof v === "string" && (AI_PROVIDERS as string[]).includes(v);
@@ -30,6 +34,7 @@ export function detectProvider(apiKey: string): AiProvider {
   const k = apiKey.trim();
   if (k.startsWith("sk-ant-")) return "anthropic";
   if (k.startsWith("sk-or-")) return "openrouter";
+  if (/^sk-(proj|svcacct)-/.test(k)) return "openai";
   return "custom";
 }
 
@@ -37,6 +42,8 @@ export function detectProvider(apiKey: string): AiProvider {
 export async function resolveBaseUrl(provider: AiProvider, customBase: string | null | undefined): Promise<string> {
   if (provider === "anthropic") return ANTHROPIC;
   if (provider === "openrouter") return OPENROUTER;
+  if (provider === "openai") return OPENAI;
+  if (provider === "local") return "";
   if (!customBase) throw new AppError("Enter the address of the AI server (for example https://api.together.xyz/v1).", 422, "ai_base_required");
   const url = await assertPublicHttpsUrl(customBase.trim()).catch((e: Error) => {
     throw new AppError(e.message, 422, "ai_base_rejected");
@@ -90,6 +97,7 @@ function providerError(status: number, data: unknown): AppError {
 
 /** The models this key can use, read from the provider itself. */
 export async function listModels(cfg: Pick<AiConfig, "provider" | "apiKey" | "baseUrl">): Promise<AiModel[]> {
+  if (cfg.provider === "local") return []; // named by the owner; the worker checks it
   const out: AiModel[] = [];
   if (cfg.provider === "anthropic") {
     let after: string | null = null;
@@ -123,6 +131,7 @@ function rejectsTemperature(data: unknown): boolean {
 /** One chat turn: a system instruction and a user message, text back. */
 export async function complete(cfg: AiConfig, input: { system: string; user: string; maxTokens?: number; temperature?: number; timeoutMs?: number }): Promise<string> {
   if (!cfg.model) throw new AppError("Choose a model in Settings → AI.", 412, "ai_model_missing");
+  if (cfg.provider === "local") throw new AppError("The local model runs on your own computer and only writes video plans for now. Choose another provider for this.", 412, "ai_local_only");
   const maxTokens = input.maxTokens ?? 800;
   if (cfg.provider === "anthropic") {
     // Newer Claude models refuse `temperature`; send it only when a caller asks for one, and drop it if refused.
@@ -146,7 +155,7 @@ export async function complete(cfg: AiConfig, input: { system: string; user: str
     if (!text) throw new AppError(r.data?.stop_reason === "max_tokens" ? "The model spent its whole token allowance thinking and wrote no answer. Try again, or pick a lighter model." : `The model returned no text${r.data?.stop_reason ? ` (stopped: ${r.data.stop_reason})` : ""}.`, 502, "ai_empty");
     return text;
   }
-  const oBody: Record<string, unknown> = { model: cfg.model, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], temperature: input.temperature ?? 0.7, max_tokens: maxTokens };
+  const oBody: Record<string, unknown> = { model: cfg.model, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], temperature: input.temperature ?? 0.7, ...(cfg.provider === "openai" ? { max_completion_tokens: maxTokens + 4096 } : { max_tokens: maxTokens }) }; // OpenAI counts thinking inside its limit
   let r = await call<{ choices?: Array<{ message?: { content?: string } }> }>(cfg, "/chat/completions", { method: "POST", json: oBody, timeoutMs: input.timeoutMs });
   if (r.status === 400 && rejectsTemperature(r.data)) {
     delete oBody.temperature;
@@ -168,6 +177,7 @@ export interface ResearchResult { text: string; sources: ResearchSource[]; webSe
  */
 export async function research(cfg: AiConfig, input: { system: string; user: string; maxSearches?: number; maxTokens?: number }): Promise<ResearchResult> {
   if (!cfg.model) throw new AppError("Choose a model in Settings → AI.", 412, "ai_model_missing");
+  if (cfg.provider === "local") throw new AppError("The local model cannot search the web. Choose another provider for research.", 412, "ai_local_only");
   const maxSearches = Math.max(0, Math.min(input.maxSearches ?? 8, 20));
   const maxTokens = input.maxTokens ?? 8000;
   const sources = new Map<string, ResearchSource>();
@@ -213,7 +223,7 @@ export async function research(cfg: AiConfig, input: { system: string; user: str
 
   const web = cfg.provider === "openrouter" && maxSearches > 0;
   type ResearchReply = { choices?: Array<{ message?: { content?: string; annotations?: Array<{ type?: string; url_citation?: { url?: string; title?: string } }> } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
-  const rBody: Record<string, unknown> = { model: cfg.model, max_tokens: maxTokens, temperature: 0.6, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], ...(web ? { plugins: [{ id: "web", max_results: maxSearches }] } : {}) };
+  const rBody: Record<string, unknown> = { model: cfg.model, ...(cfg.provider === "openai" ? { max_completion_tokens: maxTokens + 4096 } : { max_tokens: maxTokens }), temperature: 0.6, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], ...(web ? { plugins: [{ id: "web", max_results: maxSearches }] } : {}) };
   let r = await call<ResearchReply>(cfg, "/chat/completions", { method: "POST", timeoutMs: 240_000, json: rBody });
   if (r.status === 400 && rejectsTemperature(r.data)) {
     delete rBody.temperature;

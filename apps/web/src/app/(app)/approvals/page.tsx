@@ -14,6 +14,8 @@ export default async function ApprovalsPage() {
     prisma.videoVariant.findMany({ where: { brandId: brand.id, status: { notIn: ["cancelled"] } }, orderBy: [{ createdAt: "desc" }, { index: "asc" }], take: 30, include: { project: { select: { prompt: true, aiModel: true, options: true } } } }),
     prisma.socialAccount.findMany({ where: { brandId: brand.id, status: { not: "disconnected" } }, orderBy: { provider: "asc" } }),
   ]);
+  const placed = (v: { footage: unknown }) => Object.entries((v.footage as { placed?: Record<string, { clipId: string; why: string }> } | null)?.placed ?? {});
+  const clips = new Map((await prisma.footageClip.findMany({ where: { brandId: brand.id, id: { in: variants.flatMap((v) => placed(v).map(([, f]) => f.clipId)) } } })).map((c) => [c.id, c]));
   const toLocal = (d: Date) => new Date(d.getTime() + zoneOffsetMinutes(d, tz) * 60_000).toISOString().slice(0, 16);
   const fallback = new Date(Date.now() + 24 * 3600_000);
   const view = (v: (typeof variants)[number]): VariantView => {
@@ -25,6 +27,7 @@ export default async function ApprovalsPage() {
       scenes: v.scenes as VariantView["scenes"], cta: v.cta, ctaSub: v.ctaSub, captions: v.captions as VariantView["captions"], hashtags: v.hashtags,
       mediaId: v.mediaId, thumbnailMediaId: v.thumbnailMediaId, qc: v.qc as VariantView["qc"], error: v.error, suggestedTimes: times,
       defaultLocal: toLocal(next ?? fallback), dryRun: v.dryRun, filmed: v.storyboard !== null, scheduledFor: v.scheduledFor?.toISOString() ?? null, postIds: v.postIds,
+      footage: placed(v).flatMap(([i, f]) => { const c = clips.get(f.clipId); return [{ scene: Number(i) + 1, shows: c?.shows ?? "a clip no longer in the library", why: f.why, licence: c?.licence ?? "", author: c?.author ?? null, sourceUrl: c?.sourceUrl ?? null, generated: c?.source === "generated" }]; }),
       prompt: v.project.prompt, aiModel: v.project.aiModel, renderMs: v.renderMs, language: o.language ?? "it", format: o.format ?? "9:16", durationSec: o.durationSec ?? 30,
     };
   };

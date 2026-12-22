@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { openStage, filmScene, ffmpegPath, SCENES_DIR } from "./capture.mjs";
+import { clipFrames, siteFrames } from "./frames.mjs";
 import { buildAss } from "./subtitles.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -88,9 +89,15 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
       await log(`scene ${x.i + 1}/${tl.length} ${x.s.type} ${x.dur.toFixed(2)}s`);
       const overlay = x.s.overlay ? { end: x.dur, ...x.s.overlay } : undefined;
       x.clip = path.join(outDir, `clip${x.i + 1}.mp4`);
-      const spec = { type: x.s.type, dur: x.dur, params: x.s.params, overlay, camera: x.s.camera, t0: x.start, bg: x.s.bg };
+      let params = x.s.params;
+      if (x.s.type === "clip") {
+        const dir = `frames${x.i + 1}`, key = params.file ? sha(JSON.stringify([sha(await readFile(params.file)), params.start, params.frame, x.dur])) : sha(JSON.stringify([params.url, params.site, x.dur]));
+        const { value: count } = await cached(path.join(outDir, `${dir}.json`), key, (n) => [path.join(outDir, dir, `${String(n).padStart(4, "0")}.jpg`)], () => params.file ? clipFrames(params.file, path.join(outDir, dir), { start: params.start, dur: x.dur, frame: params.frame, fps }) : siteFrames(params.url, path.join(outDir, dir), { kind: params.site, dur: x.dur, fps }));
+        params = { frame: params.frame, labels: params.labels, cls: params.cls, top: params.top, enter: params.enter, hideStatus: Boolean(params.file) && params.frame === "phone", dir, count, source: key };
+      }
+      const spec = { type: x.s.type, dur: x.dur, params, overlay, camera: x.s.camera, t0: x.start, bg: x.s.bg };
       const { value: r } = await cached(`${x.clip}.json`, sha(JSON.stringify([spec, fps, code])), () => [x.clip], async () => {
-        stage ??= await openStage();
+        stage ??= await openStage(outDir);
         return filmScene(stage, spec, x.clip, { fps });
       });
       r.cues.forEach((c) => cues.push({ ...c, t: x.start + c.t }));

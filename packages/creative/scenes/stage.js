@@ -218,6 +218,21 @@ SCENES.site = (root, p, dur, cue) => {
   };
 };
 
+/** A real clip or screen recording: full screen, or playing on a phone or laptop. Labels sit on top. */
+SCENES.clip = (root, p, dur, cue) => {
+  const full = p.frame === "full" || !p.frame, d = full ? null : deviceFor(root, p.frame, p.top ?? (p.frame === "laptop" ? 620 : 330), p.time);
+  const img = document.createElement("img"); css(img, { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: 2 });
+  if (full) { const box = $('<div class="abs" style="left:-40px;top:-60px;width:1160px;height:2040px;overflow:hidden"></div>'); box.appendChild(img); root.appendChild(box); } else { d.screen.appendChild(img); const is = d.screen.querySelector(".island"); if (is) is.style.zIndex = 9; if (p.hideStatus) { const sb = d.screen.querySelector(".statusbar"); if (sb) sb.style.display = "none"; } }
+  const labels = (p.labels || []).map((text, i) => { const el = $(`<div class="pill ${p.cls || "dark"}" style="left:50%;top:${full ? 250 + i * 104 : (p.frame === "laptop" ? 470 : 190) + i * 96}px;font-size:44px">${text}</div>`); root.appendChild(el); const at = 0.5 + i * Math.min(1.4, dur * 0.35); cue(at, "pop"); return { el, at }; });
+  let shown = -1;
+  return async (t) => {
+    if (d && p.enter !== false) enter(d.el, t, 0);
+    const n = Math.min(p.count, Math.max(1, Math.floor(t * 30 + 1e-6) + 1));
+    if (n !== shown) { shown = n; img.src = `/f/${p.dir}/${String(n).padStart(4, "0")}.jpg`; await img.decode(); }
+    labels.forEach(({ el, at }) => { const k = E.back(P(t, at, at + 0.4)), out = P(t, dur - 0.3, dur - 0.05); css(el, { opacity: `${P(t, at, at + 0.15) * (1 - out)}`, transform: `translateX(-50%) scale(${0.7 + 0.3 * k})` }); });
+  };
+};
+
 /** Old page turns into the new one under a scanning line. */
 SCENES.transform = (root, p, dur, cue) => {
   const d = deviceFor(root, p.device, p.top);
@@ -487,14 +502,14 @@ window.__setup = (spec) => {
   cur = { spec, render, ov };
   return { cues: cues.filter((c) => c.t >= 0 && c.t <= spec.dur).sort((a, b) => a.t - b.t) };
 };
-window.__frame = (t) => {
+window.__frame = async (t) => {
   const { spec, render, ov } = cur, T = (spec.t0 || 0) + t;
   renderBg(T, spec.bg);
   const camK = spec.camera || [[0, [1, 540, 820]], [spec.dur, [1.05, 540, 820]]];
   const [s, ox, oy] = kf(t, camK.map(([tt, v, e]) => [tt, v, e]));
   cam.style.transformOrigin = `${ox}px ${oy}px`;
   cam.style.transform = `translate(${Math.sin(T * 0.8) * 3}px, ${Math.cos(T * 0.6) * 3}px) scale(${s})`;
-  render(t, T);
+  await render(t, T);
   if (ov) ov(t);
 };
 const faces = ["800 90px Bricolage", "700 30px Bricolage", "400 18px Hanken", "600 18px Hanken", "700 18px Hanken", "300 96px Hanken", "200 200px Hanken"];

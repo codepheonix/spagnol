@@ -165,6 +165,8 @@ model Brand {
   videoProjects  VideoProject[]
   videoReferences VideoReference[]
   creativeJobs    CreativeJob[]
+  footageClips    FootageClip[]
+  videoGenerations VideoGeneration[]
   videoVariants  VideoVariant[]
 }
 
@@ -919,6 +921,8 @@ model VideoProject {
   /// Parsed @tags and the resolved options (language, duration, format, variants, style…).
   tags        Json           @default("{}")
   options     Json           @default("{}")
+  /// AI answers received so far, by step (a local model answers later, from the owner's computer).
+  answers     Json           @default("{}")
   /// The validated plan (or the raw AI answer when it could not be read).
   plan        Json?
   /// planning | rendering | ready | failed | cancelled
@@ -964,6 +968,8 @@ model VideoVariant {
   scheduledFor     DateTime?
   /// Footage engine: the beat list the local worker films (null for template videos).
   storyboard       Json?
+  /// Which clip each filmed beat uses, with its credit: { "<beat index>": { clipId, start } }.
+  footage          Json?
   /// Approved as a rehearsal: every publishing step runs except the send.
   dryRun           Boolean      @default(false)
   startedAt        DateTime?
@@ -1029,11 +1035,13 @@ model CreativeJob {
   ownerId     String
   brandId     String
   brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  /// render | analyse
+  /// render | analyse | write | generate
   kind        String
   payload     Json      @default("{}")
   variantId   String?
   referenceId String?
+  projectId   String?
+  generationId String?
   /// queued | running | succeeded | failed | cancelled
   status      String    @default("queued")
   progress    Int       @default(0)
@@ -1051,4 +1059,62 @@ model CreativeJob {
 
   @@index([ownerId, status, createdAt])
   @@index([brandId, createdAt])
+}
+
+/// Real footage the workspace may use, with where it came from and the licence that allows it.
+model FootageClip {
+  id          String   @id @default(cuid())
+  brandId     String
+  brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  mediaId     String
+  /// upload | pexels | pixabay | commons | generated
+  source      String
+  externalId  String?
+  sourceUrl   String?
+  author      String?
+  authorUrl   String?
+  licence     String
+  licenceUrl  String?
+  /// The licence requires the author to be named where the video is published.
+  creditRequired Boolean @default(false)
+  /// What the pictures show, in plain words. Used to match a clip to the script.
+  shows       String   @default("")
+  seconds     Float?
+  width       Int?
+  height      Int?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@unique([brandId, source, externalId])
+  @@index([brandId, createdAt])
+}
+
+/// One AI-generated clip through any provider. Nothing is sent before approvedUsd is set by the owner.
+model VideoGeneration {
+  id          String    @id @default(cuid())
+  brandId     String
+  brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  createdById String
+  provider    String
+  model       String
+  prompt      String
+  seconds     Int
+  aspectRatio String    @default("9:16")
+  resolution  String    @default("720p")
+  estimateUsd Float
+  priceSource String
+  approvedUsd Float?
+  approvedAt  DateTime?
+  /// estimated | approved | submitting | generating | done | failed | uncertain
+  status      String    @default("estimated")
+  remoteId    String?
+  pollUrl     String?
+  costUsd     Float?
+  clipId      String?
+  error       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([brandId, createdAt])
+  @@index([status, updatedAt])
 }

@@ -89,8 +89,8 @@ describe.skipIf(!dbOk)("studio: prompt → videos → approval → scheduled", (
       prompts.push(body.messages[0].content);
       return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(PLAN) }], stop_reason: "end_turn" }));
     }));
-    await expect(studio.createVideoProject(other, { engine: "template", discover: false, brandId, prompt: "Tre motivi per cui il tuo sito perde clienti" })).rejects.toThrow(/not found/i);
-    const project = await studio.createVideoProject(userId, { engine: "template", discover: false, brandId, prompt: "Tre motivi per cui il tuo sito perde clienti @duration:8s @variants:3 @language:italian" });
+    await expect(studio.createVideoProject(other, { engine: "template", mode: "local", discover: false, brandId, prompt: "Tre motivi per cui il tuo sito perde clienti" })).rejects.toThrow(/not found/i);
+    const project = await studio.createVideoProject(userId, { engine: "template", mode: "local", discover: false, brandId, prompt: "Tre motivi per cui il tuo sito perde clienti @duration:8s @variants:3 @language:italian" });
     await studio.studioPlanJob(project.id);
     expect(prompts[0]).toContain("Tre motivi per cui il tuo sito perde clienti");
     expect(prompts[0]).toContain("8 seconds");
@@ -132,12 +132,12 @@ describe.skipIf(!dbOk)("studio: prompt → videos → approval → scheduled", (
   it("a pasted storyboard skips the AI and goes straight to rendering", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    const project = await studio.createVideoProject(userId, { engine: "template", discover: false, brandId, prompt: "Storyboard demo @variants:2", storyboard: JSON.stringify(PLAN) });
+    const project = await studio.createVideoProject(userId, { engine: "template", mode: "local", discover: false, brandId, prompt: "Storyboard demo @variants:2", storyboard: JSON.stringify(PLAN) });
     expect(fetchSpy).not.toHaveBeenCalled();
     expect((await prisma.videoProject.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("rendering");
     expect(await prisma.videoVariant.count({ where: { projectId: project.id } })).toBe(2);
     expect(await prisma.job.count({ where: { type: "studio_render", brandId, status: "queued" } })).toBeGreaterThanOrEqual(2);
-    await expect(studio.createVideoProject(userId, { engine: "template", discover: false, brandId, prompt: "Bad storyboard", storyboard: "not json" })).rejects.toThrow(/usable video plan/);
+    await expect(studio.createVideoProject(userId, { engine: "template", mode: "local", discover: false, brandId, prompt: "Bad storyboard", storyboard: "not json" })).rejects.toThrow(/usable video plan/);
   });
 
   it("reject and re-render are free and keep the history", async () => {

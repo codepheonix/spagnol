@@ -9,12 +9,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { ffmpegPath, openStage } from "./capture.mjs";
+import { clipFrames, siteFrames } from "./frames.mjs";
 
 const grey = (jpg) => spawnSync(ffmpegPath(), ["-v", "error", "-f", "mjpeg", "-i", "-", "-vf", "scale=270:480,format=gray", "-f", "rawvideo", "-"], { input: jpg }).stdout;
 /** Mean difference of two pictures, 0 to 255. Text smoothing alone gives about 0.02. */
 const diff = (a, b) => { const x = grey(a), y = grey(b); let n = 0; for (let i = 0; i < x.length; i++) n += Math.abs(x[i] - y[i]); assert.equal(x.length, 270 * 480); return n / x.length; };
 
-const shots = { desktop: { src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", width: 1280 }, mobile: { src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", width: 390 } };
 const beats = (list) => ({ title: "t", voice: "if_sara", speed: 1, mood: "uplift", bpm: 100, keywords: [], beats: list });
 
 test("a plan's words replace the demonstration's words, and the originals stay untouched", () => {
@@ -33,7 +33,14 @@ test("a plan's words replace the demonstration's words, and the originals stay u
 });
 
 test("the workspace's own site needs a recording", () => {
-  assert.throws(() => compileBoard(beats([{ beat: "my_site_tour", say: "x" }]), { id: "x" }), /recording/);
+  assert.throws(() => compileBoard(beats([{ beat: "my_site_tour", say: "x" }]), { id: "x" }), /no website is saved/);
+});
+
+test("a clip is cut to the scene's length, and only a public https website is visited", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "igerald-cut-")), film = path.join(dir, "short.mp4");
+  assert.equal(spawnSync(ffmpegPath(), ["-y", "-v", "error", "-f", "lavfi", "-t", "1", "-i", "testsrc2=s=320x180:r=25", "-pix_fmt", "yuv420p", film]).status, 0);
+  assert.equal(await clipFrames(film, path.join(dir, "f"), { start: 0.9, dur: 2, frame: "phone" }), 60);
+  for (const u of ["http://igerald.it", "https://localhost", "https://192.168.1.1", "https://router"]) await assert.rejects(siteFrames(u, path.join(dir, "s"), { dur: 1 }), /public https/);
 });
 
 test("subtitles: short groups, no injected style tags", () => {
@@ -49,10 +56,15 @@ test("the worker's token only travels over https", () => {
 });
 
 test("every beat really draws, with no page error, and the same moment twice looks the same", { skip: spawnSync("google-chrome", ["--version"]).status !== 0 && "Chrome is not installed here" }, async () => {
-  const st = await openStage();
+  // Real clips and website visits both reach the scene as numbered pictures; here they come from a test film.
+  const dir = mkdtempSync(path.join(tmpdir(), "igerald-clip-")), film = path.join(dir, "film.mp4");
+  assert.equal(spawnSync(ffmpegPath(), ["-y", "-v", "error", "-f", "lavfi", "-t", "3", "-i", "testsrc2=s=640x360:r=25", "-pix_fmt", "yuv420p", film]).status, 0);
+  const count = {}; for (const frame of ["full", "phone", "laptop"]) count[frame] = await clipFrames(film, path.join(dir, frame), { dur: 3.6, frame });
+  const st = await openStage(dir);
   try {
     for (const name of Object.keys(PRESETS)) {
-      const s = compileBoard(beats([{ beat: name, say: "Prova di scena" }]), { id: "x", shots }).scenes[0];
+      const s = compileBoard(beats([{ beat: name, say: "Prova di scena" }]), { id: "x", websiteUrl: "https://example.com", footage: { 0: { file: film } } }).scenes[0];
+      if (s.type === "clip") { const { frame, labels } = s.params; s.params = { frame, labels, dir: frame, count: count[frame] }; }
       const { cues } = await st.setup({ type: s.type, dur: s.dur, params: s.params, overlay: s.overlay && { end: s.dur, ...s.overlay }, camera: s.camera, t0: 0, bg: s.bg });
       assert.ok(cues.every((c) => c.t >= 0 && c.t <= s.dur), name);
       const a = await st.frame(s.dur * 0.6), b0 = await st.frame(s.dur * 0.2), b = await st.frame(s.dur * 0.6);

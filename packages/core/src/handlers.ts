@@ -2,6 +2,7 @@
 import { prisma } from "@sm/db";
 import { registerJobHandler, enqueue, PermanentJobError } from "./queue";
 import { purgeStaleYoutubeFigures } from "./viral";
+import { generationRunJob } from "./generators";
 import { reapLostCreativeJobs } from "./creative";
 import { publishTargetJob, reconcileTargetJob, rollupPostStatus } from "./posts";
 import { checkAccountHealth } from "./connections";
@@ -92,6 +93,8 @@ export function registerAllHandlers(): void {
     await reapLostCreativeJobs();
     return { accounts: accounts.length, stuck: stuck.length, prunedJobs: pruned.count };
   });
+
+  registerJobHandler("generation_run", async (job) => generationRunJob(String((job.payload as { id: string }).id)));
 
   registerJobHandler("noop_permanent_fail", async () => {
     throw new PermanentJobError("always fails (test)");

@@ -37,7 +37,7 @@ describe("footage plans", () => {
   it("names exactly the scenes the engine has", () => {
     const src = readFileSync(path.resolve(import.meta.dirname, "../../creative/src/presets.mjs"), "utf8");
     const block = src.slice(src.indexOf("export const PRESETS"), src.indexOf("const MATCH"));
-    expect([...block.matchAll(/\b([a-z]+(?:_[a-z]+)*): (?:v\d\[|site\()/g)].map((m) => m[1]).sort()).toEqual(Object.keys(BEATS).sort());
+    expect([...block.matchAll(/\b([a-z]+(?:_[a-z]+)*): (?:v\d\[|site\(|clip\(|\{ \.\.\.clip\()/g)].map((m) => m[1]).sort()).toEqual(Object.keys(BEATS).sort());
   });
   it("reads a natural request into a search", () => {
     expect(studio.parseDiscoveryRequest('{"query":"rifare sito web","regions":["IT","US"],"period":"7d","count":"20","pick":3,"language":"it"}')).toEqual({ query: "rifare sito web", regions: ["IT", "US"], period: "7d", count: 20, pick: 3, language: "it" });
@@ -79,7 +79,7 @@ describe.skipIf(!dbOk)("workers, analysis and rehearsal", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
   afterAll(async () => { await prisma.user.deleteMany({ where: { id: { in: [owner, other] } } }); await prisma.$disconnect(); });
-  const project = (storyboard = JSON.stringify(PLAN)) => studio.createVideoProject(owner, { brandId, prompt: "Prova @variants:1", storyboard, engine: "footage", discover: false });
+  const project = (storyboard = JSON.stringify(PLAN)) => studio.createVideoProject(owner, { brandId, prompt: "Prova @variants:1", storyboard, engine: "footage", mode: "local", discover: false });
   const drain = () => prisma.creativeJob.updateMany({ where: { status: { in: ["queued", "running"] }, ownerId: owner }, data: { status: "cancelled" } }).then(() => prisma.videoProject.updateMany({ where: { brandId }, data: { status: "ready" } }));
 
   it("keeps only the token's hash and refuses wrong or revoked tokens", async () => {

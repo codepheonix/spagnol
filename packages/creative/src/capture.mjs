@@ -19,14 +19,16 @@ export function ffmpegPath() {
   return "ffmpeg";
 }
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".jpg": "image/jpeg" };
 /** Serves the scenes folder on 127.0.0.1 only (ES modules do not load from file://). */
-export function serveScenes() {
+export function serveScenes(framesDir) {
   return new Promise((resolve) => {
     const srv = http.createServer(async (req, res) => {
       const rel = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "stage.html";
-      const file = path.resolve(SCENES_DIR, rel);
-      if (!file.startsWith(SCENES_DIR + path.sep)) { res.writeHead(403).end(); return; }
+      // "f/…" are the pictures of real clips, taken from this video's own work folder.
+      const clip = framesDir && rel.startsWith("f/"), root = clip ? path.resolve(framesDir) : SCENES_DIR;
+      const file = path.resolve(root, clip ? rel.slice(2) : rel);
+      if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
       let body;
       try { body = await readFile(file); } catch { res.writeHead(404).end(); return; }
       res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" }).end(body);
@@ -35,11 +37,11 @@ export function serveScenes() {
   });
 }
 
-export async function openStage() {
+export async function openStage(framesDir) {
   const { chromium } = await import("playwright-core");
   const exe = process.env.CREATIVE_CHROME_PATH || undefined;
   const browser = await chromium.launch({ executablePath: exe, channel: exe ? undefined : (process.env.CREATIVE_CHROME_CHANNEL || "chrome"), args: ["--disable-gpu", "--font-render-hinting=none", "--force-color-profile=srgb"] });
-  const srv = await serveScenes();
+  const srv = await serveScenes(framesDir);
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));

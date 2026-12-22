@@ -8,18 +8,21 @@ const DISCOVER_EXAMPLE = "Trova i 20 video più visti sul rifacimento dei siti w
 const TAGS = ["@language:italian", "@language:english", "@duration:15s", "@duration:30s", "@duration:45s", "@format:9:16", "@format:1:1", "@format:4:5", "@format:16:9", "@variants:1", "@variants:3", "@variants:5", "@platform:instagram", "@platform:tiktok", "@goal:leads", "@style:cinematic"];
 
 export interface StudioReference { id: string; title: string; seconds: number; shots: number }
+const PICTURES = [["local", "Free, on my computer", "My own clips, my website filmed live, and app-style demonstrations."], ["stock", "Stock footage", "Adds licensed clips from the free libraries set up on Footage."], ["local_ai", "Local AI clips", "Uses clips made by an AI video model on my own graphics card."], ["external_ai", "Paid AI clips", "Uses AI clips I bought on Footage. Making a video never buys one."], ["hybrid", "Everything I have", "My clips first, then AI clips, then stock."]] as const;
+type Pictures = (typeof PICTURES)[number][0];
 interface VariantLite { id: string; index: number; hook: string; status: string; error: string | null; mediaId: string | null; thumbnailMediaId: string | null }
 interface ProjectLite { id: string; prompt: string; status: string; error: string | null; createdAt: string; variants: VariantLite[] }
 
-const STATUS: Record<string, string> = { planning: "Writing the plan", rendering: "Rendering", ready: "Ready for review", failed: "Failed", queued: "Waiting", quality_check: "Checking", awaiting_approval: "Waiting for approval", approved: "Approved", scheduled: "Scheduled", rejected: "Rejected", cancelled: "Cancelled" };
+const STATUS: Record<string, string> = { planning: "Writing the plan", rendering: "Rendering", ready: "Ready for review", needs_footage: "Needs footage", failed: "Failed", queued: "Waiting", quality_check: "Checking", awaiting_approval: "Waiting for approval", approved: "Approved", scheduled: "Scheduled", rejected: "Rejected", cancelled: "Cancelled" };
 const ACTIVE = ["planning", "rendering"];
 
 /** AI Video Studio: write a brief (with optional @tags), get N rendered variants in the Approval Centre. */
-export function StudioComposer({ brandId, aiReady, aiLabel, computer, youtube, reference, startVariants }: { brandId: string; aiReady: boolean; aiLabel: string; computer: "online" | "offline" | "none"; youtube: boolean; reference: StudioReference | null; startVariants: number }) {
+export function StudioComposer({ brandId, aiReady, aiLabel, aiFree, computer, youtube, reference, startVariants }: { brandId: string; aiReady: boolean; aiLabel: string; aiFree: boolean; computer: "online" | "offline" | "none"; youtube: boolean; reference: StudioReference | null; startVariants: number }) {
   const router = useRouter();
   const [mode, setMode] = useState<"prompt" | "reference" | "discover" | "template">(reference ? "reference" : "prompt");
   const [prompt, setPrompt] = useState(reference ? `@variants:${startVariants} ` : "");
   const [storyboard, setStoryboard] = useState("");
+  const [pictures, setPictures] = useState<Pictures>("hybrid");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [projects, setProjects] = useState<ProjectLite[]>([]);
@@ -40,7 +43,7 @@ export function StudioComposer({ brandId, aiReady, aiLabel, computer, youtube, r
   const generate = async () => {
     setBusy(true); setErr(null);
     try {
-      await api("/api/studio/projects", { method: "POST", json: { brandId, prompt, engine: mode === "template" ? "template" : "footage", discover: mode === "discover", ...(mode === "reference" && reference ? { referenceId: reference.id } : {}), ...(storyboard.trim() && mode !== "discover" ? { storyboard } : {}) } });
+      await api("/api/studio/projects", { method: "POST", json: { brandId, prompt, engine: mode === "template" ? "template" : "footage", mode: pictures, discover: mode === "discover", ...(mode === "reference" && reference ? { referenceId: reference.id } : {}), ...(storyboard.trim() && mode !== "discover" ? { storyboard } : {}) } });
       setPrompt("");
       setStoryboard("");
       await load();
@@ -50,6 +53,7 @@ export function StudioComposer({ brandId, aiReady, aiLabel, computer, youtube, r
       setBusy(false);
     }
   };
+  const resume = async (id: string) => { setErr(null); try { await api(`/api/studio/variants/${id}/resume`, { method: "POST" }); await load(); } catch (e) { setErr((e as Error).message); } };
   const addTag = (t: string) => setPrompt((p) => `${p.trim()} ${t}`.trim());
 
   return (
@@ -65,6 +69,11 @@ export function StudioComposer({ brandId, aiReady, aiLabel, computer, youtube, r
           ))}
         </fieldset>
         {mode !== "template" && computer !== "online" && <div className="msg" role="status">{computer === "none" ? <>These videos are filmed on your own computer. <a href="/computer">Set it up</a> first, or choose Quick text video.</> : <>Your computer is offline. The videos will wait and start when it is back. <a href="/computer">See its status</a></>}</div>}
+        {mode !== "template" && <div style={{ marginBottom: 12 }}>
+          <label htmlFor="studio-pictures">Where the pictures come from</label>
+          <select id="studio-pictures" value={pictures} onChange={(e) => setPictures(e.target.value as Pictures)}>{PICTURES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <p className="small muted" style={{ margin: "4px 0 0" }}>{PICTURES.find(([k]) => k === pictures)![2]} Clips are kept on <a href="/footage">Footage</a>. If nothing fits a scene, the video waits and tells you what is missing.</p>
+        </div>}
         <label htmlFor="studio-prompt">{mode === "discover" ? "What should it look for, and make?" : "What should the videos say?"}</label>
         <textarea id="studio-prompt" rows={5} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Describe the video in your own words. Add @tags for format, length, language and how many versions." />
         <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: 8 }}>
@@ -72,7 +81,7 @@ export function StudioComposer({ brandId, aiReady, aiLabel, computer, youtube, r
           <button type="button" className="small" onClick={() => setPrompt(mode === "discover" ? DISCOVER_EXAMPLE : EXAMPLE)}>Use the example brief</button>
         </div>
         <p className="small muted" style={{ marginBottom: 8 }}>
-          The plan is written by {aiLabel} (a small text cost on that key). Making the video is free. Nothing is posted until you approve it.
+          The plan is written by {aiLabel}{aiFree ? ", at no cost" : " (a small text cost on that key)"}. Making the video is free. Nothing is posted until you approve it.
         </p>
         {mode !== "discover" && <details style={{ marginBottom: 10 }}>
           <summary className="small">Use my own storyboard instead of the AI (free)</summary>
@@ -96,7 +105,7 @@ export function StudioComposer({ brandId, aiReady, aiLabel, computer, youtube, r
           {p.error && <div className="msg err">{p.error}</div>}
           {p.variants.length > 0 && (
             <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
-              {p.variants.map((v) => <li key={v.id}>Version {v.index + 1}: {v.hook} — <b>{STATUS[v.status] ?? v.status}</b>{v.error ? ` (${v.error})` : ""}</li>)}
+              {p.variants.map((v) => <li key={v.id}>Version {v.index + 1}: {v.hook} — <b>{STATUS[v.status] ?? v.status}</b>{v.error ? ` (${v.error})` : ""}{v.status === "needs_footage" && <> <a href="/footage">Add a clip</a> <button className="small" onClick={() => void resume(v.id)}>Look again</button></>}</li>)}
             </ul>
           )}
           {p.status === "ready" && <p style={{ marginBottom: 0 }}><a href="/approvals">Review them in the Approval Centre</a></p>}
@@ -113,6 +122,7 @@ export interface VariantView {
   captions: { instagram?: string; tiktok?: string }; hashtags: string[]; mediaId: string | null; thumbnailMediaId: string | null;
   qc: { ok: boolean; checks: Array<{ name: string; ok: boolean; detail: string }> } | null; error: string | null;
   suggestedTimes: Array<{ platform: string; weekday: number; time: string; why: string }>; defaultLocal: string; dryRun: boolean; filmed: boolean; scheduledFor: string | null; postIds: string[];
+  footage: Array<{ scene: number; shows: string; why: string; licence: string; author: string | null; sourceUrl: string | null; generated: boolean }>;
   prompt: string; aiModel: string | null; renderMs: number | null; language: string; format: string; durationSec: number;
 }
 
@@ -174,6 +184,12 @@ export function ApprovalCard({ v, accounts, timezone }: { v: VariantView; accoun
           {v.script && <p className="small" style={{ whiteSpace: "pre-wrap" }}>{v.script}</p>}
           <p className="small muted">Source: your brief “{v.prompt.slice(0, 160)}{v.prompt.length > 160 ? "…" : ""}”</p>
         </details>
+        {v.footage.length > 0 && (
+          <details>
+            <summary>Clips used ({v.footage.length})</summary>
+            <ul className="small" style={{ paddingLeft: 18 }}>{v.footage.map((f) => <li key={f.scene}>Scene {f.scene}: {f.shows}. {f.generated ? "Made with AI" : f.licence}{f.author ? `, ${f.author}` : ""}{f.sourceUrl ? <> (<a href={f.sourceUrl} target="_blank" rel="noreferrer">source</a>)</> : null}. <span className="muted">{f.why}</span></li>)}</ul>
+          </details>
+        )}
         {v.qc && (
           <details>
             <summary>Quality check: {v.qc.ok ? "passed" : "failed"}</summary>

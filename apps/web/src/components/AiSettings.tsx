@@ -3,10 +3,10 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "./api";
 
-type Provider = "anthropic" | "openrouter" | "custom";
+export type Provider = "anthropic" | "openrouter" | "openai" | "local" | "custom";
 interface Model { id: string; name: string; contextLength: number | null }
-const LABEL: Record<Provider, string> = { anthropic: "Claude (Anthropic)", openrouter: "OpenRouter", custom: "Other OpenAI-compatible server" };
-const guess = (key: string): Provider | null => (key.startsWith("sk-ant-") ? "anthropic" : key.startsWith("sk-or-") ? "openrouter" : key ? "custom" : null);
+const LABEL: Record<Provider, string> = { anthropic: "Claude (Anthropic)", openrouter: "OpenRouter", openai: "OpenAI", local: "A model on my own computer (free)", custom: "Other OpenAI-compatible server" };
+const guess = (key: string): Provider | null => (key.startsWith("sk-ant-") ? "anthropic" : key.startsWith("sk-or-") ? "openrouter" : /^sk-(proj|svcacct)-/.test(key) ? "openai" : key ? "custom" : null);
 
 /** AI provider, key and model. The key is write-only; models are listed by the provider itself. */
 export function AiSettings({ current }: { current: { configured: boolean; provider: Provider | null; baseUrl: string; model: string } }) {
@@ -20,6 +20,7 @@ export function AiSettings({ current }: { current: { configured: boolean; provid
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const local = provider === "local";
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(what); setErr(null); setMsg(null);
     try { await fn(); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
@@ -31,8 +32,8 @@ export function AiSettings({ current }: { current: { configured: boolean; provid
     setMsg(r.models.length ? `${r.models.length} models available with this key.` : "The provider listed no models. Type the model id by hand.");
   });
   const save = () => run("save", async () => {
-    await api("/api/settings", { method: "POST", json: { aiApiKey: key.trim() || undefined, aiProvider: provider, aiBaseUrl: provider === "custom" ? baseUrl.trim() : "", aiModel: model.trim() } });
-    setKey(""); setMsg("Saved. Use Test to check the model answers."); router.refresh();
+    await api("/api/settings", { method: "POST", json: { aiApiKey: local ? undefined : key.trim() || undefined, aiProvider: provider, aiBaseUrl: provider === "custom" ? baseUrl.trim() : "", aiModel: model.trim() } });
+    setKey(""); setMsg(local ? "Saved. AI Video Studio now writes with the model on your computer." : "Saved. Use Test to check the model answers."); router.refresh();
   });
   const test = () => run("test", async () => {
     const r = await api<{ reply: string; ms: number; model: string }>("/api/settings/ai/test", { method: "POST", json: { model: model.trim() || undefined } });
@@ -62,12 +63,14 @@ export function AiSettings({ current }: { current: { configured: boolean; provid
         </>
       )}
 
+      {provider === "openai" && <p className="small muted">This needs an API key with its own credit from platform.openai.com. A ChatGPT subscription does not include it.</p>}
+      {local ? <p className="small">Start the model on your computer, then start the <a href="/computer">iGerald worker</a> with <code>IGERALD_LLM_URL</code> set to its address, for example <code>http://127.0.0.1:11434/v1</code>. It costs nothing and your briefs stay on that computer. It writes the scripts in AI Video Studio; research and post drafts still need one of the online providers.</p> : <>
       <label htmlFor="ai-key">API key</label>
       <input id="ai-key" type="password" value={key} onChange={(e) => onKey(e.target.value)} autoComplete="off" spellCheck={false} placeholder={current.configured ? "•••••• (leave empty to keep the saved key)" : keyHint} />
 
       <div className="row" style={{ marginTop: 10 }}>
         <button disabled={busy !== null || (!key.trim() && !current.configured)} onClick={loadModels}>{busy === "models" ? "Asking the provider…" : "Show available models"}</button>
-      </div>
+      </div></>}
 
       <label htmlFor="ai-model">Model</label>
       {models && models.length > 0 ? (
@@ -79,11 +82,11 @@ export function AiSettings({ current }: { current: { configured: boolean; provid
           <p className="small muted">{shown.length < (models?.length ?? 0) ? `Showing ${shown.length} of ${models.length}. ` : ""}Or type an id below.</p>
         </>
       ) : null}
-      <input id={models && models.length ? "ai-model-text" : "ai-model"} type="text" value={model} onChange={(e) => setModel(e.target.value)} placeholder="Choose from the list, or type the model id" spellCheck={false} aria-label="Model id" />
+      <input id={models && models.length ? "ai-model-text" : "ai-model"} type="text" value={model} onChange={(e) => setModel(e.target.value)} placeholder={local ? "Name of the model, as your computer lists it" : "Choose from the list, or type the model id"} spellCheck={false} aria-label="Model id" />
 
       <div className="row" style={{ marginTop: 10 }}>
-        <button className="primary" disabled={busy !== null || !model.trim() || (!key.trim() && !current.configured)} onClick={save}>{busy === "save" ? "Checking the key…" : "Save"}</button>
-        <button disabled={busy !== null || !current.configured} onClick={test}>{busy === "test" ? "Testing…" : "Test"}</button>
+        <button className="primary" disabled={busy !== null || !model.trim() || (!local && !key.trim() && !current.configured)} onClick={save}>{busy === "save" ? "Checking the key…" : "Save"}</button>
+        {!local && <button disabled={busy !== null || !current.configured || current.provider === "local"} onClick={test}>{busy === "test" ? "Testing…" : "Test"}</button>}
         {current.configured && <button className="danger" disabled={busy !== null} onClick={remove}>Remove key</button>}
       </div>
       {msg && <div className="msg ok" role="status">{msg}</div>}

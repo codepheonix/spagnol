@@ -8,20 +8,30 @@ const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../story
 const load = (f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")).scenes;
 const v1 = load("demo-1-trasformazione.json"), v2 = load("demo-2-clienti-persi.json"), v3 = load("demo-3-mentre-dormi.json");
 
-const site = (device, top, camera) => ({ type: "site", dur: 4.6, transition: "zoom", camera, params: { device, site: "shot", top, scroll: [[0, 0], [0.9, 0], [4.2, 900]], ...(device === "laptop" ? { cursor: [[0, 600, 420], [1.2, 520, 300], [4.4, 560, 340]] } : { touch: [[0.8, 250, 700], [2.4, 250, 320]], touchShow: [[0.7, 2.5]] }) } });
+const site = (kind) => ({ type: "clip", dur: 4.6, transition: "zoom", camera: kind === "desktop" ? [[0, [1.0, 540, 930]], [4.6, [1.07, 540, 930]]] : [[0, [1.08, 540, 800]], [4.6, [1.14, 540, 800]]], params: { frame: kind === "desktop" ? "laptop" : "phone", site: kind } });
+const clip = (frame, dur = 3.2) => ({ type: "clip", dur, transition: frame === "full" ? "cut" : "zoom", camera: frame === "full" ? [[0, [1.0, 540, 960]], [dur, [1.06, 540, 960]]] : [[0, [1.04, 540, 860]], [dur, [1.1, 540, 860]]], params: { frame } });
 export const PRESETS = {
   hook_old_site: v1[0], old_site_tour: v1[1], old_site_phone: v1[2], transform_laptop: v1[3], new_site_tour: v1[4], phone_booking: v1[5], end_card: v1[6],
   hook_search: v2[0], search: v2[1], slow_site: v2[2], competitor: v2[3], transform_phone: v2[4],
   hook_night: v3[0], night_enquiry: v3[1], chat: v3[2], calendar: v3[3], dashboard: v3[4], morning: v3[5],
-  my_site_tour: site("laptop", 620, [[0, [1.0, 540, 930]], [4.6, [1.07, 540, 930]]]),
-  my_site_phone: site("phone", 330, [[0, [1.08, 540, 800]], [4.6, [1.14, 540, 800]]]),
+  my_site_tour: site("desktop"),
+  my_site_phone: site("mobile"),
+  hook_footage: { ...clip("full", 3.4), overlay: { text: "", start: 0.1, gap: 0.09 }, subtitles: false },
+  footage: clip("full"),
+  footage_phone: clip("phone"),
+  footage_laptop: clip("laptop"),
 };
 // These pairs are one continuous picture: the cut between them must not re-enter the device.
 const MATCH = new Set(["hook_old_site>old_site_tour", "hook_search>search", "search>slow_site", "slow_site>competitor", "hook_night>night_enquiry", "transform_laptop>new_site_tour", "transform_phone>phone_booking"]);
 
 const clean = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-export function compileBoard(plan, { id, label = "Concetto originale dimostrativo", shots = {} } = {}) {
+const REAL = new Set(["hook_footage", "footage", "footage_phone", "footage_laptop", "my_site_tour", "my_site_phone", "end_card"]);
+/** What the small label in the corner must say: which pictures are staged, and which were made by AI. */
+export const labelFor = (plan, footage = {}) => [plan.beats.some((b) => !REAL.has(b.beat)) && "Scene dimostrative", Object.values(footage).some((f) => f.generated) && "Immagini generate con AI"].filter(Boolean).join(" · ");
+
+export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null } = {}) {
+  label ??= labelFor(plan, footage);
   const scenes = plan.beats.map((b, i) => {
     const base = PRESETS[b.beat];
     if (!base) throw new Error(`Unknown beat "${b.beat}"`);
@@ -29,7 +39,8 @@ export function compileBoard(plan, { id, label = "Concetto originale dimostrativ
     s.vo = b.say; if (b.spoken) s.say = b.spoken; else delete s.say;
     const joined = prev && MATCH.has(`${prev}>${b.beat}`);
     s.params.enter = joined ? false : i > 0;
-    s.transition = next && MATCH.has(`${b.beat}>${next}`) ? "cut" : base.transition === "cut" ? "zoom" : base.transition;
+    if (base.type === "clip" && base.params.frame === "full" && i > 0) s.camera = i % 2 ? base.camera : [[0, [1.06, 540, 960]], [base.dur, [1.0, 540, 960]]]; // push in, then pull out
+    s.transition = next && MATCH.has(`${b.beat}>${next}`) ? "cut" : base.type === "clip" && base.params.frame === "full" ? "cut" : base.transition === "cut" ? "zoom" : base.transition;
     if (b.beat.startsWith("hook_")) {
       const words = b.say.split(/\s+/).map(clean), em = (b.emphasis || []).map(clean).filter((w) => words.includes(w));
       s.overlay = { ...s.overlay, text: b.say, emphasis: em.length ? em : [words[words.length - 1]] };
@@ -49,9 +60,15 @@ export function compileBoard(plan, { id, label = "Concetto originale dimostrativ
     }
     if (b.beat === "end_card") Object.assign(s.params, { line: b.line || b.say, button: b.button || "Scrivici" });
     if (b.beat.startsWith("my_site")) {
-      const k = b.beat === "my_site_tour" ? "desktop" : "mobile";
-      if (!shots[k]) throw new Error("This beat needs a recording of the workspace's website, and none could be made.");
-      s.params.shot = shots[k];
+      if (!websiteUrl) throw new Error("This beat films the workspace's website, but no website is saved in the workspace.");
+      s.params.url = websiteUrl; s.params.labels = L.slice(0, 2);
+    }
+    if (["hook_footage", "footage", "footage_phone", "footage_laptop"].includes(b.beat)) {
+      if (!footage[i]?.file) throw new Error(`Beat ${i + 1} has no clip.`);
+      // A screen recording keeps its shape: wide ones play on the laptop, tall ones on the phone.
+      if (b.beat === "footage_phone" && footage[i].wide) Object.assign(s, structuredClone(PRESETS.footage_laptop));
+      else if (b.beat === "footage_laptop" && footage[i].wide === false) Object.assign(s, structuredClone(PRESETS.footage_phone));
+      Object.assign(s.params, { file: footage[i].file, start: footage[i].start ?? 0, labels: b.beat === "hook_footage" ? [] : L.slice(0, 2) });
     }
     delete s.stills;
     return s;

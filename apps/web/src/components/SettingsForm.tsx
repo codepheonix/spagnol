@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "./api";
-import { AiSettings } from "./AiSettings";
+import { AiSettings, type Provider as AiProviderId } from "./AiSettings";
 import { VideoSettings } from "./VideoSettings";
+import { GeneratorSettings } from "./Generators";
 
-export function SettingsForm({ current }: { current: { zernioApiKey: boolean; zernioWebhookSecret: boolean; youtubeApiKey: boolean; videoKey: boolean; ai: { configured: boolean; provider: "anthropic" | "openrouter" | "custom" | null; baseUrl: string; model: string }; locale: string; timezone: string } }) {
+export function SettingsForm({ current }: { current: { zernioApiKey: boolean; zernioWebhookSecret: boolean; youtubeApiKey: boolean; videoKey: boolean; ai: { configured: boolean; provider: AiProviderId | null; baseUrl: string; model: string }; locale: string; timezone: string } }) {
   const [f, setF] = useState({ zernioApiKey: "", zernioWebhookSecret: "", aiApiKey: "", locale: current.locale, timezone: current.timezone });
   const [yt, setYt] = useState("");
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "" });
@@ -24,6 +25,7 @@ export function SettingsForm({ current }: { current: { zernioApiKey: boolean; ze
       </div>
       <AiSettings current={current.ai} />
       <VideoSettings configured={current.videoKey} />
+      <GeneratorSettings />
       <div className="card">
         <h3 style={{ marginTop: 0 }}>YouTube research key (optional, free)</h3>
         <p className="small muted">Lets the content brain read YouTube's most-viewed recent videos in your niche through YouTube's official API. Create a key in Google Cloud Console → APIs → YouTube Data API v3 → Credentials. Status: {current.youtubeApiKey ? <span className="badge ok">configured</span> : <span className="badge">not set</span>}</p>

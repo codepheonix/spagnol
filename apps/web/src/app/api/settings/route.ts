@@ -6,7 +6,7 @@ import { ZernioClient } from "@sm/integrations";
 import { apiSession, apiUser, handle, json, parseJson, HttpError } from "@/lib/api";
 import { LOCALE_COOKIE } from "@/lib/auth";
 
-const schema = z.object({ zernioApiKey: z.string().max(500).optional(), zernioWebhookSecret: z.string().max(500).optional(), aiApiKey: z.string().max(500).optional(), aiProvider: z.enum(["anthropic", "openrouter", "custom"]).optional(), aiBaseUrl: z.string().max(300).optional(), aiModel: z.string().max(200).optional(), youtubeApiKey: z.string().max(200).optional(), locale: z.enum(["it", "en"]).optional(), timezone: z.string().max(64).optional() });
+const schema = z.object({ zernioApiKey: z.string().max(500).optional(), zernioWebhookSecret: z.string().max(500).optional(), aiApiKey: z.string().max(500).optional(), aiProvider: z.enum(["anthropic", "openrouter", "openai", "local", "custom"]).optional(), aiBaseUrl: z.string().max(300).optional(), aiModel: z.string().max(200).optional(), youtubeApiKey: z.string().max(200).optional(), locale: z.enum(["it", "en"]).optional(), timezone: z.string().max(64).optional() });
 
 /** Secrets are write-only: the GET only says whether a value exists. */
 export const GET = handle(async () => {
@@ -48,8 +48,13 @@ export const POST = handle(async (req) => {
     // before anything is saved, so a wrong combination never replaces a working one.
     const current = await getAiConfig();
     const apiKey = input.aiApiKey || current?.apiKey || "";
-    if (input.aiApiKey === "") {
+    if (input.aiProvider === "local" && !input.aiApiKey) {
+      await setSetting("ai.provider", "local"); // a saved online key stays, encrypted, for switching back
+      await setSetting("ai.baseUrl", "");
+      changed.push("ai.provider");
+    } else if (input.aiApiKey === "") {
       await setSecretSetting("ai.apiKey", null);
+      if (current?.provider === "local") await setSetting("ai.provider", "");
       changed.push("ai.apiKey");
     } else if (apiKey) {
       const provider: AiProvider = input.aiProvider ?? (input.aiApiKey ? detectProvider(input.aiApiKey) : current?.provider ?? detectProvider(apiKey));

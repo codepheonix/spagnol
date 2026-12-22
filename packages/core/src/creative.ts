@@ -46,8 +46,8 @@ export async function updateWorker(userId: string, id: string, action: "pause" |
 // Jobs (owner side)
 // ---------------------------------------------------------------------------------------------
 
-export async function enqueueCreative(input: { ownerId: string; brandId: string; kind: "render" | "analyse"; payload: unknown; variantId?: string; referenceId?: string }): Promise<CreativeJob> {
-  return prisma.creativeJob.create({ data: { ownerId: input.ownerId, brandId: input.brandId, kind: input.kind, payload: J(input.payload), variantId: input.variantId, referenceId: input.referenceId } });
+export async function enqueueCreative(input: { ownerId: string; brandId: string; kind: "render" | "analyse" | "write"; payload: unknown; variantId?: string; referenceId?: string; projectId?: string }): Promise<CreativeJob> {
+  return prisma.creativeJob.create({ data: { ownerId: input.ownerId, brandId: input.brandId, kind: input.kind, payload: J(input.payload), variantId: input.variantId, referenceId: input.referenceId, projectId: input.projectId } });
 }
 
 export async function listCreativeJobs(userId: string, brandId?: string) {
@@ -70,6 +70,7 @@ export async function actOnCreativeJob(userId: string, id: string, action: "canc
       await prisma.videoProject.update({ where: { id: v.projectId }, data: { status: "rendering", error: null, finishedAt: null } });
     }
     if (j.referenceId) await prisma.videoReference.update({ where: { id: j.referenceId }, data: { status: "queued", error: null } });
+    if (j.projectId) await prisma.videoProject.updateMany({ where: { id: j.projectId, status: "failed" }, data: { status: "planning", error: null, finishedAt: null } });
   }
 }
 
@@ -81,6 +82,7 @@ async function reflect(j: CreativeJob, state: "failed" | "cancelled", message: s
     const v = await prisma.videoVariant.findUnique({ where: { id: j.variantId }, select: { projectId: true } });
     if (v) await settleProject(v.projectId);
   }
+  if (j.projectId) { const { failLocalAnswer } = await import("./studio"); await failLocalAnswer(j.projectId, message); }
   if (j.referenceId) await prisma.videoReference.updateMany({ where: { id: j.referenceId }, data: { status: state === "cancelled" ? "saved" : "failed", error: message.slice(0, 500) } });
 }
 
@@ -96,7 +98,7 @@ export async function authenticateWorker(header: string | null): Promise<Creativ
 }
 
 export const claimSchema = z.object({
-  kinds: z.array(z.enum(["render", "analyse"])).min(1).max(2),
+  kinds: z.array(z.enum(["render", "analyse", "write"])).min(1).max(3),
   stats: z.object({ cpu: z.number(), memUsedGb: z.number(), memTotalGb: z.number(), diskFreeGb: z.number().nullable(), platform: z.string().max(80), gpu: z.string().max(120).nullable(), version: z.string().max(20) }).partial().optional(),
 });
 
@@ -162,7 +164,17 @@ export async function workerInput(w: CreativeWorker, id: string): Promise<{ byte
   return { bytes: await getStorage().get(a.storageKey), mimeType: a.mimeType };
 }
 
+/** A clip used by the video this worker is filming, and only that. */
+export async function workerFootage(w: CreativeWorker, id: string, mediaId: string): Promise<{ bytes: Buffer; mimeType: string }> {
+  const j = await held(w, id), used = Object.values((j.payload as { footage?: Record<string, { mediaId?: string }> }).footage ?? {}).some((f) => f.mediaId === mediaId);
+  const a = used ? await prisma.mediaAsset.findFirst({ where: { id: mediaId, brandId: j.brandId, status: "ready" } }) : null;
+  if (!a) throw new AppError("This job does not use that clip.", 404, "not_found");
+  return { bytes: await getStorage().get(a.storageKey), mimeType: a.mimeType };
+}
+
 export const completeSchema = z.object({
+  text: z.string().max(200_000).optional(),
+  model: z.string().max(200).optional(),
   videoMediaId: z.string().optional(),
   imageMediaId: z.string().optional(),
   ms: z.number().int().nonnegative().optional(),
@@ -193,6 +205,13 @@ export async function completeCreativeJob(w: CreativeWorker, id: string, input: 
     const { settleProject } = await import("./studio");
     await settleProject(v.projectId);
     return { status: v.status };
+  }
+  if (j.kind === "write") {
+    if (!input.text?.trim() || !j.projectId) throw new AppError("The answer is missing.", 400, "creative_no_text");
+    await prisma.creativeJob.update({ where: { id: j.id }, data: { status: "succeeded", progress: 100, stage: null, finishedAt: new Date(), result: J({ model: input.model ?? null, ms: input.ms ?? null, characters: input.text.length }) } });
+    const { saveLocalAnswer } = await import("./studio");
+    await saveLocalAnswer(j.projectId, String((j.payload as { step?: string }).step ?? "plan1"), input.text, input.model ?? "local model", input.ms ?? 0);
+    return { status: "written" };
   }
   if (!input.analysis || !j.referenceId) throw new AppError("The analysis is missing.", 400, "creative_no_analysis");
   await prisma.videoReference.update({ where: { id: j.referenceId }, data: { status: "analysed", analysis: J(input.analysis), sheetMediaId: image?.status === "ready" ? image.id : null, error: null } });

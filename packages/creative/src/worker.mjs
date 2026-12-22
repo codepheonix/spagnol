@@ -34,6 +34,11 @@ export function api(base, token) {
       if (!r.ok) throw new Error(`The file could not be fetched (HTTP ${r.status}).`);
       await writeFile(file, Buffer.from(await r.arrayBuffer()));
     },
+    async clip(id, mediaId, file) {
+      const r = await fetch(`${root}/api/worker/jobs/${id}/footage/${mediaId}`, { headers, signal: AbortSignal.timeout(300_000) });
+      if (!r.ok) throw new Error(`A clip could not be fetched (HTTP ${r.status}).`);
+      await writeFile(file, Buffer.from(await r.arrayBuffer()));
+    },
     async upload(id, file, mimeType) {
       const bytes = await readFile(file);
       const { mediaId, uploadUrl } = await call(`/jobs/${id}/upload`, { filename: path.basename(file), mimeType, sizeBytes: bytes.length });
@@ -52,24 +57,20 @@ export async function machineStats(dir = os.tmpdir()) {
   return { cpu: +Math.min(100, (os.loadavg()[0] / os.cpus().length) * 100).toFixed(0), memUsedGb: gb(os.totalmem() - os.freemem()), memTotalGb: gb(os.totalmem()), diskFreeGb: d ? gb(d.bavail * d.bsize) : null, platform: `${os.platform()} ${os.arch()}, ${os.cpus().length} threads`.slice(0, 80), gpu, version: VERSION };
 }
 
-/** A real recording of the workspace's own website: one tall picture per device, scrolled in the scene. */
-async function recordSite(url, kinds) {
-  const u = new URL(url);
-  if (u.protocol !== "https:" || /^(localhost|\[|\d+\.\d+\.\d+\.\d+$)/.test(u.hostname) || !u.hostname.includes(".")) throw new Error("The workspace's website must be a public https address.");
-  const { chromium, devices } = await import("playwright-core");
-  const exe = process.env.CREATIVE_CHROME_PATH;
-  const b = await chromium.launch({ executablePath: exe, channel: exe ? undefined : process.env.CREATIVE_CHROME_CHANNEL || "chrome" });
-  const out = {};
-  try {
-    for (const k of kinds) {
-      const c = await b.newContext(k === "desktop" ? { viewport: { width: 1280, height: 794 } } : { ...devices["iPhone 13"], defaultBrowserType: undefined });
-      const p = await c.newPage(); await p.goto(u.href, { waitUntil: "load", timeout: 45_000 }); await p.waitForTimeout(1500);
-      const w = k === "desktop" ? 1280 : 390, h = Math.min(4200, await p.evaluate(() => document.documentElement.scrollHeight));
-      const shot = await p.screenshot({ type: "jpeg", quality: 82, fullPage: true, clip: { x: 0, y: 0, width: w, height: h } });
-      out[k] = { src: `data:image/jpeg;base64,${shot.toString("base64")}`, width: w }; await c.close();
-    }
-  } finally { await b.close(); }
-  return out;
+const LLM = () => (process.env.IGERALD_LLM_URL || "").replace(/\/$/, "");
+/** One answer from the model server on this computer (Ollama, llama.cpp, LM Studio: any OpenAI-compatible one). */
+export async function askLocal(q) {
+  const base = LLM(); if (!/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(base)) throw Object.assign(new Error("Set IGERALD_LLM_URL to the model server on this computer, for example http://127.0.0.1:11434/v1."), { permanent: true });
+  const body = { ...(q.model ? { model: q.model } : {}), messages: [{ role: "system", content: q.system }, { role: "user", content: q.user }], temperature: 0.7, max_tokens: q.maxTokens ?? 2000, stream: true, chat_template_kwargs: { enable_thinking: false }, ...(q.schema ? { response_format: { type: "json_schema", json_schema: { name: "plan", strict: true, schema: q.schema } } } : {}) };
+  const send = (b) => fetch(`${base}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.IGERALD_LLM_KEY || "local"}` }, body: JSON.stringify(b) });
+  let r = await send(body);
+  // Older llama-cpp-python servers know the schema only under its earlier spelling.
+  if ((r.status === 400 || r.status === 422) && q.schema) r = await send({ ...body, response_format: { type: "json_object", schema: q.schema } });
+  if (!r.ok) throw new Error(`The local model answered ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  let text = "", model = q.model || "", buf = ""; const dec = new TextDecoder();
+  for await (const part of r.body) { buf += dec.decode(part, { stream: true }); const lines = buf.split("\n"); buf = lines.pop(); for (const l of lines) { if (!l.startsWith("data:") || l.includes("[DONE]")) continue; const d = JSON.parse(l.slice(5)); model = d.model || model; text += d.choices?.[0]?.delta?.content ?? ""; } }
+  if (!text.trim()) throw new Error("The local model returned no text.");
+  return { text, model };
 }
 
 export async function runJob(client, job, { workDir, modelDir }) {
@@ -81,17 +82,19 @@ export async function runJob(client, job, { workDir, modelDir }) {
   const t = Date.now();
   try {
     if (job.kind === "render") {
-      const { id, plan, websiteUrl } = job.payload;
-      const kinds = [...new Set(plan.beats.filter((b) => b.beat.startsWith("my_site")).map((b) => (b.beat === "my_site_tour" ? "desktop" : "mobile")))];
-      if (kinds.length) await report(2, "recording the website");
-      if (kinds.length && !websiteUrl) throw Object.assign(new Error("This video films the workspace's website, but no website is saved in the workspace."), { permanent: true });
-      const board = compileBoard(plan, { id: `video-${id}`, shots: kinds.length ? await recordSite(websiteUrl, kinds) : {} });
+      const { id, plan, websiteUrl, footage = {} } = job.payload, files = {};
+      for (const [i, f] of Object.entries(footage)) { await report(2, "fetching the clips"); const file = path.join(dir, `clip-${f.mediaId}`); if (!(await stat(file).catch(() => null))) await client.clip(job.id, f.mediaId, file); files[i] = { file, start: f.start, generated: f.generated === true, wide: f.wide === true }; }
+      const board = compileBoard(plan, { id: `video-${id}`, footage: files, websiteUrl });
       const steps = plan.beats.length + 3; let n = 0;
       const rep = await render(board, { outDir: dir, modelDir, log: async (m) => { if (stopped) throw new Stopped(); await report(3 + (90 * n++) / steps, m); } });
       await report(94, "uploading");
       const video = await client.upload(job.id, path.join(dir, rep.file), "video/mp4");
       const image = await client.upload(job.id, path.join(dir, rep.file.replace(/\.mp4$/, ".jpg")), "image/jpeg");
       await client.complete(job.id, { videoMediaId: video, imageMediaId: image, ms: Date.now() - t, report: rep });
+    } else if (job.kind === "write") {
+      await report(5, "writing with the local model");
+      const { text, model } = await askLocal(job.payload);
+      await client.complete(job.id, { text, model, ms: Date.now() - t });
     } else {
       const file = path.join(dir, "input.bin");
       await report(5, "fetching the file"); await client.input(job.id, file);
@@ -122,7 +125,7 @@ async function main() {
   console.error(`iGerald creative worker ${VERSION} → ${new URL(url).host}`);
   while (!quit) {
     try {
-      const { job, paused } = await client.claim({ kinds: speaks ? ["render", "analyse"] : ["analyse"], stats: await machineStats(workDir) });
+      const { job, paused } = await client.claim({ kinds: ["analyse", ...(speaks ? ["render"] : []), ...(LLM() ? ["write"] : [])], stats: await machineStats(workDir) });
       wait = 5;
       if (job) { console.error(`job ${job.id} (${job.kind})`); console.error(`job ${job.id}: ${await runJob(client, job, { workDir, modelDir })}`); if (!once) continue; }
       if (once) break;
