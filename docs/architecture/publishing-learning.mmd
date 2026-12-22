@@ -5,6 +5,8 @@ flowchart TD
   knowledge["Load approved business knowledge"]:::implemented
   history["Read historical analytics<br/><i>partial</i>"]:::partial
   ai["AI Brain: plan the week, write each piece"]:::implemented
+  discovery["Discovery: references kept apart by kind<br/><i>partial</i>"]:::partial
+  router["Model router: provider, limit, fallback<br/><i>partial</i>"]:::partial
   creative["Creative engine: image or video<br/><i>partial</i>"]:::partial
   validate["Quality control, then platform rules"]:::implemented
   policy{"Within the Autopilot mode?<br/><i>partial</i>"}:::partial
@@ -20,6 +22,8 @@ flowchart TD
   trigger --> history
   knowledge --> ai
   history --> ai
+  discovery --> ai
+  router --> ai
   ai --> creative
   creative --> validate
   validate --> policy

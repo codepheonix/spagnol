@@ -13,7 +13,8 @@ import { REPEAT_AT, firstSentence, similarity, wordStems, type Fingerprint } fro
 export interface Check { name: string; level: "critical" | "advice"; ok: boolean | null; detail: string }
 export interface QcInput { platform: AgentPlatform; format: FormatId; language: "it" | "en"; objective: ObjectiveId; subject: string;
   /** Every word the piece shows or says, in reading order. */ text: string; opening: string; cta: string; hashtags: string[]; posts?: string[];
-  /** Text of the sources the writer was given: figures may come only from here or from the approved knowledge. */ sources: string }
+  /** Text of the sources the writer was given: figures may come only from here or from the approved knowledge. */ sources: string;
+  /** For carousels and documents: the title, and how many pages lie between the cover and the closing page. */ title?: string; bodyPages?: number }
 export interface QcContext { facts: Facts; excluded: string[]; history: Fingerprint[]; rejected: Array<{ reason: string; text: string }> }
 
 const PLACEHOLDER = /\[[^\]\n]{1,40}\]|\{[^}\n]{1,40}\}|<[^>\n]{1,40}>|\b(TODO|TBD|XXX|lorem ipsum|inserire qui|insert here)\b/i;
@@ -117,6 +118,11 @@ export function reviewPiece(p: QcInput, ctx: QcContext): { ok: boolean; checks: 
   const rej = ctx.rejected.map((r) => ({ r, s: Math.max(similarity(p.opening, firstSentence(r.text)), similarity(p.text, r.text)) })).find((x) => x.s >= REPEAT_AT.text);
   add("Repetition", "critical", !rep && !rej, rej ? `Too close to a piece the owner rejected ("${rej.r.reason.slice(0, 90)}").` : rep ? `Too close to "${rep.h.label}" (${Math.round(Math.max(rep.o, rep.t) * 100)}% of the wording).` : `Compared with ${ctx.history.length} earlier pieces and ${ctx.rejected.length} rejected ones.`);
 
+  const promised = p.title && p.bodyPages !== undefined ? titleCount(p.title) : null;
+  if (p.title && p.bodyPages !== undefined) add("Title matches the pages", "critical", promised === null || promised === p.bodyPages, promised === null ? "The title promises no number of things." : promised === p.bodyPages ? `The title promises ${promised} and there are ${p.bodyPages} pages of them.` : `The title promises ${promised}, but there are ${p.bodyPages} pages between the cover and the closing page.`);
+  const misfit = ctaMisfit(p.platform, p.format, p.cta);
+  add("Call to action fits the format", "critical", !misfit, misfit ?? (p.cta.trim() ? "It asks for something this format and platform can do." : "No call to action."));
+
   const o = OBJECTIVES[p.objective], selling = /preventivo|quanto costa|prezz[oi]|estimate|quote|pricing|consulenza|consultation/i.test(p.text);
   if (p.objective === "leads" || p.objective === "local_leads") add("Objective", "advice", p.cta.trim().length > 0, p.cta.trim() ? `${o.label}: closes with "${p.cta.slice(0, 80)}".` : `${o.label}: there is no invitation to get in touch.`);
   else add("Objective", "advice", !selling, selling ? `${o.label}: this reads like a sales message, which this platform is not for.` : `${o.label}: no sales pitch.`);
@@ -124,6 +130,27 @@ export function reviewPiece(p: QcInput, ctx: QcContext): { ok: boolean; checks: 
   add("Professional " + (p.language === "it" ? "Italian" : "English"), "advice", null, "Not checked by rule. A second, different model can review the language when one is set in Models; otherwise it is for the owner to judge.");
   add("Hook, storytelling, visual quality", "advice", null, "For the owner to judge. No score is invented.");
   return { ok: checks.every((c) => c.level !== "critical" || c.ok !== false), checks };
+}
+const WORD_N: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10 };
+/** The number of things a title promises ("5 things that…", "in otto passaggi"), or null when it promises none. A year or a price is not a count. */
+export function titleCount(title: string): number | null {
+  const m = /(?:^|\s)(\d{1,2})(?=\s+\p{L})/u.exec(title.replace(/[€$£]\s?\d+|\d+\s?(?:€|%|gb|mb|k\b)/gi, " "));
+  if (m && +m[1]! >= 2 && +m[1]! <= 14) return +m[1]!;
+  const w = title.toLowerCase().split(/[^\p{L}]+/u).find((x) => x in WORD_N);
+  return w ? WORD_N[w]! : null;
+}
+const VIDEO = new Set<string>(["reel", "short", "video", "video_showcase", "video_experiment", "video_explainer", "video_demo", "tiktok_video", "story"]);
+/** A call to action that asks for something the format cannot do ("link in bio" on LinkedIn, "swipe" on a text post). Null when it fits. */
+export function ctaMisfit(platform: string, format: string, cta: string): string | null {
+  const c = cta.toLowerCase(); if (!c.trim()) return null;
+  const video = VIDEO.has(format) || /video|reel|short/.test(format), pages = /carousel|pdf|document/.test(format);
+  if (/link in bio|link in (the )?profile|link in profilo|link in bio/.test(c) && !["instagram", "tiktok"].includes(platform)) return `"Link in bio" means nothing on ${platform}: there is no bio link next to a post there.`;
+  if (/\b(swipe|scorri|sfoglia)\b/.test(c) && !pages) return "It says to swipe, and this piece has no pages to swipe through.";
+  if (/\b(watch (till|until|to) the end|guarda fino (alla|in) fine|rewatch|riguarda)\b/.test(c) && !video) return "It says to watch to the end, and this piece is not a video.";
+  if (/\b(download (the|this) (pdf|guide|document)|scarica (il|la|questo|questa) (pdf|guida|documento))\b/.test(c) && !/pdf|document/.test(format)) return "It says to download a document, and this piece is not one.";
+  if (/\b(swipe up|scorri verso l'alto)\b/.test(c)) return "“Swipe up” is no longer a way to open a link on any of these platforms.";
+  if (/\b(click|tap|clicca|tocca) (the|il|sul) link (below|qui sotto|in descrizione|in the description)\b/.test(c) && ["instagram", "tiktok"].includes(platform)) return `A link in a ${platform} caption cannot be tapped: send people to the profile link instead.`;
+  return null;
 }
 /** Formats where hashtags are not part of the piece. */
 const FORMATS_TEXT_ONLY = new Set<FormatId>(["thread", "article", "poll", "thumbnail", "story", "pdf_carousel"]);

@@ -107,7 +107,7 @@ describe.skipIf(!dbOk)("library, placement and paid clips", () => {
     expect(r.placed[2]).toMatchObject({ clipId: b.id, credit: "Ada (CC BY 4.0)" });
     expect(r.missing).toEqual([expect.objectContaining({ index: 4, visual: "chef cooking pasta in a kitchen" })]);
     expect(fetched).not.toHaveBeenCalled(); // no stock library is on, so nothing outside was asked
-    // "On my computer" uses the owner's uploads only.
+    // "On a worker" uses the owner's uploads only.
     expect((await footage.placeFootage(owner, brandId, [{ index: 0, visual: "hands laying bathroom tiles", seconds: 3 }], "local")).missing).toHaveLength(1);
   });
   it("holds the video back as 'needs footage', says what is missing, and films once the clip is there", async () => {

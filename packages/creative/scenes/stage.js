@@ -1,6 +1,7 @@
 // iGerald creative stage. Every scene is a pure function of its clock: __frame(t) sets every
 // moving value from t, so a frame can be filmed in any order and twice gives the same picture.
 import { oldSite, newSite, newMobile, compMobile, SEARCH_RESULTS } from "./sites.js";
+import { addLab, FULL } from "./lab.js";
 
 // ---------- helpers ----------
 const $ = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; };
@@ -515,10 +516,13 @@ function hookOverlay(root, o, cue) {
   };
 }
 
+addLab(SCENES, { $, css, esc, E, P, kf, clamp });
+
 // ---------- entry points used by the capture script ----------
 let cur = null;
 window.__setup = (spec) => {
   cam.innerHTML = ""; over.innerHTML = "";
+  document.body.dataset.look = (FULL[spec.type] === "param" ? spec.params?.look : FULL[spec.type]) || "";
   const cues = [];
   const cue = (t, kind, dur) => { if (typeof t === "number" && isFinite(t)) cues.push({ t, kind, dur }); };
   const render = SCENES[spec.type](cam, spec.params || {}, spec.dur, cue);
@@ -528,11 +532,12 @@ window.__setup = (spec) => {
 };
 window.__frame = async (t) => {
   const { spec, render, ov } = cur, T = (spec.t0 || 0) + t;
-  renderBg(T, spec.bg);
-  const camK = spec.camera || [[0, [1, 540, 820]], [spec.dur, [1.05, 540, 820]]];
+  const full = Boolean(FULL[spec.type]);
+  renderBg(T, full ? "none" : spec.bg);
+  const camK = spec.camera || (full ? [[0, [1, 540, 960]]] : [[0, [1, 540, 820]], [spec.dur, [1.05, 540, 820]]]);
   const [s, ox, oy] = kf(t, camK.map(([tt, v, e]) => [tt, v, e]));
   cam.style.transformOrigin = `${ox}px ${oy}px`;
-  cam.style.transform = `translate(${Math.sin(T * 0.8) * 3}px, ${Math.cos(T * 0.6) * 3}px) scale(${s})`;
+  cam.style.transform = full ? `scale(${s})` : `translate(${Math.sin(T * 0.8) * 3}px, ${Math.cos(T * 0.6) * 3}px) scale(${s})`;
   await render(t, T);
   if (ov) ov(t);
 };

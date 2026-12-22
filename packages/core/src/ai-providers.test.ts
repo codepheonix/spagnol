@@ -68,7 +68,7 @@ describe("AI providers", () => {
     expect(calls[0]!.headers.authorization).toBe("Bearer sk-proj-abc");
     expect(calls[0]!.body.max_completion_tokens).toBeGreaterThanOrEqual(50); expect(calls[0]!.body.max_tokens).toBeUndefined();
     calls = [];
-    await expect(complete({ provider: "local", apiKey: "", baseUrl: "", model: "m" }, { system: "s", user: "u" })).rejects.toThrow(/own computer/);
+    await expect(complete({ provider: "local", apiKey: "", baseUrl: "", model: "m" }, { system: "s", user: "u" })).rejects.toThrow(/job queue/);
     expect(await listModels({ provider: "local", apiKey: "", baseUrl: "" })).toEqual([]);
     expect(calls).toHaveLength(0);
   });

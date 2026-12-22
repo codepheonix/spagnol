@@ -52,15 +52,22 @@ export async function probe(file) {
   };
 }
 
+/** The finish of the picture. "film" suits the dark device stage; "clean" leaves a product, a terminal or a whiteboard as filmed. */
+const GRADES = { film: "eq=contrast=1.05:saturation=1.07:gamma=0.98,vignette=angle=PI/11,noise=alls=2:allf=t,", clean: "" };
+
 export async function render(board, { outDir, modelDir, fps = 30, log = () => {} }) {
   await mkdir(outDir, { recursive: true });
+  // how long each stage really took (a cached stage is quick: that is the saving, and it shows)
+  const t0 = Date.now(), marks = [];
+  const step = async (m) => { marks.push([m.startsWith("scene ") ? "filming" : m, Date.now()]); await log(m); };
   const bpm = board.music?.bpm ?? 100, half = 30 / bpm;
   const lead = 0.22, tail = 0.4;
 
   // 1. narration
-  await log("narration");
+  await step("narration");
   const lines = board.scenes.map((s, i) => s.vo ? { id: `vo${i + 1}`, show: s.vo, say: s.say, voice: s.voice, speed: s.speed } : null).filter(Boolean);
-  const narJob = { voice: board.voice || "if_sara", speed: board.speed || 1.0, model_dir: modelDir, out_dir: path.join(outDir, "vo"), lexicon: board.lexicon || { iGerald: "ai Gerald" }, lines };
+  const lang = board.lang === "en" ? "en" : "it";
+  const narJob = { lang, voice: board.voice || (lang === "en" ? "af_heart" : "if_sara"), speed: board.speed || 1.0, model_dir: modelDir, out_dir: path.join(outDir, "vo"), lexicon: board.lexicon || (lang === "en" ? { iGerald: "eye Gerald" } : { iGerald: "ai Gerald" }), lines };
   const narKey = sha(JSON.stringify(narJob) + (await readFile(path.join(PY, "narrate.py"), "utf8")));
   const { value: nar } = await cached(path.join(outDir, "narration.json"), narKey, (v) => v.lines.map((l) => l.wav), () => py("narrate.py", narJob));
   const byId = Object.fromEntries(nar.lines.map((l) => [l.id, l]));
@@ -86,7 +93,7 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
   const code = sha((await Promise.all(["stage.js", "stage.css", "sites.js"].map((f) => readFile(path.join(SCENES_DIR, f), "utf8")))).join(""));
   try {
     for (const x of tl) {
-      await log(`scene ${x.i + 1}/${tl.length} ${x.s.type} ${x.dur.toFixed(2)}s`);
+      await step(`scene ${x.i + 1}/${tl.length} ${x.s.type} ${x.dur.toFixed(2)}s`);
       const overlay = x.s.overlay ? { end: x.dur, ...x.s.overlay } : undefined;
       x.clip = path.join(outDir, `clip${x.i + 1}.mp4`);
       let params = x.s.params;
@@ -106,16 +113,16 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
   } finally { await stage?.close(); }
 
   // 4. music and effects
-  await log("music and effects");
+  await step("music and effects");
   const aud = await py("audio.py", { dur: total, bpm, mood: board.music?.mood || "uplift", seed: board.music?.seed || 1, cues, music: path.join(outDir, "music.wav"), sfx: path.join(outDir, "sfx.wav") });
 
   // 5. subtitles from the measured word timings
   const subLines = tl.filter((x) => x.vo && x.s.subtitles !== false).map((x) => ({ words: x.vo.words.map((w) => ({ w: w.w, s: x.start + lead + w.s, e: x.start + lead + w.e })) }));
   const assFile = path.join(outDir, "subs.ass");
-  await writeFile(assFile, buildAss({ lines: subLines, keywords: board.keywords, label: board.label, duration: total }));
+  await writeFile(assFile, buildAss({ lines: subLines, keywords: board.keywords, label: board.label, duration: total, ...(board.subs || {}) }));
 
   // 6. one FFmpeg pass
-  await log("edit and mix");
+  await step("edit and mix");
   const args = ["-y", "-hide_banner", "-v", "error"];
   tl.forEach((x) => args.push("-i", x.clip));
   const voTl = tl.filter((x) => x.vo);
@@ -132,7 +139,7 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
     cur = out;
   }
   const assEsc = assFile.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
-  f.push(`[${cur}]eq=contrast=1.05:saturation=1.07:gamma=0.98,vignette=angle=PI/11,noise=alls=2:allf=t,subtitles=filename='${assEsc}':fontsdir='${FONTS}',format=yuv420p[vout]`);
+  f.push(`[${cur}]${GRADES[board.grade] || GRADES.film}subtitles=filename='${assEsc}':fontsdir='${FONTS}',format=yuv420p[vout]`);
   voTl.forEach((x, k) => { const ms = Math.round((x.start + lead) * 1000); f.push(`[${nV + k}:a]aresample=48000,pan=stereo|c0=c0|c1=c0,adelay=${ms}|${ms},apad=whole_dur=${total}[a${k}]`); });
   f.push(`${voTl.map((_, k) => `[a${k}]`).join("")}amix=inputs=${nA}:normalize=0,asplit=2[vo][vokey]`);
   f.push(`[${iMusic}:a]volume=${board.music?.gain ?? 0.42}[mus]`);
@@ -149,7 +156,11 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
   const thumb = path.join(outDir, `${board.id}.jpg`);
   await run(ffmpegPath(), ["-y", "-v", "error", "-ss", String(board.thumbAt ?? Math.min(total - 0.5, tl[0].dur * 0.85)), "-i", out, "-frames:v", "1", "-vf", "scale=720:-2", "-q:v", "3", thumb]);
   const pr = await probe(out);
+  const timing = {};
+  marks.forEach(([m, at], i) => { timing[m] = +((timing[m] || 0) + ((marks[i + 1]?.[1] ?? Date.now()) - at) / 1000).toFixed(1); });
+  timing.total = +((Date.now() - t0) / 1000).toFixed(1);
   const report = {
+    timing, lang, looks: [...new Set(board.scenes.map((x) => x.type))],
     id: board.id, title: board.title, label: board.label, reference: board.reference ?? null,
     file: path.basename(out), duration: total, probe: pr,
     scenes: tl.map((x) => ({ n: x.i + 1, type: x.s.type, start: x.start, dur: x.dur, transitionOut: x.transition, narration: x.vo ? { text: x.s.vo, spoken: x.vo.say, seconds: x.vo.dur, heardBack: x.vo.heard, wordErrorRate: x.vo.wer, letterErrorRate: x.vo.ler } : null })),

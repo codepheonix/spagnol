@@ -95,12 +95,12 @@ async function reflect(j: CreativeJob, state: "failed" | "cancelled", message: s
 export async function authenticateWorker(header: string | null): Promise<CreativeWorker> {
   const token = header?.startsWith("Bearer igw_") ? header.slice(7) : null;
   const w = token ? await prisma.creativeWorker.findUnique({ where: { tokenHash: sha(token) } }) : null;
-  if (!w || w.revokedAt) throw new AppError("This computer is not authorised.", 401, "worker_unauthorised");
+  if (!w || w.revokedAt) throw new AppError("This worker is not authorised.", 401, "worker_unauthorised");
   return w;
 }
 
 export const claimSchema = z.object({
-  /** What this computer can do right now. Empty is allowed: the worker is alive but can take nothing (its text model is not running, say). */
+  /** What this worker can do right now. Empty is allowed: the worker is alive but can take nothing (its text model is not running, say). */
   kinds: z.array(z.enum(["render", "analyse", "write", "design"])).max(4),
   stats: z.object({ cpu: z.number(), memUsedGb: z.number(), memTotalGb: z.number(), diskFreeGb: z.number().nullable(), platform: z.string().max(80), gpu: z.string().max(120).nullable(), version: z.string().max(20) }).partial().optional(),
 });

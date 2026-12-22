@@ -23,7 +23,9 @@ export function groupWords(words, { maxWords = 3, maxChars = 18 } = {}) {
   return groups;
 }
 
-export function buildAss({ lines, keywords = [], label, brand = "iGerald", duration, width = 1080, height = 1920, subBottom = 1510 }) {
+/** subBottom: where the words sit; size: their height; accent: the colour of the spoken word (RRGGBB); maxChars: letters on one line. */
+export function buildAss({ lines, keywords = [], label, brand = "iGerald", duration, width = 1080, height = 1920, subBottom = 1510, size = 92, accent = "B9AEFF", maxChars = 18 }) {
+  const acc = `&H00${accent.slice(4, 6)}${accent.slice(2, 4)}${accent.slice(0, 2)}&`.toUpperCase();
   const keys = new Set(keywords.map(norm));
   const head = `[Script Info]
 ScriptType: v4.00+
@@ -34,9 +36,9 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Sub,Poppins ExtraBold,92,&H00FFFFFF,&H00FFFFFF,&H00101014,&H96000000,0,0,0,0,100,100,0,0,1,7,4,2,60,60,${height - subBottom},1
+Style: Sub,Poppins ExtraBold,${size},&H00FFFFFF,&H00FFFFFF,&H00101014,&H96000000,0,0,0,0,100,100,0,0,1,7,4,2,60,60,${height - subBottom},1
 Style: Label,Poppins SemiBold,30,&H30FFFFFF,&H30FFFFFF,&H00000000,&H8C000000,0,0,0,0,100,100,0,0,3,9,0,7,46,46,62,1
-Style: Brand,Poppins ExtraBold,40,&H00FFAEB9,&H00FFAEB9,&H00101014,&H00000000,0,0,0,0,100,100,0,0,1,3,0,9,46,46,56,1
+Style: Brand,Poppins ExtraBold,40,${acc.slice(0, -1)},${acc.slice(0, -1)},&H00101014,&H00000000,0,0,0,0,100,100,0,0,1,3,0,9,46,46,56,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -45,7 +47,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   if (label) ev.push(`Dialogue: 2,${ts(0)},${ts(duration)},Label,,0,0,0,,${esc(label)}`);
   if (brand) ev.push(`Dialogue: 2,${ts(0)},${ts(duration)},Brand,,0,0,0,,${esc(brand)}`);
   for (const ln of lines) {
-    const groups = groupWords(ln.words);
+    const groups = groupWords(ln.words, { maxChars });
     groups.forEach((g, gi) => {
       const gStart = g[0].s, next = groups[gi + 1]?.[0].s;
       const gEnd = Math.min(next ?? g[g.length - 1].e + 0.35, (next ?? Infinity), g[g.length - 1].e + 0.6);
@@ -55,7 +57,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         const pop = wi === 0 ? "{\\fscx88\\fscy88\\t(0,90,\\fscx100\\fscy100)}" : "";
         const text = g.map((x, xi) => {
           const kw = keys.has(norm(x.w));
-          const col = xi === wi ? "\\c&H00FFAEB9&\\fscx106\\fscy106" : kw ? "\\c&H0066D1FF&" : "\\c&H00FFFFFF&";
+          const col = xi === wi ? `\\c${acc}\\fscx106\\fscy106` : kw ? "\\c&H0066D1FF&" : "\\c&H00FFFFFF&";
           return `{${col}}${esc(x.w)}{\\fscx100\\fscy100}`;
         }).join(" ");
         ev.push(`Dialogue: 1,${ts(s)},${ts(e)},Sub,,0,0,0,,${pop}${text}`);

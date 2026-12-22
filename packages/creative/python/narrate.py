@@ -25,17 +25,24 @@ UNITS = "zero uno due tre quattro cinque sei sette otto nove dieci undici dodici
 TENS = "venti trenta quaranta cinquanta sessanta settanta ottanta novanta".split()
 
 
-def in_words(text):
-    """Digits as Italian words (0 to 99): the listener writes "23 e 47" for "ventitré e quarantasette"."""
+EN_UNITS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+EN_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def in_words(text, lang="it"):
+    """Digits as words (0 to 99), and "0.6" as it is spoken: the listener writes "23" for "ventitré" and "29" for "twenty-nine"."""
     def one(m):
         n = int(m.group())
-        if n < 20:
-            return UNITS[n]
         if n > 99:
             return m.group()
+        if lang == "en":
+            return EN_UNITS[n] if n < 20 else EN_TENS[n // 10 - 2] + ("" if not n % 10 else " " + EN_UNITS[n % 10])
+        if n < 20:
+            return UNITS[n]
         t, u = TENS[n // 10 - 2], n % 10
         return t if not u else (t[:-1] if u in (1, 8) else t) + ("tré" if u == 3 else UNITS[u])
-    return re.sub(r"(?<![\w])\d{1,2}(?![\w])", one, text.replace(":", " e "))
+    text = re.sub(r"(\d)\s*[.,]\s*(\d)", r"\1 point \2" if lang == "en" else r"\1 virgola \2", text)
+    return re.sub(r"(?<![\w])\d{1,2}(?![\w])", one, text.replace(":", " e " if lang == "it" else " "))
 
 
 def tokens(text):
@@ -102,6 +109,10 @@ def to16k(path):
     return np.frombuffer(raw, np.float32)
 
 
+# The voice decides how the words are pronounced: a… American, b… British, i… Italian.
+KOKORO_LANG = {"a": "en-us", "b": "en-gb", "i": "it"}
+
+
 def main():
     job = json.load(sys.stdin)
     from kokoro_onnx import Kokoro
@@ -112,16 +123,18 @@ def main():
     os.makedirs(job["out_dir"], exist_ok=True)
     lex = job.get("lexicon", {})
     res = []
+    lang = job.get("lang", "it")
     for ln in job["lines"]:
         show = ln["show"]
         say = ln.get("say") or show
         for k, v in lex.items():
             say = re.sub(rf"\b{re.escape(k)}\b", v, say)
-        audio, _ = kok.create(say, voice=ln.get("voice") or job["voice"], speed=ln.get("speed") or job.get("speed", 1.0), lang="it")
+        voice = ln.get("voice") or job["voice"]
+        audio, _ = kok.create(say, voice=voice, speed=ln.get("speed") or job.get("speed", 1.0), lang=KOKORO_LANG.get(voice[:1], "it"))
         audio = trim(np.asarray(audio, np.float32))
         wav = os.path.join(job["out_dir"], f"{ln['id']}.wav")
         sf.write(wav, audio, SR)
-        segs, _ = whisper.transcribe(to16k(wav), language="it", beam_size=5, word_timestamps=True, vad_filter=False)
+        segs, _ = whisper.transcribe(to16k(wav), language=job.get("lang", "it"), beam_size=5, word_timestamps=True, vad_filter=False)
         heard = []
         for s in segs:
             for w in s.words or []:
@@ -133,7 +146,7 @@ def main():
         res.append({
             "id": ln["id"], "wav": wav, "dur": round(len(audio) / SR, 3), "say": say,
             "words": [{"w": t, "s": round(s, 3), "e": round(e, 3)} for t, s, e in on_show],
-            "heard": heard_text, "wer": round(wer(in_words(say), in_words(heard_text)), 3), "ler": round(letters(in_words(say), in_words(heard_text)), 3),
+            "heard": heard_text, "wer": round(wer(in_words(say, lang), in_words(heard_text, lang)), 3), "ler": round(letters(in_words(say, lang), in_words(heard_text, lang)), 3),
         })
     json.dump({"lines": res, "engine": {"tts": "kokoro-v1.0 (kokoro-onnx)", "voice": job["voice"], "check": f"faster-whisper {job.get('whisper', 'small')}"}}, sys.stdout, ensure_ascii=False)
 

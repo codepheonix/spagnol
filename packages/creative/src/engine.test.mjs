@@ -44,7 +44,7 @@ test("a clip is cut to the scene's length, and only a public https website is vi
   for (const u of ["http://igerald.it", "https://localhost", "https://192.168.1.1", "https://router"]) await assert.rejects(siteFrames(u, path.join(dir, "s"), { dur: 1 }), /public https/);
 });
 
-test("the local model is asked on this computer only, with the schema, and an older server gets its spelling", async () => {
+test("the local model is asked on the worker's own machine only, with the schema, and an older server gets its spelling", async () => {
   const seen = [];
   const srv = createServer((req, res) => { let b = ""; req.on("data", (d) => (b += d)); req.on("end", () => {
     const body = JSON.parse(b); seen.push(body);
@@ -61,7 +61,7 @@ test("the local model is asked on this computer only, with the schema, and an ol
     assert.deepEqual(r, { text: '{"variants":[]}', model: "test-model" });
     assert.equal(seen.length, 2); assert.deepEqual(seen[1].response_format, { type: "json_object", schema: { type: "object" } });
     assert.deepEqual(seen[0].messages.map((m) => m.role), ["system", "user"]);
-    for (const far of ["https://api.example.com/v1", "http://192.168.1.20:11434/v1", "http://127.0.0.1.evil.example/v1"]) { process.env.IGERALD_LLM_URL = far; await assert.rejects(askLocal({ system: "s", user: "u" }), /on this computer/); }
+    for (const far of ["https://api.example.com/v1", "http://192.168.1.20:11434/v1", "http://127.0.0.1.evil.example/v1"]) { process.env.IGERALD_LLM_URL = far; await assert.rejects(askLocal({ system: "s", user: "u" }), /on this machine/); }
   } finally { if (old === undefined) delete process.env.IGERALD_LLM_URL; else process.env.IGERALD_LLM_URL = old; srv.close(); }
 });
 
@@ -108,4 +108,20 @@ test("scene changes are found where they really are: hard cuts and a soft transi
   assert.equal(at.length, 4, `found ${at}`);
   [1.5, 3.0, 3.8, 5.8].forEach((t, i) => assert.ok(Math.abs(at[i] - t) < 0.35, `${at[i]} should be near ${t}`));
   assert.equal(report.observed.speech, null); assert.ok(report.structure.shots === 5);
+});
+
+test("frame fingerprints tell two different pictures apart and recognise the same one", async () => {
+  const { similarity } = await import("./similar.mjs");
+  const a = ["ffff0000ffff0000", "00ff00ff00ff00ff"], b = ["0000ffff0000ffff", "ff00ff00ff00ff00"];
+  assert.equal(similarity(a, a), 1);
+  assert.equal(similarity(a, b), 0);
+  assert.equal(similarity([], a), 0);
+});
+
+test("subtitles take their place, size and accent from the storyboard", async () => {
+  const { buildAss } = await import("./subtitles.mjs");
+  const ass = buildAss({ lines: [{ words: [{ w: "Three", s: 0, e: 0.4 }, { w: "models.", s: 0.4, e: 0.9 }] }], duration: 2, subBottom: 1800, size: 78, accent: "FF7A1A" });
+  assert.match(ass, /Style: Sub,Poppins ExtraBold,78,/);
+  assert.match(ass, /,60,60,120,1\n/);            // 1920 - 1800: the words sit in the band kept free for them
+  assert.match(ass, /\\c&H001A7AFF&/);            // the accent, written blue-green-red as the format wants
 });

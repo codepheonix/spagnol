@@ -23,7 +23,7 @@ interface Found { externalId: string; url: string; title: string; author: string
 const NAME: Record<string, string> = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook", upload: "Your file" };
 const num = (n: number | null | undefined) => (n === null || n === undefined ? "—" : new Intl.NumberFormat().format(n));
 const at = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
-const STATE: Record<string, string> = { saved: "Saved", queued: "Waiting for your computer", analysing: "Being analysed", analysed: "Analysed", failed: "Analysis failed" };
+const STATE: Record<string, string> = { saved: "Saved", queued: "Waiting for a worker", analysing: "Being analysed", analysed: "Analysed", failed: "Analysis failed" };
 
 /** Paste a link, or add a file you may use. */
 export function AddReference({ brandId }: { brandId: string }) {

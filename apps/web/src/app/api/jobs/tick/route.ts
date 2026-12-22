@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Serverless job runner. Call it from Vercel Cron or any external scheduler (cron-job.org, a
- * Mac launchd job, UptimeRobot...) with `Authorization: Bearer $CRON_SECRET`. It drains due jobs
+ * UptimeRobot...) with `Authorization: Bearer $CRON_SECRET`. It drains due jobs
  * for up to ~4 minutes. An always-on worker (apps/worker) does the same without needing a pinger.
  */
 async function tick(req: Request) {

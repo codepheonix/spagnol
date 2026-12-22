@@ -8,7 +8,7 @@ const DISCOVER_EXAMPLE = "Trova i 20 video più visti sul rifacimento dei siti w
 const TAGS = ["@language:italian", "@language:english", "@duration:15s", "@duration:30s", "@duration:45s", "@format:9:16", "@format:1:1", "@format:4:5", "@format:16:9", "@variants:1", "@variants:3", "@variants:5", "@platform:instagram", "@platform:tiktok", "@goal:leads", "@style:cinematic"];
 
 export interface StudioReference { id: string; title: string; seconds: number; shots: number }
-const PICTURES = [["local", "Free, on my computer", "My own clips, my website filmed live, and app-style demonstrations."], ["stock", "Stock footage", "Adds licensed clips from the free libraries set up on Footage."], ["local_ai", "Local AI clips", "Uses clips made by an AI video model on my own graphics card."], ["external_ai", "Paid AI clips", "Uses AI clips I bought on Footage. Making a video never buys one."], ["hybrid", "Everything I have", "My clips first, then AI clips, then stock."]] as const;
+const PICTURES = [["local", "No charge, on a worker", "My own clips, my website filmed live, and app-style demonstrations."], ["stock", "Stock footage", "Adds licensed clips from the free libraries set up on Footage."], ["local_ai", "Local AI clips", "Uses clips made by an AI video model on my own graphics card."], ["external_ai", "Paid AI clips", "Uses AI clips I bought on Footage. Making a video never buys one."], ["hybrid", "Everything I have", "My clips first, then AI clips, then stock."]] as const;
 type Pictures = (typeof PICTURES)[number][0];
 interface VariantLite { id: string; index: number; hook: string; status: string; error: string | null; mediaId: string | null; thumbnailMediaId: string | null }
 interface ProjectLite { id: string; prompt: string; status: string; error: string | null; createdAt: string; variants: VariantLite[] }
@@ -68,7 +68,7 @@ export function StudioComposer({ brandId, aiReady, aiLabel, aiFree, computer, yo
             </label>
           ))}
         </fieldset>
-        {mode !== "template" && computer !== "online" && <div className="msg" role="status">{computer === "none" ? <>These videos are filmed on your own computer. <a href="/computer">Set it up</a> first, or choose Quick text video.</> : <>Your computer is offline. The videos will wait and start when it is back. <a href="/computer">See its status</a></>}</div>}
+        {mode !== "template" && computer !== "online" && <div className="msg" role="status">{computer === "none" ? <>These videos are filmed on a worker. <a href="/computer">Set it up</a> first, or choose Quick text video.</> : <>No worker is online. The videos will wait and start when it is back. <a href="/computer">See its status</a></>}</div>}
         {mode !== "template" && <div style={{ marginBottom: 12 }}>
           <label htmlFor="studio-pictures">Where the pictures come from</label>
           <select id="studio-pictures" value={pictures} onChange={(e) => setPictures(e.target.value as Pictures)}>{PICTURES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>

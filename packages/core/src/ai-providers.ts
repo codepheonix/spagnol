@@ -3,7 +3,7 @@
  *   - anthropic:  a Claude API key (sk-ant-…), called through Anthropic's Messages API.
  *   - openrouter: an OpenRouter key (sk-or-…), hundreds of models, open and closed.
  *   - openai:     an OpenAI API key (sk-proj-…). A ChatGPT subscription is not API access.
- *   - local:      a model server on the owner's own computer (Ollama, llama.cpp, LM Studio). The
+ *   - local:      a model server next to a worker (Ollama, llama.cpp, LM Studio). The
  *                 hosted app cannot reach it, so the local worker asks it and sends the text back.
  *   - custom:     any OpenAI-compatible server (Together, Groq, DeepInfra, Featherless, a model
  *                 server of your own, …) at an https address you give, with its key.
@@ -129,9 +129,15 @@ function rejectsTemperature(data: unknown): boolean {
 }
 
 /** One chat turn: a system instruction and a user message, text back. */
-export async function complete(cfg: AiConfig, input: { system: string; user: string; maxTokens?: number; temperature?: number; timeoutMs?: number }): Promise<string> {
+export interface Completion { text: string; inputTokens: number | null; outputTokens: number | null }
+type Usage = { usage?: { input_tokens?: number; output_tokens?: number; prompt_tokens?: number; completion_tokens?: number } };
+const used = (d: unknown) => { const u = (d as Usage | null)?.usage; return { inputTokens: u?.input_tokens ?? u?.prompt_tokens ?? null, outputTokens: u?.output_tokens ?? u?.completion_tokens ?? null }; };
+/** The answer only. */
+export async function complete(cfg: AiConfig, input: { system: string; user: string; maxTokens?: number; temperature?: number; timeoutMs?: number }): Promise<string> { return (await completeDetailed(cfg, input)).text; }
+/** The answer and the tokens the provider says it counted (null when it does not say). */
+export async function completeDetailed(cfg: AiConfig, input: { system: string; user: string; maxTokens?: number; temperature?: number; timeoutMs?: number }): Promise<Completion> {
   if (!cfg.model) throw new AppError("Choose a model in Settings → AI.", 412, "ai_model_missing");
-  if (cfg.provider === "local") throw new AppError("The local model runs on your own computer and only writes video plans for now. Choose another provider for this.", 412, "ai_local_only");
+  if (cfg.provider === "local") throw new AppError("A worker's model answers through the job queue and only writes video plans and campaigns for now. Choose another provider for this.", 412, "ai_local_only");
   const maxTokens = input.maxTokens ?? 800;
   if (cfg.provider === "anthropic") {
     // Newer Claude models refuse `temperature`; send it only when a caller asks for one, and drop it if refused.
@@ -153,7 +159,7 @@ export async function complete(cfg: AiConfig, input: { system: string; user: str
       text = claudeText(r.data);
     }
     if (!text) throw new AppError(r.data?.stop_reason === "max_tokens" ? "The model spent its whole token allowance thinking and wrote no answer. Try again, or pick a lighter model." : `The model returned no text${r.data?.stop_reason ? ` (stopped: ${r.data.stop_reason})` : ""}.`, 502, "ai_empty");
-    return text;
+    return { text, ...used(r.data) };
   }
   const oBody: Record<string, unknown> = { model: cfg.model, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }], temperature: input.temperature ?? 0.7, ...(cfg.provider === "openai" ? { max_completion_tokens: maxTokens + 4096 } : { max_tokens: maxTokens }) }; // OpenAI counts thinking inside its limit
   let r = await call<{ choices?: Array<{ message?: { content?: string } }> }>(cfg, "/chat/completions", { method: "POST", json: oBody, timeoutMs: input.timeoutMs });
@@ -164,7 +170,7 @@ export async function complete(cfg: AiConfig, input: { system: string; user: str
   if (r.status !== 200) throw providerError(r.status, r.data);
   const text = r.data?.choices?.[0]?.message?.content?.trim();
   if (!text) throw new AppError("The model returned no text.", 502, "ai_empty");
-  return text;
+  return { text, ...used(r.data) };
 }
 
 export interface ResearchSource { title: string; url: string }

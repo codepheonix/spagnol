@@ -1,5 +1,5 @@
 /**
- * Always-on worker: polls the Postgres job queue. Run it on any Node host (your Mac, a VPS,
+ * Always-on worker: polls the Postgres job queue. Run it on any Node host (a container, a VPS,
  * Railway/Fly/Render) with the same DATABASE_URL as the web app. Safe to run several copies.
  */
 import "dotenv/config";

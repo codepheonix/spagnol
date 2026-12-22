@@ -13,18 +13,20 @@ import { AppError } from "./connections";
 import { audit, notify } from "./audit";
 import { enqueue } from "./queue";
 import { getAiConfig } from "./settings";
-import { AI_PROVIDERS, complete, type AiConfig } from "./ai-providers";
+import { AI_PROVIDERS, type AiConfig } from "./ai-providers";
 import { jsonBlocks } from "./brain";
 import { plain } from "./beats";
 import { AGENTS, AGENT_PLATFORMS, FORMATS, FORMAT_IDS, LEADS_MIX, OBJECTIVES, OBJECTIVE_IDS, capabilityMatrix, objectiveOf, type AgentPlatform, type FormatId, type ObjectiveId } from "./agents";
 import { facts, knowledgeBrief, type Facts } from "./knowledge";
 import { REJECT_REASONS, recall, rejectReasonSchema, remember } from "./memory";
 import { feedSchema, pillarFit, researchForPlan, runResearch } from "./trends";
+import { sourceSchema } from "./discovery";
+import { completeRouted, routeFor, type Routed } from "./routing";
 import { backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
 import { diversityReport, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
 
 const J = (v: unknown) => v as Prisma.InputJsonValue;
-export const MODEL_ROLES = { research: "Research", strategy: "Strategic planning", creative: "Creative direction", writing: "Professional writing", italian_review: "Italian language review", qa: "Quality assurance", video_understanding: "Video understanding", image: "Image generation", video: "Video generation", voice: "Voice synthesis" } as const;
+export const MODEL_ROLES = { research: "Research", trends: "Trend discovery", video_understanding: "Video understanding", strategy: "Strategic planning", creative: "Creative direction", writing: "Scriptwriting", image: "Image generation", video: "Video generation", voice: "Voice generation", translation: "Translation", italian_review: "Italian language review", qa: "Quality control" } as const;
 export type ModelRole = keyof typeof MODEL_ROLES;
 
 export const autopilotSchema = z.object({
@@ -45,7 +47,15 @@ export const autopilotSchema = z.object({
   hours: z.object({ from: z.string().regex(/^\d\d:\d\d$/), to: z.string().regex(/^\d\d:\d\d$/) }).default({ from: "09:00", to: "19:00" }),
   objectives: z.record(z.string(), z.object({ objective: z.enum(OBJECTIVE_IDS), mix: z.record(z.string(), z.number().min(0).max(100)).optional(), accounts: z.record(z.string(), z.object({ objective: z.enum(OBJECTIVE_IDS) })).optional() })).default({}),
   feeds: z.array(feedSchema).max(20).default([]),
-  routes: z.record(z.string(), z.object({ provider: z.enum(["default", "local"]), model: z.string().trim().max(120) })).default({}),
+  /** Which model does each job. "default" is the provider chosen in Settings; "local" is a model served by a worker. Fallbacks are tried in order when the first choice fails or would pass the limit. */
+  routes: z.record(z.string(), z.object({ provider: z.enum(["default", ...AI_PROVIDERS] as [string, ...string[]]), model: z.string().trim().max(120), fallbacks: z.array(z.object({ provider: z.enum(AI_PROVIDERS as [string, ...string[]]), model: z.string().trim().min(1).max(120) })).max(3).default([]) })).default({}),
+  /** May a job fall back from a free model to a paid one? Off unless the owner says so. */
+  paidFallback: z.boolean().default(false),
+  /** Discovery sources (see discovery.ts), the editorial mix in per cent, the running series and how far automation may go (0 research only … 4 publish approved categories). */
+  sources: z.array(sourceSchema).max(40).default([]),
+  mix: z.object({ tutorial: z.number().min(0).max(100), experiment: z.number().min(0).max(100), demo: z.number().min(0).max(100), news: z.number().min(0).max(100), commercial: z.number().min(0).max(100) }).default({ tutorial: 40, experiment: 20, demo: 15, news: 15, commercial: 10 }),
+  series: z.array(z.string().trim().min(2).max(60)).max(20).default([]),
+  level: z.number().int().min(0).max(4).default(2),
 });
 export type Autopilot = z.infer<typeof autopilotSchema>;
 /** Kept beside the settings and never taken from a form: when full autopilot was switched on, and when everything was stopped. */
@@ -85,16 +95,8 @@ export async function stopAutopilot(userId: string, brandId: string) {
 }
 
 // ---------- which model does what ----------
-export async function modelFor(role: ModelRole, a: Autopilot): Promise<AiConfig> {
-  const base = await getAiConfig();
-  if (!base) throw new AppError("Choose an AI provider in Settings first.", 412, "ai_not_configured");
-  const r = a.routes[role], cfg: AiConfig = !r ? base : r.provider === "local" ? { provider: "local", apiKey: "", baseUrl: "", model: r.model || base.model } : { ...base, model: r.model || base.model };
-  if (cfg.provider !== "local") {
-    if (a.maxSpendUsd <= 0) throw new AppError("Autopilot's spending limit is $0, so it may only use the model on your computer. Choose that model in Settings, or raise the limit in Autopilot.", 412, "autopilot_no_budget");
-    if (!a.providers.includes(cfg.provider)) throw new AppError(`"${cfg.provider}" is not among the AI providers you approved for Autopilot.`, 412, "autopilot_provider");
-  }
-  return cfg;
-}
+/** The model a role starts with. A cloud provider needs the owner's approval and room under the monthly limit; a worker's model needs neither. */
+export async function modelFor(role: ModelRole, a: Autopilot, brandId?: string): Promise<Routed> { return routeFor(role, a, brandId); }
 
 // ---------- answers ----------
 type Answers = Record<string, { text: string; model: string; at: string; ms?: number }>;
@@ -109,10 +111,13 @@ async function ask(c: Campaign, cfg: AiConfig, step: string, q: Ask): Promise<st
     if (!(await prisma.creativeJob.findFirst({ where: { campaignId: c.id, kind: "write", status: { in: ["queued", "running"] }, payload: { path: ["step"], equals: step } } }))) await enqueueCreative({ ownerId: c.createdById, brandId: c.brandId, kind: "write", campaignId: c.id, payload: { step, model: cfg.model, ...q } });
     return null;
   }
-  const t = Date.now(), text = await complete(cfg, { system: q.system, user: q.user, maxTokens: q.maxTokens, timeoutMs: 200_000 });
-  await putAnswer(c.id, step, { text, model: `${cfg.provider}: ${cfg.model}`, at: new Date().toISOString(), ms: Date.now() - t });
-  (c.answers as unknown as Answers)[step] = { text, model: `${cfg.provider}: ${cfg.model}`, at: "" };
-  return text;
+  // A cloud model answers from the server: fallback, the monthly limit and the cost record are handled by the router.
+  const t = Date.now(), routed = "chain" in cfg ? (cfg as Routed) : { ...cfg, role: step.split(":")[0]!, chain: [cfg] };
+  const r = await completeRouted(c.brandId, routed, autopilotOf(await prisma.brand.findUniqueOrThrow({ where: { id: c.brandId }, select: { settings: true } })), { system: q.system, user: q.user, maxTokens: q.maxTokens, timeoutMs: 200_000 }, c.id);
+  const by = `${r.provider}: ${r.model}`;
+  await putAnswer(c.id, step, { text: r.text, model: by, at: new Date().toISOString(), ms: Date.now() - t });
+  (c.answers as unknown as Answers)[step] = { text: r.text, model: by, at: "" };
+  return r.text;
 }
 export async function saveCampaignAnswer(campaignId: string, step: string, text: string, model: string, ms: number) {
   await putAnswer(campaignId, step, { text: text.slice(0, 100_000), model: `local: ${model}`.slice(0, 200), at: new Date().toISOString(), ms });
@@ -206,7 +211,7 @@ export function contentShape(format: FormatId, brief: Brief, clips: Clip[]): { s
 }
 
 /** Every word of a piece in reading order, and the parts the checks look at. */
-export function pieceOf(format: FormatId, content: unknown): Pick<QcInput, "text" | "opening" | "cta" | "hashtags" | "posts"> & { caption: string; scenes: string[]; footage: string[] } {
+export function pieceOf(format: FormatId, content: unknown): Pick<QcInput, "text" | "opening" | "cta" | "hashtags" | "posts" | "title" | "bodyPages"> & { caption: string; scenes: string[]; footage: string[] } {
   const c = content as never, none = { caption: "", scenes: [] as string[], footage: [] as string[] };
   if (format === "text_post") { const x = c as z.infer<typeof CONTENT.text_post>; return { ...none, text: [x.hook, x.body, x.cta].join("\n\n"), opening: x.hook, cta: x.cta, hashtags: x.hashtags, caption: x.body }; }
   if (format === "image_post") { const x = c as z.infer<typeof CONTENT.image_post>; return { ...none, text: [x.headline, x.sub, x.body, x.cta].join("\n\n"), opening: x.headline, cta: x.cta, hashtags: x.hashtags, caption: x.body }; }
@@ -215,7 +220,7 @@ export function pieceOf(format: FormatId, content: unknown): Pick<QcInput, "text
   if (format === "poll") { const x = c as z.infer<typeof CONTENT.poll>; return { ...none, text: [x.question, ...x.options, x.context].join("\n"), opening: x.question, cta: "", hashtags: [] }; }
   if (format === "story") { const x = c as z.infer<typeof CONTENT.story>; return { ...none, text: x.slides.flatMap((s) => [s.heading, s.text]).join("\n"), opening: x.slides[0]!.heading, cta: "", hashtags: [] }; }
   if (format === "thumbnail") { const x = c as z.infer<typeof CONTENT.thumbnail>; return { ...none, text: `${x.headline}\n${x.sub}`, opening: x.headline, cta: "", hashtags: [] }; }
-  if (format === "carousel" || format === "pdf_carousel") { const x = c as z.infer<typeof carouselContent>; return { ...none, text: [x.cover.heading, x.cover.sub, ...x.pages.flatMap((p) => [p.heading, p.text, ...p.items]), x.closing.heading, x.closing.text, x.closing.action, x.caption].join("\n"), opening: x.cover.heading, cta: x.closing.action, hashtags: x.hashtags, caption: x.caption, scenes: x.pages.map((p) => p.visual) }; }
+  if (format === "carousel" || format === "pdf_carousel") { const x = c as z.infer<typeof carouselContent>; return { ...none, text: [x.cover.heading, x.cover.sub, ...x.pages.flatMap((p) => [p.heading, p.text, ...p.items]), x.closing.heading, x.closing.text, x.closing.action, x.caption].join("\n"), opening: x.cover.heading, cta: x.closing.action, hashtags: x.hashtags, caption: x.caption, title: `${x.title} ${x.cover.heading}`, bodyPages: x.pages.length, scenes: x.pages.map((p) => p.visual) }; }
   const x = c as z.infer<typeof videoContent>;
   return { text: [x.hook.say, ...x.body.flatMap((b) => [b.say, ...(b.labels ?? [])]), x.end.say, x.end.line, x.end.button, x.caption].join("\n"), opening: x.hook.say, cta: `${x.end.line} ${x.end.button}`, hashtags: x.hashtags, caption: x.caption, scenes: [x.hook.beat, ...x.body.map((b) => b.beat)], footage: [x.hook.clip, ...x.body.map((b) => b.clip)].filter((v): v is string => Boolean(v) && v !== "none") };
 }
@@ -381,7 +386,7 @@ export async function startCampaign(userId: string, brandId: string, instruction
   if (a.paused) throw new AppError("Autopilot is stopped. Resume it in Autopilot before starting a campaign.", 409, "autopilot_stopped");
   if (!a.slots.length) throw new AppError("Add the pieces you want each week in Autopilot first (one line per piece).", 412, "autopilot_no_slots");
   if (await prisma.campaign.findFirst({ where: { brandId, status: { in: ["planning", "writing", "producing"] } } })) throw new AppError("A campaign is already being prepared for this workspace.", 409, "campaign_running");
-  const cfg = await modelFor("strategy", a);
+  const cfg = await modelFor("strategy", a, brandId);
   const now = new Date(), monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ((8 - now.getUTCDay()) % 7 || 7)));
   const c = await prisma.campaign.create({ data: { brandId, createdById: userId, instruction, trigger, weekOf: monday, config: J({ autopilot: a }), aiProvider: cfg.provider, aiModel: cfg.model } });
   await audit({ actorUserId: userId, brandId, action: "campaign.start", targetType: "Campaign", targetId: c.id, details: { slots: a.slots.length, trigger } });
@@ -413,7 +418,7 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
     }
     // 2. The plan.
     if (!c.items.length) {
-      const strategist = await modelFor("strategy", a), req = planRequest(c, w, await knowledgeBrief(c.brandId, c.instruction, 2600), await performanceNotes(c.brandId));
+      const strategist = await modelFor("strategy", a, c.brandId), req = planRequest(c, w, await knowledgeBrief(c.brandId, c.instruction, 2600), await performanceNotes(c.brandId));
       const first = await ask(c, strategist, "plan", req); if (first === null) return { waiting: "plan" };
       let judged: ReturnType<typeof judgePlan>;
       try { judged = judgePlan(parseJson(first), a, req.slots, w.facts); }
@@ -453,7 +458,7 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
       return { planned: items.length };
     }
     // 3. One piece at a time: write, check, correct once, produce.
-    const writer = await modelFor("writing", a);
+    const writer = await modelFor("writing", a, c.brandId);
     for (const item of c.items.filter((i) => i.status === "planned" || i.status === "writing")) {
       const brief = item.brief as unknown as Brief, req = writeRequest(item, w, await knowledgeBrief(c.brandId, `${brief.subject} ${brief.angle}`, 1800)), key = `item${item.index + 1}`;
       if (item.status === "planned") await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "writing" } });
@@ -515,7 +520,7 @@ async function produce(c: Campaign & { brand: Brand }, item: CampaignItem, conte
 }
 
 const SIZE: Record<string, [number, number]> = { carousel: [1080, 1350], pdf_carousel: [1080, 1350], image_post: [1080, 1080], story: [1080, 1920], thumbnail: [1280, 720] };
-const THEME: Record<string, string> = { instagram: "ink", linkedin: "paper", facebook: "warm", youtube: "ink", tiktok: "ink", x: "paper" };
+const THEME: Record<string, string> = { instagram: "ink", linkedin: "ink", facebook: "warm", youtube: "ink", tiktok: "ink", x: "paper" };
 /** What the design renderer needs: the slides, the size, and the workspace's own name and colours. */
 export function designPayload(brand: Pick<Brand, "name" | "websiteUrl" | "color">, item: Pick<CampaignItem, "format" | "platform" | "language">, content: unknown, f: Pick<Facts, "colours">) {
   const format = item.format as FormatId, site = brand.websiteUrl ? new URL(brand.websiteUrl).host.replace(/^www\./, "") : "";

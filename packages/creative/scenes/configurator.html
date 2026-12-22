@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3D configurator: an original demo chair</title>
+<style>
+  :root { --ink: #17191c; --soft: #6d6f73; --sheet: #fbfaf7; --chip: #eceae4; --accent: #ff7a1a; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: #d9dcd8; color: var(--ink); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  body.evening { background: #1b1820; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; display: block; }
+  canvas:active { cursor: grabbing; }
+  .note { position: fixed; left: 16px; top: 16px; background: rgba(255,255,255,.72); padding: 8px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; max-width: calc(100% - 32px); }
+  body.evening .note { background: rgba(0,0,0,.45); color: #f3efe8; }
+  .sheet { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); margin: 0 auto; max-width: 520px; background: var(--sheet); border-radius: 24px; padding: 18px 20px 20px; box-shadow: 0 18px 50px rgba(30,28,24,.22); }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+  legend { font-weight: 700; font-size: 16px; padding: 0; margin-bottom: 10px; }
+  legend span { color: var(--soft); font-weight: 500; margin-left: 8px; }
+  .sw { display: flex; gap: 14px; flex-wrap: wrap; }
+  .sw button { width: 44px; height: 44px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.14); outline: 0 solid var(--ink); outline-offset: 4px; cursor: pointer; }
+  .sw button[aria-pressed="true"] { outline-width: 3px; }
+  .tg { display: flex; gap: 10px; flex-wrap: wrap; }
+  .tg button { flex: 1 1 120px; height: 46px; border-radius: 23px; border: 0; background: var(--chip); color: #55585d; font: 600 15px/1 inherit; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 0 14px; white-space: nowrap; }
+  .tg button::before { content: ""; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px #c9c7c1; flex: none; }
+  .tg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .tg button[aria-pressed="true"]::before { background: var(--accent); box-shadow: none; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .fail { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+  @media (max-height: 620px) { .sheet { padding: 12px 16px 14px; } fieldset { margin-bottom: 10px; } .sw button { width: 38px; height: 38px; } }
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="A lounge chair in 3D. Drag to turn it, pinch or scroll to zoom."></canvas>
+<p class="note">An original demo product, built in code. Drag to turn it.</p>
+<p class="fail" id="fail">This browser could not start 3D graphics, so the chair cannot be shown here.</p>
+<form class="sheet" id="sheet" aria-label="Configure the chair">
+  <fieldset><legend>Fabric <span id="n-fabric"></span></legend><div class="sw" id="fabric"></div></fieldset>
+  <fieldset><legend>Legs <span id="n-legs"></span></legend><div class="sw" id="legs"></div></fieldset>
+  <div class="tg"><button type="button" data-k="arms">Armrests</button><button type="button" data-k="stool">Footstool</button><button type="button" data-k="light">Evening light</button></div>
+</form>
+<script type="module">
+import { createConfigurator, OPTIONS, START } from "./config3d.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+const canvas = document.getElementById("view"), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let cfg;
+try { cfg = createConfigurator(canvas, { width: innerWidth, height: innerHeight, pixelRatio: Math.min(devicePixelRatio, 2), shadow: 1024 }); }
+catch { document.getElementById("fail").style.display = "flex"; document.getElementById("sheet").hidden = true; throw new Error("no 3D"); }
+const state = { ...START }, shown = Object.fromEntries(Object.keys(START).map((k) => [k, [START[k], START[k], 1]]));
+const controls = new OrbitControls(cfg.camera, canvas);
+Object.assign(controls, { enablePan: false, enableDamping: !calm, minDistance: 1.4, maxDistance: 7, maxPolarAngle: Math.PI / 2 - 0.05 });
+const frame = () => { const tall = innerHeight > innerWidth; controls.target.set(0, tall ? 0.15 : 0.42, 0.2); cfg.camera.position.set(2.6, tall ? 1.5 : 1.7, tall ? 4.4 : 3.6); cfg.resize(innerWidth, innerHeight); controls.update(); };
+frame(); addEventListener("resize", frame);
+const off = { arms: "off", stool: "off", light: "day" }, on = { arms: "on", stool: "on", light: "evening" };
+function paint() {
+  for (const k of ["fabric", "legs"]) { document.getElementById(`n-${k}`).textContent = OPTIONS[k][state[k]][0]; document.querySelectorAll(`#${k} button`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === state[k]))); }
+  document.querySelectorAll(".tg button").forEach((b) => b.setAttribute("aria-pressed", String(state[b.dataset.k] === on[b.dataset.k])));
+  document.body.classList.toggle("evening", state.light === "evening");
+}
+function set(k, v) { if (state[k] === v) return; shown[k] = [state[k], v, calm ? 1 : 0]; state[k] = v; paint(); }
+for (const k of ["fabric", "legs"]) for (const [id, o] of Object.entries(OPTIONS[k])) { const b = document.createElement("button"); b.type = "button"; b.dataset.v = id; b.style.background = o[1]; b.setAttribute("aria-label", o[0]); b.onclick = () => set(k, id); document.getElementById(k).appendChild(b); }
+document.querySelectorAll(".tg button").forEach((b) => { b.onclick = () => set(b.dataset.k, state[b.dataset.k] === on[b.dataset.k] ? off[b.dataset.k] : on[b.dataset.k]); });
+paint();
+let last = performance.now();
+(function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const pose = {};
+  for (const k in shown) { const s = shown[k]; s[2] = Math.min(1, s[2] + dt / 0.6); const e = s[2] < 0.5 ? 4 * s[2] ** 3 : 1 - (-2 * s[2] + 2) ** 3 / 2; pose[k] = [s[0], s[1], e]; }
+  cfg.pose(pose); controls.update(); cfg.render(); requestAnimationFrame(loop);
+})(last);
+</script>
+</body>
+</html>

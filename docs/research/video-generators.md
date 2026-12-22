@@ -38,7 +38,7 @@ $3.60 (Runway Gen-4.5) or $4.71 (Kling 4.0 at 720p) at the prices above.
 
 | Model | Licence | Hardware | Status here |
 |---|---|---|---|
-| Wan 2.2 (through ComfyUI) | Apache-2.0 | a graphics card with 8 to 24 GB of memory depending on the variant; AMD documents it on Ryzen AI Max+ | not run: the build machine has 2 processor cores and no graphics card |
+| Wan 2.2 (through ComfyUI) | Apache-2.0 | a graphics card with 8 to 24 GB of memory depending on the variant | not run: the build machine has 2 processor cores and no graphics card |
 | LTX-Video 2.x (through ComfyUI) | free for commercial use below $10M yearly revenue; a paid licence above | a graphics card, 12 GB or more recommended | not run, same reason |
 | ComfyUI | GPL-3.0 (run as a separate program; no code is copied into iGerald) | as the model needs | adapter **not built yet**: it would send the owner's exported workflow to `POST /prompt`, wait on `GET /history/{id}` and fetch the file from `GET /view` |
 

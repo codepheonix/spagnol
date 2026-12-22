@@ -37,7 +37,7 @@ Source of truth for the master prompt (v1.0). States: **Done** (built and tested
 | Facebook discovery | Not possible | No official search for other pages' Reels was found; the page says so |
 | Performance score | Done, own figures only | YouTube's policies forbid derived metrics from its data |
 | "Find the 20 best … and make three" (one request) | Partial | Built; needs the YouTube key and an AI key; the whole request has not been run with real ones |
-| Local worker: queue, pause, cancel, retry, progress, resources, offline recovery | **Done** | Tested on Linux without a graphics card; **not run on the BOSGAME** |
+| Local worker: queue, pause, cancel, retry, progress, resources, offline recovery | **Done** | Tested on Linux without a graphics card |
 | Rehearsal publishing | **Done** | Every step except the send |
 | Real footage of people and places, stock, uploaded clips | See Update 003 | |
 | Local AI video models | Not started | Evaluated only |

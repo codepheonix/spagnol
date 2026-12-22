@@ -271,3 +271,71 @@ body { font-family: "Hanken", "DejaVu Sans", sans-serif; color: #fff; -webkit-fo
 .da { height: 66px; display: grid; place-items: center; color: var(--titan-2); transform-origin: top; }
 .da svg { height: 100%; }
 .clipwin { border-radius: 26px; overflow: hidden; z-index: 2; box-shadow: 0 40px 120px rgba(0, 0, 0, .6), 0 0 0 2px rgba(255, 255, 255, .14); }
+
+/* ---------- Formats that fill the frame themselves (lab.js) ---------- */
+body[data-look="studio"] { background: #dfe2de; } body[data-look="terminal"] { background: #0d1114; } body[data-look="paper"] { background: #f4f5f1; }
+.lab-finger { position: absolute; left: 0; top: 0; width: 92px; height: 92px; border-radius: 50%; background: rgba(255,255,255,.55); border: 4px solid rgba(20,22,26,.75); box-shadow: 0 10px 30px rgba(0,0,0,.25); opacity: 0; z-index: 9; }
+
+/* Studio: the product is the picture; the controls are a quiet sheet under it */
+.lab-studio { position: absolute; inset: 0; color: #17191c; }
+.lab-studio canvas { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+.lab-badge { position: absolute; left: 54px; top: 150px; font: 600 30px/1.2 "Hanken"; color: #17191c; background: rgba(255,255,255,.7); padding: 12px 22px; border-radius: 12px; }
+.lab-studio.dark .lab-badge { color: #f3efe8; background: rgba(0,0,0,.45); }
+.lab-panel { position: absolute; left: 40px; right: 40px; top: 1340px; height: 520px; background: #fbfaf7; border-radius: 44px; box-shadow: 0 30px 80px rgba(30,28,24,.22); padding: 44px 50px 0; }
+.lab-panel .row { position: relative; height: 162px; }
+.lab-panel h6 { font: 700 34px/1 "Bricolage"; display: inline-block; }
+.lab-panel b { font: 500 32px/1 "Hanken"; color: #6d6f73; margin-left: 18px; }
+.lab-panel .sw { position: absolute; left: 60px; top: 50px; display: flex; gap: 38px; }
+.lab-panel .sw i { width: 96px; height: 96px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(0,0,0,.12); outline: 0 solid #17191c; outline-offset: 7px; }
+.lab-panel .sw i.on { outline-width: 5px; }
+.lab-panel .tg { display: flex; gap: 22px; margin-top: 6px; }
+.lab-panel .tg span { flex: 1; height: 92px; border-radius: 46px; background: #eceae4; font: 600 28px/92px "Hanken"; padding-left: 78px; position: relative; white-space: nowrap; color: #55585d; }
+.lab-panel .tg em { position: absolute; left: 22px; top: 23px; width: 46px; height: 46px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 3px #c9c7c1; }
+.lab-panel .tg span.on { background: #17191c; color: #fff; } .lab-panel .tg span.on em { background: #ff7a1a; box-shadow: none; }
+
+/* Terminal: recorded runs, one window per model */
+.lab-term, .lab-chart { position: absolute; inset: 0; color: #e8ecef; padding: 0 44px; }
+.lab-term h2, .lab-chart h2 { position: absolute; left: 48px; right: 48px; top: 140px; font: 800 62px/1.04 "Bricolage"; letter-spacing: -1px; }
+.lab-term .sub, .lab-chart .sub { position: absolute; left: 50px; top: 276px; font: 500 30px/1 "Hanken"; color: #93a0aa; }
+.lab-term .foot, .lab-chart .foot { position: absolute; left: 50px; right: 50px; bottom: 96px; font: 500 26px/1.3 "Hanken"; color: #7d8a94; }
+.lab-term .pane { position: absolute; left: 44px; right: 44px; background: #161c21; border-radius: 26px; overflow: hidden; box-shadow: inset 0 0 0 2px #232c33; }
+.lab-term .bar { height: 76px; background: #1d252b; display: flex; align-items: center; padding: 0 26px; gap: 16px; border-bottom: 4px solid var(--c); }
+.lab-term .bar i { width: 22px; height: 22px; border-radius: 50%; background: var(--c); }
+.lab-term .bar b { font: 700 34px/1 "Bricolage"; } .lab-term .bar span { font: 500 26px/1 "Hanken"; color: #93a0aa; }
+.lab-term .bar em { margin-left: auto; font: 400 28px/1 "DejaVu Sans Mono", monospace; font-style: normal; color: #93a0aa; }
+.lab-term .body { position: absolute; left: 0; right: 0; top: 80px; bottom: 0; padding: 22px 28px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+.lab-term .pane:has(.meter) .body { right: 250px; }
+.lab-term .txt { font: 400 29px/1.42 "DejaVu Sans Mono", monospace; white-space: pre-wrap; word-break: break-word; color: #d5dde3; }
+.lab-term .txt .cmd { color: var(--c); } .lab-term .txt .tool { color: #ffb547; } .lab-term .txt .out { color: #8fa1ad; } .lab-term .txt .ok { color: #3ddc97; } .lab-term .txt .dim { color: #62717c; }
+.lab-term .cur { display: inline-block; width: 16px; height: 32px; background: var(--c); vertical-align: -5px; margin-left: 3px; }
+.lab-term .meter { position: absolute; right: 0; top: 80px; bottom: 0; width: 250px; border-left: 2px solid #232c33; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.lab-term .meter strong { font: 800 104px/1 "Bricolage"; color: var(--c); letter-spacing: -3px; }
+.lab-term .meter small { font: 500 24px/1.2 "Hanken"; color: #93a0aa; margin-top: 10px; text-align: center; }
+.lab-term .pane.idle .meter strong { color: #4b5964; }
+.lab-term .note { position: absolute; right: 30px; max-width: 620px; background: #ff7a1a; color: #14100b; font: 700 34px/1.15 "Hanken"; padding: 18px 26px; border-radius: 18px 18px 4px 18px; box-shadow: 0 14px 40px rgba(0,0,0,.45); opacity: 0; z-index: 5; }
+
+.lab-chart .bars { position: absolute; left: 48px; right: 48px; top: 420px; }
+.lab-chart .bar { margin-bottom: 76px; opacity: 0; }
+.lab-chart .lab b { font: 700 46px/1 "Bricolage"; } .lab-chart .lab span { font: 500 28px/1 "Hanken"; color: #93a0aa; margin-left: 18px; }
+.lab-chart .track { height: 74px; margin-top: 20px; background: #161c21; border-radius: 14px; overflow: hidden; }
+.lab-chart .track i { display: block; height: 100%; background: var(--c); border-radius: 14px; }
+.lab-chart .val { margin-top: 14px; } .lab-chart .val strong { font: 800 96px/1 "Bricolage"; color: var(--c); letter-spacing: -2px; }
+.lab-chart .val small { font: 500 34px/1 "Hanken"; color: #93a0aa; margin-left: 14px; }
+
+/* Paper: marker on a whiteboard */
+.lab-paper { position: absolute; inset: 0; color: #1b2a4a; background-image: radial-gradient(#c9cfd6 2px, transparent 2.5px); background-size: 54px 54px; }
+.lab-paper h2 { position: absolute; left: 60px; right: 60px; top: 150px; font: 800 66px/1.05 "Bricolage"; letter-spacing: -1px; }
+.lab-paper svg { position: absolute; inset: 0; }
+.lab-paper .nd { stroke: #1b2a4a; stroke-width: 7; fill: #fff; } .lab-paper .nd.ac { stroke: #e0452c; fill: #fff3ee; }
+.lab-paper .lk, .lab-paper .hd { stroke: #1b2a4a; stroke-width: 6; }
+.lab-paper .nt { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 22px; }
+.lab-paper .nt b { font: 700 44px/1.1 "Bricolage"; } .lab-paper .nt span { font: 500 28px/1.2 "Hanken"; color: #51607c; margin-top: 8px; }
+.lab-paper .nt.ac b { color: #c2361f; }
+.lab-paper .ll { position: absolute; transform: translate(-50%, -50%); background: #f4f5f1; font: 600 28px/1.15 "Hanken"; padding: 4px 12px; color: #33415f; white-space: nowrap; }
+.lab-paper .hand { position: absolute; font: 700 40px/1.2 "Bricolage"; color: #e0452c; opacity: 0; }
+.lab-end { position: absolute; inset: 0; padding: 0 70px; display: flex; flex-direction: column; justify-content: center; }
+.lab-end h2 { font: 800 96px/1.02 "Bricolage"; letter-spacing: -2px; } .lab-end p { font: 500 42px/1.25 "Hanken"; margin-top: 34px; opacity: 0; }
+.lab-end .who { margin-top: 90px; display: flex; align-items: center; gap: 26px; } .lab-end .who b { font: 800 54px/1 "Bricolage"; padding: 22px 34px; border-radius: 22px; } .lab-end .who span { font: 600 38px/1 "Hanken"; }
+.lab-end.studio { color: #17191c; } .lab-end.studio p { color: #55585d; } .lab-end.studio .who b { background: #17191c; color: #fff; }
+.lab-end.terminal { color: #e8ecef; } .lab-end.terminal p { color: #93a0aa; } .lab-end.terminal .who b { background: #7ee0a1; color: #0d1114; }
+.lab-end.paper { color: #1b2a4a; } .lab-end.paper p { color: #51607c; } .lab-end.paper .who b { background: #e0452c; color: #fff; }

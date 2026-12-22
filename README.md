@@ -2,7 +2,7 @@
 
 Personal-use social media manager (one owner, several brands) built with Next.js 15, Prisma/PostgreSQL, a durable Postgres job queue and per-provider adapters (official APIs) plus an optional Zernio gateway. Minimal UI by design. See `CLAUDE.md` for the rules and `docs/` for the feature matrix, provider capabilities, credential register, plan and acceptance tests.
 
-## Run locally (Mac)
+## Run locally
 ```bash
 pnpm install
 pnpm infra:up                 # Postgres + MinIO via Docker

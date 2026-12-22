@@ -12,6 +12,8 @@ process.env.AUTH_SECRET ??= randomBytes(32).toString("base64");
 vi.mock("./settings.js", async (orig) => ({ ...(await orig<typeof import("./settings.js")>()), getAiConfig: async () => ({ provider: "openai", apiKey: "test-key-not-real", baseUrl: "https://api.openai.com/v1", model: "stand-in" }) }));
 
 const { prisma } = await import("@sm/db");
+// The stand-in model has a price, so the monthly limit and the cost record are exercised without reading any real price list.
+(await import("./routing.js")).usePriceList(new Map([["openai/stand-in", { input: 0.000001, output: 0.000002, source: "test list" }]]));
 const sim = await import("./similarity.js");
 const qc = await import("./qc.js");
 const k = await import("./knowledge.js");
@@ -356,6 +358,24 @@ describe.skipIf(!dbOk)("a week from one instruction", () => {
     expect(Object.keys(got.answers as object).sort()).toEqual(["plan", "plan.pieces", "research"]);
     await camp.failCampaign(c.id, "End of this test.");
     await camp.saveAutopilot(owner, brandId, SETTINGS, { recentAuth: false });
+  });
+  it("records what every answer cost, under the campaign it belongs to", async () => {
+    const { costOf, spentThisMonth } = await import("./routing.js");
+    const rows = await prisma.aiUsage.findMany({ where: { brandId } });
+    expect(rows.length).toBeGreaterThan(3);
+    expect(rows.every((r) => r.provider === "openai" && r.model === "stand-in" && r.ref && r.costUsd !== null && r.costUsd > 0 && r.basis === "estimate")).toBe(true);
+    const one = await costOf(brandId, rows[0]!.ref!);
+    expect(one.answers).toBeGreaterThan(0);
+    expect(one.costUsd).toBeCloseTo(one.rows.reduce((n, r) => n + r.costUsd!, 0), 6);
+    expect(await spentThisMonth(brandId)).toBeCloseTo(rows.reduce((n, r) => n + r.costUsd!, 0), 6);
+  });
+  it("stops asking a paid model once the month's limit is used up", async () => {
+    const { routeFor } = await import("./routing.js");
+    const a = camp.autopilotOf(await prisma.brand.findUniqueOrThrow({ where: { id: brandId } }));
+    await prisma.aiUsage.create({ data: { brandId, role: "writing", provider: "openai", model: "stand-in", costUsd: a.maxSpendUsd, basis: "estimate", ms: 1 } });
+    await expect(routeFor("writing", a, brandId)).rejects.toThrow(/limit is used up/);
+    await expect(camp.startCampaign(owner, brandId, "Manage my social media this week.")).rejects.toThrow(/limit is used up/);
+    await prisma.aiUsage.deleteMany({ where: { brandId, ms: 1 } });
   });
   it("stops everything at once, and nothing starts while it is stopped", async () => {
     serve();

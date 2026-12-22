@@ -21,7 +21,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
       <p className="small"><a href="/autopilot">Autopilot</a></p>
       <h1>Week of {c.weekOf.toISOString().slice(0, 10)} — {c.brand.name}</h1>
       <p style={{ maxWidth: 760 }}>{c.instruction}</p>
-      <p className="small muted"><span className={`badge ${c.status === "review" ? "ok" : ""}`}>{CSTATE[c.status] ?? c.status}</span> Planned and written by {c.aiProvider === "local" ? "the model on your computer" : c.aiProvider} ({c.aiModel}). {calls.length} model answers kept{calls.length ? `, ${Math.round(calls.reduce((t, [, a]) => t + (a.ms ?? 0), 0) / 60000)} minutes of writing` : ""}.{active ? " This page updates by itself." : ""}</p>
+      <p className="small muted"><span className={`badge ${c.status === "review" ? "ok" : ""}`}>{CSTATE[c.status] ?? c.status}</span> Planned and written by {c.aiProvider === "local" ? "a worker's own model" : c.aiProvider} ({c.aiModel}). {calls.length} model answers kept{calls.length ? `, ${Math.round(calls.reduce((t, [, a]) => t + (a.ms ?? 0), 0) / 60000)} minutes of writing` : ""}.{active ? " This page updates by itself." : ""}</p>
       {c.error && <div className="msg err" role="alert">{c.error}</div>}
       {notes.map((n) => <div key={n} className="msg" role="note">{n}</div>)}
       {!active && c.items.some((i) => i.content !== null) && <Recheck id={c.id} />}

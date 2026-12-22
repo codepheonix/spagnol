@@ -169,6 +169,7 @@ model Brand {
   knowledgeItems   KnowledgeItem[]
   brainMemories    BrainMemory[]
   researchItems    ResearchItem[]
+  aiUsage       AiUsage[]
   campaigns        Campaign[]
   campaignItems    CampaignItem[]
   leads            Lead[]
@@ -875,6 +876,8 @@ model ContentIdea {
   slots      Json         @default("[]")
   reasoning  String       @default("")
   sourceUrls String[]     @default([])
+  /// The creative brief written before any script: references, observation, adaptation, evidence, editions (director.ts).
+  brief      Json?
   /// The finished video (or image), once made or attached.
   mediaId    String?
   /// The post created on approval (LinkedIn / Instagram).
@@ -1188,9 +1191,44 @@ model ResearchItem {
   adaptation   String?
   /// metadata: only the title and description were read. watched: the video itself was analysed.
   analysis     String    @default("metadata")
+  /// news | social | evergreen | competitor | question | experiment
+  kind         String    @default("news")
+  creator      String?
+  language     String?
+  durationSeconds Int?
+  /// Public figures as the source gave them: [{ name, value, source, observedAt }]. Never worked out or estimated.
+  figures      Json?
+  rights       String?
+  /// reference: link and learn only. reuse: the licence allows reuse. owner: the owner's own or authorised footage.
+  rightsUse    String    @default("reference")
 
   @@unique([brandId, url])
   @@index([brandId, discoveredAt])
+  @@index([brandId, kind])
+}
+
+/// One answer from a paid or free model: what was asked of whom, the tokens and the cost. A job's cost is the sum of its rows.
+model AiUsage {
+  id           String   @id @default(cuid())
+  brandId      String
+  brand        Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  role         String
+  provider     String
+  model        String
+  inputTokens  Int?
+  outputTokens Int?
+  /// US dollars from the public price list; empty when the price is not known.
+  costUsd      Float?
+  /// provider: the provider counted the tokens. estimate: counted from the length of the text.
+  basis        String
+  /// The campaign, piece or video this answer belongs to.
+  ref          String?
+  ms           Int
+  fallbackFrom String?
+  createdAt    DateTime @default(now())
+
+  @@index([brandId, createdAt])
+  @@index([brandId, ref])
 }
 
 /// One week of content planned and produced by the AI Brain.

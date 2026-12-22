@@ -40,7 +40,7 @@ export function serveScenes(framesDir) {
 export async function openStage(framesDir) {
   const { chromium } = await import("playwright-core");
   const exe = process.env.CREATIVE_CHROME_PATH || undefined;
-  const browser = await chromium.launch({ executablePath: exe, channel: exe ? undefined : (process.env.CREATIVE_CHROME_CHANNEL || "chrome"), args: ["--disable-gpu", "--font-render-hinting=none", "--force-color-profile=srgb"] });
+  const browser = await chromium.launch({ executablePath: exe, channel: exe ? undefined : (process.env.CREATIVE_CHROME_CHANNEL || "chrome"), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--font-render-hinting=none", "--force-color-profile=srgb"] }); // 3D scenes are drawn by the processor: no graphics card is assumed wherever the worker runs
   const srv = await serveScenes(framesDir);
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   const errors = [];

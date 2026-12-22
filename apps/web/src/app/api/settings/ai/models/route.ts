@@ -14,7 +14,7 @@ export const POST = handle(async (req) => {
   const { session } = await apiSession();
   const input = await parseJson(req, schema);
   if ((input.apiKey || input.baseUrl) && !hasRecentAuth(session)) throw new HttpError(403, "Confirm your password to continue.", "reauth_required");
-  if (input.provider === "local") throw new HttpError(422, "The model runs on your computer, which this page cannot reach. Type its name.", "ai_local");
+  if (input.provider === "local") throw new HttpError(422, "The model runs on a worker, which this page cannot reach. Type its name.", "ai_local");
   const saved = await getAiConfig();
   const apiKey = input.apiKey || saved?.apiKey;
   if (!apiKey) throw new HttpError(422, "Enter an API key first.", "ai_key_missing");

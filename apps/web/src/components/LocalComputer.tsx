@@ -24,12 +24,12 @@ export function LocalComputer({ initial, appUrl }: { initial: { workers: Worker[
           {w.stats && <p className="small">Processor {w.stats.cpu ?? "—"}% · Memory {w.stats.memUsedGb ?? "—"} of {w.stats.memTotalGb ?? "—"} GB · Free disk {w.stats.diskFreeGb ?? "—"} GB · Graphics {w.stats.gpu ?? "not detected"} · {w.stats.platform}</p>}
           <div className="row" style={{ gap: 8 }}>
             <button disabled={busy} onClick={() => void go(() => api(`/api/creative/workers/${w.id}`, { method: "POST", json: { action: w.paused ? "resume" : "pause" } }))}>{w.paused ? "Resume" : "Pause"}</button>
-            <button className="danger" disabled={busy} onClick={() => { if (window.confirm("Remove this computer? Its token stops working at once.")) void go(() => api(`/api/creative/workers/${w.id}`, { method: "POST", json: { action: "revoke" } })); }}>Remove</button>
+            <button className="danger" disabled={busy} onClick={() => { if (window.confirm("Remove this worker? Its token stops working at once.")) void go(() => api(`/api/creative/workers/${w.id}`, { method: "POST", json: { action: "revoke" } })); }}>Remove</button>
           </div>
         </div>
       ))}
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>{d.workers.length ? "Add another computer" : "Connect your computer"}</h2>
+        <h2 style={{ marginTop: 0 }}>{d.workers.length ? "Add another computer" : "Connect a worker"}</h2>
         <label htmlFor="pc-name">Name</label>
         <input id="pc-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Office workstation" />
         <button className="primary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void go(async () => { const r = await api<{ token: string }>("/api/creative/workers", { method: "POST", json: { name } }); setToken(r.token); setName(""); })}>Create its token</button>

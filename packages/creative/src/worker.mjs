@@ -58,9 +58,9 @@ export async function machineStats(dir = os.tmpdir()) {
 }
 
 const LLM = () => (process.env.IGERALD_LLM_URL || "").replace(/\/$/, "");
-/** One answer from the model server on this computer (Ollama, llama.cpp, LM Studio: any OpenAI-compatible one). */
+/** One answer from the model server on this machine (Ollama, llama.cpp, LM Studio: any OpenAI-compatible one). */
 export async function askLocal(q) {
-  const base = LLM(); if (!/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(base)) throw Object.assign(new Error("Set IGERALD_LLM_URL to the model server on this computer, for example http://127.0.0.1:11434/v1."), { permanent: true });
+  const base = LLM(); if (!/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(base)) throw Object.assign(new Error("Set IGERALD_LLM_URL to the model server on this machine, for example http://127.0.0.1:11434/v1."), { permanent: true });
   const body = { ...(q.model ? { model: q.model } : {}), messages: [{ role: "system", content: q.system }, { role: "user", content: q.user }], temperature: 0.7, max_tokens: q.maxTokens ?? 2000, stream: true, chat_template_kwargs: { enable_thinking: false }, ...(q.schema ? { response_format: { type: "json_schema", json_schema: { name: "plan", strict: true, schema: q.schema } } } : {}) };
   const send = (b) => fetch(`${base}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.IGERALD_LLM_KEY || "local"}` }, body: JSON.stringify(b) });
   let r = await send(body), refused = r.ok ? "" : await r.text();
@@ -105,7 +105,7 @@ export async function runJob(client, job, { workDir, modelDir }) {
     } else if (job.kind === "write") {
       await report(5, "writing with the local model");
       // "fetch failed" tells an owner nothing: say which program did not answer.
-      const { text, model } = await askLocal(job.payload).catch((e) => { throw /fetch failed|ECONNREFUSED/i.test(String(e?.message)) ? new Error("The text model on this computer did not answer. Start LM Studio, Ollama or your model server, then try again.") : e; });
+      const { text, model } = await askLocal(job.payload).catch((e) => { throw /fetch failed|ECONNREFUSED/i.test(String(e?.message)) ? new Error("The text model on this machine did not answer. Start LM Studio, Ollama or your model server, then try again.") : e; });
       await client.complete(job.id, { text, model, ms: Date.now() - t });
     } else {
       const file = path.join(dir, "input.bin");
@@ -132,15 +132,15 @@ async function main() {
   const workDir = process.env.CREATIVE_WORK_DIR || path.join(os.homedir(), ".cache/igerald-creative/work"), modelDir = process.env.CREATIVE_MODEL_DIR || path.join(os.homedir(), ".cache/igerald-creative/kokoro");
   await mkdir(workDir, { recursive: true });
   const speaks = await stat(path.join(modelDir, "kokoro-v1.0.onnx")).then(() => true, () => false);
-  if (!speaks) console.error(`Voice model not found in ${modelDir}: this computer will only analyse videos. See docs/LOCAL-WORKER.md.`);
+  if (!speaks) console.error(`Voice model not found in ${modelDir}: this worker will only analyse videos. See docs/LOCAL-WORKER.md.`);
   let quit = false, wait = 5, toldDown = false; process.on("SIGINT", () => { if (quit) process.exit(1); quit = true; console.error("Finishing the current job, then stopping. Press Ctrl+C again to stop now."); });
   console.error(`iGerald creative worker ${VERSION} → ${new URL(url).host}`);
   while (!quit) {
     try {
-      // IGERALD_WORKER_KINDS narrows what this computer takes (for example "write" on a machine whose memory is full with the text model).
+      // IGERALD_WORKER_KINDS narrows what this worker takes (for example "write" on a machine whose memory is full with the text model).
       // Writing is offered only while the model server answers: a week waits for the model instead of failing three times in a second.
       const writes = LLM() ? await fetch(`${LLM()}/models`, { signal: AbortSignal.timeout(4000) }).then((r) => r.ok, () => false) : false;
-      if (LLM() && !writes && !toldDown) { console.error("The text model on this computer is not answering. Writing jobs wait until it does."); toldDown = true; } else if (writes && toldDown) { console.error("The text model answers again."); toldDown = false; }
+      if (LLM() && !writes && !toldDown) { console.error("The text model on this machine is not answering. Writing jobs wait until it does."); toldDown = true; } else if (writes && toldDown) { console.error("The text model answers again."); toldDown = false; }
       const only = (process.env.IGERALD_WORKER_KINDS ?? "").split(",").map((k) => k.trim()).filter(Boolean), able = ["analyse", "design", ...(speaks ? ["render"] : []), ...(writes ? ["write"] : [])];
       const { job, paused } = await client.claim({ kinds: only.length ? able.filter((k) => only.includes(k)) : able, stats: await machineStats(workDir) });
       wait = 5;
@@ -148,7 +148,7 @@ async function main() {
       if (once) break;
       await new Promise((r) => setTimeout(r, paused ? 30_000 : 15_000));
     } catch (e) {
-      if (e.status === 401) { console.error("This computer is no longer authorised. Create a new token in iGerald → Local computer."); process.exit(3); }
+      if (e.status === 401) { console.error("This worker is no longer authorised. Create a new token in iGerald → Workers."); process.exit(3); }
       if (once) throw e;
       console.error(`iGerald cannot be reached (${e.message}). Trying again in ${wait} s.`); // offline: jobs wait on the server
       await new Promise((r) => setTimeout(r, wait * 1000)); wait = Math.min(300, wait * 2);

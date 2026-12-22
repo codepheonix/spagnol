@@ -39,5 +39,8 @@ export * from "./knowledge";
 export * from "./agents";
 export * from "./qc";
 export * from "./trends";
+export * from "./discovery";
+export * from "./routing";
+export * from "./director";
 export * from "./campaign";
 export * from "./leads";

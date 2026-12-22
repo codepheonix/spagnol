@@ -1,4 +1,4 @@
-import { AGENTS, AGENT_PLATFORMS, AI_PROVIDERS, FORMATS, OBJECTIVES, autopilotOf, getAiConfig, listCampaigns } from "@sm/core";
+import { MODEL_ROLES, AGENTS, AGENT_PLATFORMS, AI_PROVIDERS, FORMATS, OBJECTIVES, autopilotOf, getAiConfig, listCampaigns } from "@sm/core";
 import { requireBrand, requireUser } from "@/lib/auth";
 import { AutopilotPanel } from "@/components/Autopilot";
 
@@ -14,7 +14,7 @@ export default async function AutopilotPage() {
     <main className="page">
       <h1>Autopilot — {brand.name}</h1>
       <p className="muted" style={{ maxWidth: 720 }}>One instruction, a whole week: the <a href="/director">AI Brain</a> plans it, each platform&apos;s agent writes its own piece, quality control checks it, and you approve.</p>
-      <AutopilotPanel brandId={brand.id} settings={{ ...a, fullSince: a.fullSince ?? null, stoppedAt: a.stoppedAt ?? null }} running={running} aiLabel={ai ? (ai.provider === "local" ? `the model on your computer (${ai.model})` : `${ai.provider} (${ai.model})`) : null}
+      <AutopilotPanel brandId={brand.id} settings={{ ...a, fullSince: a.fullSince ?? null, stoppedAt: a.stoppedAt ?? null }} running={running} roles={Object.entries(MODEL_ROLES)} aiLabel={ai ? (ai.provider === "local" ? `a worker's own model (${ai.model})` : `${ai.provider} (${ai.model})`) : null}
         platforms={AGENT_PLATFORMS.map((p) => [p, AGENTS[p].label.replace(" agent", "")])} formats={Object.fromEntries(AGENT_PLATFORMS.map((p) => [p, AGENTS[p].formats.map((f) => [f, FORMATS[f].label] as [string, string])]))}
         objectives={Object.entries(OBJECTIVES).map(([k, v]) => [k, v.label])} defaults={Object.fromEntries(AGENT_PLATFORMS.map((p) => [p, AGENTS[p].objective]))} providers={AI_PROVIDERS} />
       <h2 style={{ marginTop: 28 }}>Campaigns</h2>

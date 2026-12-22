@@ -29,16 +29,16 @@ test("the studio starts with moving scenes, and text-only is a choice", async ({
   await page.goto("/studio");
   await expect(page.getByRole("radio", { name: /From my brief/ })).toBeChecked();
   await expect(page.getByRole("radio", { name: /From an analysed video/ })).toBeDisabled();
-  await expect(page.getByText("filmed on your own computer").or(page.getByText("Your computer is offline"))).toBeVisible();
+  await expect(page.getByText("filmed on a worker").or(page.getByText("No worker is online"))).toBeVisible();
   await page.getByRole("radio", { name: /Quick text video/ }).check();
-  await expect(page.getByText("filmed on your own computer")).toHaveCount(0);
+  await expect(page.getByText("filmed on a worker")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test("Local computer explains itself", async ({ page }) => {
+test("Workers explains itself", async ({ page }) => {
   const errors = watch(page);
   await page.goto("/computer");
-  await expect(page.getByRole("heading", { name: "Local computer" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workers" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create its token" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   expect(errors).toEqual([]);
@@ -66,27 +66,27 @@ test("Settings: every paid video service starts off, with a limit of $0", async 
   await expect(card.getByText("Approved this month: $0.00 of $0.00.")).toBeVisible();
   for (const name of ["OpenRouter", "Runway", "Kling", "Higgsfield"]) await expect(card.getByText(name, { exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: "Turn on" }).first()).toBeDisabled(); // no key saved, so nothing to turn on
-  await expect(page.locator("#ai-provider")).toContainText("A model on my own computer (free)");
+  await expect(page.locator("#ai-provider")).toContainText("A model served by a worker (no charge per answer)");
   await expect(page.locator("#ai-provider")).toContainText("OpenAI");
 });
 
 test("AI Video Studio: the owner chooses where the pictures come from", async ({ page }) => {
   await page.goto("/studio");
-  await expect(page.locator("#studio-pictures")).toContainText("Free, on my computer");
+  await expect(page.locator("#studio-pictures")).toContainText("No charge, on a worker");
   await expect(page.locator("#studio-pictures")).toContainText("Paid AI clips");
   await page.locator("#studio-pictures").selectOption("external_ai");
   await expect(page.getByText("Making a video never buys one.")).toBeVisible();
 });
 
-test("with a model on the owner's computer chosen, the AI pages still open", async ({ page }) => {
+test("with a worker's model chosen, the AI pages still open", async ({ page }) => {
   test.skip(live, "changes a setting");
   await page.goto("/settings");
   await page.locator("#ai-provider").selectOption("local");
   await page.locator("#ai-model").fill("test-model");
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
-  await expect(page.getByText("now writes with the model on your computer")).toBeVisible();
+  await expect(page.getByText("now writes with a worker's own model")).toBeVisible();
   expect((await page.goto("/ai"))?.status()).toBe(200);
-  await expect(page.getByText("your own computer").first()).toBeVisible();
+  await expect(page.getByText("a worker").first()).toBeVisible();
   expect((await page.goto("/studio"))?.status()).toBe(200);
   await expect(page.getByText("at no cost")).toBeVisible();
   // Back to no provider, so the other tests start clean.
