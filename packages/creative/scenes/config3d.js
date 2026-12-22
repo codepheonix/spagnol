@@ -1,3 +1,5 @@
+// INTERNAL TECHNICAL TEST FIXTURE ONLY (Update 007): this chair proves that 3D can be filmed and touched; it is not
+// marketing material. Commercial product pictures come from packages/creative/blender (offline rendering).
 // An original demonstration product (a lounge chair that does not exist and is not for sale) and its
 // configurator: fabric, legs, armrests, footstool and light. One module drives both the page a person can
 // touch (configurator.html) and the filmed scene (stage.js): the film shows the real 3D object, never a mock.

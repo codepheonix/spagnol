@@ -1,0 +1,446 @@
+[
+ {
+  "id": "wool_boucle",
+  "kind": "texture",
+  "name": "Wool Boucle",
+  "authors": [
+   "colormass",
+   "Rico Cilliers"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/wool_boucle",
+  "published": "2025-09-05",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "rough_linen",
+  "kind": "texture",
+  "name": "Rough Linen",
+  "authors": [
+   "colormass",
+   "Rico Cilliers"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/rough_linen",
+  "published": "2025-09-05",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "brown_leather",
+  "kind": "texture",
+  "name": "Brown Leather",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/brown_leather",
+  "published": "2020-05-25",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "leather_white",
+  "kind": "texture",
+  "name": "Leather White",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/leather_white",
+  "published": "2020-06-19",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "velour_velvet",
+  "kind": "texture",
+  "name": "Velour Velvet",
+  "authors": [
+   "colormass",
+   "Rico Cilliers"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/velour_velvet",
+  "published": "2025-09-05",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "oak_veneer_01",
+  "kind": "texture",
+  "name": "Oak Veneer 01",
+  "authors": [
+   "Jenelle van Heerden"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/oak_veneer_01",
+  "published": "2024-03-08",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "walnut_veneer_02",
+  "kind": "texture",
+  "name": "Walnut Veneer 02",
+  "authors": [
+   "Jenelle van Heerden"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/walnut_veneer_02",
+  "published": "2026-08-11",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "wood_floor",
+  "kind": "texture",
+  "name": "Wood Floor",
+  "authors": [
+   "Dimitrios Savva"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/wood_floor",
+  "published": "2023-10-24",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "laminate_floor_02",
+  "kind": "texture",
+  "name": "Laminate Floor 02",
+  "authors": [
+   "Dario Barresi",
+   "Charlotte Baglioni"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/laminate_floor_02",
+  "published": "2022-11-29",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "white_plaster_02",
+  "kind": "texture",
+  "name": "White Plaster 02",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/white_plaster_02",
+  "published": "2018-07-11",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "painted_plaster_wall",
+  "kind": "texture",
+  "name": "Painted Plaster Wall",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/painted_plaster_wall",
+  "published": "2024-01-25",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "marble_01",
+  "kind": "texture",
+  "name": "Marble 01",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/marble_01",
+  "published": "2018-10-24",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "concrete_floor_02",
+  "kind": "texture",
+  "name": "Concrete Floor 02",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/concrete_floor_02",
+  "published": "2018-09-03",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "poly_wool_herringbone",
+  "kind": "texture",
+  "name": "Poly Wool Herringbone",
+  "authors": [
+   "colormass",
+   "Rico Cilliers"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/poly_wool_herringbone",
+  "published": "2025-09-05",
+  "fetched": "2026-12-22",
+  "resolution": "2k"
+ },
+ {
+  "id": "modern_coffee_table_01",
+  "kind": "model",
+  "name": "Modern Coffee Table 01",
+  "authors": [
+   "Amin"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/modern_coffee_table_01",
+  "published": "2021-12-29",
+  "fetched": "2026-12-22",
+  "resolution": "2k",
+  "bytes": 4701241
+ },
+ {
+  "id": "modern_coffee_table_02",
+  "kind": "model",
+  "name": "Modern Coffee Table 02",
+  "authors": [
+   "Amin"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/modern_coffee_table_02",
+  "published": "2022-01-14",
+  "fetched": "2026-12-22",
+  "resolution": "2k",
+  "bytes": 9459570
+ },
+ {
+  "id": "potted_plant_01",
+  "kind": "model",
+  "name": "Potted Plant 01",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/potted_plant_01",
+  "published": "2021-07-21",
+  "fetched": "2026-12-22",
+  "resolution": "2k",
+  "bytes": 9049704
+ },
+ {
+  "id": "potted_plant_02",
+  "kind": "model",
+  "name": "Potted Plant 02",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/potted_plant_02",
+  "published": "2021-08-06",
+  "fetched": "2026-12-22",
+  "resolution": "2k",
+  "bytes": 4876997
+ },
+ {
+  "id": "potted_plant_04",
+  "kind": "model",
+  "name": "Potted Plant 04",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/potted_plant_04",
+  "published": "2021-06-15",
+  "fetched": "2026-12-22",
+  "resolution": "2k",
+  "bytes": 6257478
+ },
+ {
+  "id": "ceramic_vase_01",
+  "kind": "model",
+  "name": "Ceramic Vase 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/ceramic_vase_01",
+  "published": "2021-06-15",
+  "fetched": "2026-12-22",
+  "resolution": "1k",
+  "bytes": 418457
+ },
+ {
+  "id": "ceramic_vase_03",
+  "kind": "model",
+  "name": "Ceramic Vase 03",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/ceramic_vase_03",
+  "published": "2021-06-15",
+  "fetched": "2026-12-22",
+  "resolution": "1k",
+  "bytes": 765159
+ },
+ {
+  "id": "side_table_01",
+  "kind": "model",
+  "name": "Side Table 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/side_table_01",
+  "published": "2021-06-15",
+  "fetched": "2026-12-22",
+  "resolution": "1k",
+  "bytes": 505268
+ },
+ {
+  "id": "throw_pillows_01",
+  "kind": "model",
+  "name": "Throw Pillows 01",
+  "authors": [
+   "Serhii Khromov"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/throw_pillows_01",
+  "published": "2021-08-27",
+  "fetched": "2026-12-22",
+  "resolution": "2k",
+  "bytes": 4459522
+ },
+ {
+  "id": "modern_ceiling_lamp_01",
+  "kind": "model",
+  "name": "Modern Ceiling Lamp 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/modern_ceiling_lamp_01",
+  "published": "2021-06-15",
+  "fetched": "2026-12-22",
+  "resolution": "1k",
+  "bytes": 436065
+ },
+ {
+  "id": "Ottoman_01",
+  "kind": "model",
+  "name": "Ottoman 01",
+  "authors": [
+   "Caspian Fortune"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/Ottoman_01",
+  "published": "2020-03-30",
+  "fetched": "2026-12-22",
+  "resolution": "2k",
+  "bytes": 2517716
+ },
+ {
+  "id": "photo_studio_loft_hall",
+  "kind": "hdri",
+  "name": "Photo Studio Loft Hall",
+  "authors": [
+   "Sergej Majboroda"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/photo_studio_loft_hall",
+  "published": "2021-08-11",
+  "fetched": "2026-12-22",
+  "bytes": 6432146,
+  "resolution": "2k"
+ },
+ {
+  "id": "studio_small_08",
+  "kind": "hdri",
+  "name": "Studio Small 08",
+  "authors": [
+   "Sergej Majboroda"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/studio_small_08",
+  "published": "2021-10-07",
+  "fetched": "2026-12-22",
+  "bytes": 5930381,
+  "resolution": "2k"
+ },
+ {
+  "id": "kloofendal_48d_partly_cloudy_puresky",
+  "kind": "hdri",
+  "name": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+  "authors": [
+   "Greg Zaal",
+   "Jarod Guest"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+  "published": "2022-11-19",
+  "fetched": "2026-12-22",
+  "bytes": 5451493,
+  "resolution": "2k"
+ },
+ {
+  "id": "belfast_sunset_puresky",
+  "kind": "hdri",
+  "name": "Belfast Sunset (Pure Sky)",
+  "authors": [
+   "Greg Zaal",
+   "Dimitrios Savva",
+   "Jarod Guest"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/belfast_sunset_puresky",
+  "published": "2022-10-19",
+  "fetched": "2026-12-22",
+  "bytes": 4563204,
+  "resolution": "2k"
+ },
+ {
+  "id": "brown_photostudio_02",
+  "kind": "hdri",
+  "name": "Brown Photostudio 02",
+  "authors": [
+   "Sergej Majboroda"
+  ],
+  "licence": "CC0 1.0 (public domain dedication; commercial use allowed, no attribution required)",
+  "licence_source": "https://polyhaven.com/license",
+  "page": "https://polyhaven.com/a/brown_photostudio_02",
+  "published": "2022-05-19",
+  "fetched": "2026-12-22",
+  "bytes": 6492863,
+  "resolution": "2k"
+ }
+]
