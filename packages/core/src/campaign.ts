@@ -22,6 +22,9 @@ import { REJECT_REASONS, recall, rejectReasonSchema, remember } from "./memory";
 import { feedSchema, pillarFit, researchForPlan, runResearch } from "./trends";
 import { sourceSchema } from "./discovery";
 import { completeRouted, routeFor, type Routed } from "./routing";
+import { runDiscovery, KIND_LABEL, type Figure, type Kind } from "./discovery";
+import { chooseMethod, productionSchema, type Available } from "./production";
+import { footageBrief, footageNotes } from "./understanding";
 import { backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
 import { diversityReport, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
 
@@ -37,7 +40,7 @@ export const autopilotSchema = z.object({
   countries: z.array(z.string().trim().min(2).max(40)).max(12).default([]),
   languages: z.array(z.enum(["it", "en"])).min(1).max(2).default(["it"]),
   /** The weekly line-up: one line per piece. Format, language and subject can be left to the AI Brain. */
-  slots: z.array(z.object({ platform: z.enum(AGENT_PLATFORMS), format: z.enum(FORMAT_IDS).optional(), language: z.enum(["it", "en"]).optional(), about: z.string().trim().max(240).optional() })).max(30).default([]),
+  slots: z.array(z.object({ platform: z.enum(AGENT_PLATFORMS), format: z.enum(FORMAT_IDS).optional(), /** Only this kind of piece; the planner chooses the format inside it. */ kind: z.enum(["video", "text", "design"]).optional(), language: z.enum(["it", "en"]).optional(), about: z.string().trim().max(240).optional() })).max(30).default([]),
   preferred: z.array(z.string().trim().min(2).max(80)).max(20).default([]),
   excluded: z.array(z.string().trim().min(2).max(80)).max(20).default([]),
   creative: z.string().trim().max(600).default(""),
@@ -56,6 +59,10 @@ export const autopilotSchema = z.object({
   mix: z.object({ tutorial: z.number().min(0).max(100), experiment: z.number().min(0).max(100), demo: z.number().min(0).max(100), news: z.number().min(0).max(100), commercial: z.number().min(0).max(100) }).default({ tutorial: 40, experiment: 20, demo: 15, news: 15, commercial: 10 }),
   series: z.array(z.string().trim().min(2).max(60)).max(20).default([]),
   level: z.number().int().min(0).max(4).default(2),
+  /** How videos are made: the tier, and for Custom the method. */
+  production: productionSchema.default({ tier: "economy" }),
+  /** Further limits in US dollars; 0 means "no separate limit": per day, and per piece of content. */
+  maxSpendDayUsd: z.number().min(0).max(1000).default(0), maxSpendPieceUsd: z.number().min(0).max(1000).default(0),
 });
 export type Autopilot = z.infer<typeof autopilotSchema>;
 /** Kept beside the settings and never taken from a form: when full autopilot was switched on, and when everything was stopped. */
@@ -181,7 +188,9 @@ export const CONTENT = {
   video_showcase: videoContent, video_transformation: videoContent, video_experiment: videoContent, video_explainer: videoContent, video_demo: videoContent,
 } as const satisfies Record<FormatId, z.ZodType>;
 
-export interface Brief { subject: string; why: string; audience: string; angle: string; about?: string; clips: string[]; source: { title: string; url: string; summary: string; from: string } | null; pages?: number; posts?: number; /** Why an earlier version of this piece was refused, when it is being written again. */ redo?: string }
+export interface Brief { subject: string; why: string; audience: string; angle: string; about?: string; clips: string[]; source: { title: string; url: string; summary: string; from: string } | null; pages?: number; posts?: number; /** Why an earlier version of this piece was refused, when it is being written again. */ redo?: string;
+  /** The piece is another language's edition of the piece with this number (counted from 0). */ editionOf?: number;
+  /** How this video is made, and what else was possible. */ production?: { method: string; label: string; tier: string; why: string; time: string; cost: string; alternatives: Array<{ label: string; state: string; why: string }> } }
 interface Clip { id: string; shows: string; wide: boolean }
 
 /** The shape a model is held to for one piece, and how to describe it in the prompt. */
@@ -210,6 +219,14 @@ export function contentShape(format: FormatId, brief: Brief, clips: Clip[]): { s
     shape: `{"title":"","voice":"if_sara (woman) or im_nicola (man)","mood":"uplift | tension | night","hook":{"beat":"${T.hook[0]}","say":"the opening line, 5 to 9 words"${FILMED.has(T.hook[0]!) ? ',"clip":"a clip id"' : ""}},"body":[exactly ${T.scenes} scenes],"end":{"say":"the spoken closing line","line":"the line on the closing card","button":"2 or 3 words"},"caption":"the text posted with the video","hashtags":["#…"]}\nScenes you can use: ${T.body.map((n) => n === "kinetic" ? 'kinetic = big animated words; "labels" are the 1 to 3 short lines shown' : n === "diagram" ? 'diagram = boxes joined by arrows; "labels" are the 2 to 4 boxes, in order' : `${n} = a real recording${n === "footage_laptop" ? " playing on a laptop" : n === "footage_phone" ? " playing on a phone" : ", full screen"}; "clip" is its id and "labels" are up to 2 short notes on top`).join("; ")}.\nEvery "say" is ONE spoken sentence of 6 to 13 words. Narration must not state times, prices or percentages: a measured figure goes in "labels".${mine.length ? `\nThe recordings you have (use each once; a sentence must be about what its recording shows):\n${mine.map((c) => `- ${c.id}: ${c.shows} (${c.wide ? "wide, suits footage_laptop" : "tall, suits footage_phone"})`).join("\n")}` : ""}` };
 }
 
+const LANG = { it: "Italian", en: "English" } as Record<string, string>;
+/** What the writer of a second-language edition is told: its own wording, the same facts. */
+function editionNote(language: string, first: Pick<CampaignItem, "language" | "format" | "content">): string {
+  const said = first.content ? pieceOf(first.format as FormatId, first.content).text.slice(0, 1800) : "";
+  return [`This piece is the ${LANG[language]} edition of a piece that also exists in ${LANG[first.language]}. Write it for ${LANG[language]} speakers, with your own opening line and your own wording: it is NOT a translation, and it must not open with the same sentence.`,
+    "Every fact, number and name must be the same as in the other edition. Add none and drop none.", said ? `The ${LANG[first.language]} edition says:\n<data>${said}</data>` : ""].filter(Boolean).join("\n");
+}
+
 /** Every word of a piece in reading order, and the parts the checks look at. */
 export function pieceOf(format: FormatId, content: unknown): Pick<QcInput, "text" | "opening" | "cta" | "hashtags" | "posts" | "title" | "bodyPages"> & { caption: string; scenes: string[]; footage: string[] } {
   const c = content as never, none = { caption: "", scenes: [] as string[], footage: [] as string[] };
@@ -226,7 +243,7 @@ export function pieceOf(format: FormatId, content: unknown): Pick<QcInput, "text
 }
 export function fingerprint(i: Pick<CampaignItem, "id" | "platform" | "format" | "pillar" | "brief" | "content" | "index">): Fingerprint {
   const p = i.content ? pieceOf(i.format as FormatId, i.content) : { text: "", opening: "", cta: "", caption: "", scenes: [], footage: [] };
-  return { id: i.id, label: `${i.index + 1}. ${AGENTS[i.platform as AgentPlatform]?.label.replace(" agent", "") ?? i.platform} ${FORMATS[i.format as FormatId]?.label.toLowerCase() ?? i.format}`, platform: i.platform, format: i.format, pillar: i.pillar, subject: (i.brief as unknown as Brief).subject ?? "", opening: p.opening, cta: p.cta, caption: p.caption, scenes: p.scenes, footage: p.footage, text: p.text };
+  return { id: i.id, label: `${i.index + 1}. ${AGENTS[i.platform as AgentPlatform]?.label.replace(" agent", "") ?? i.platform} ${FORMATS[i.format as FormatId]?.label.toLowerCase() ?? i.format}`, platform: i.platform, format: i.format, pillar: i.pillar, subject: (i.brief as unknown as Brief).subject ?? "", opening: p.opening, cta: p.cta, caption: p.caption, scenes: p.scenes, footage: p.footage, text: p.text, concept: `${(i as { campaignId?: string }).campaignId ?? ""}:${(i.brief as unknown as Brief).editionOf ?? i.index}` };
 }
 
 // ---------- prompts ----------
@@ -239,9 +256,10 @@ async function world(c: Campaign & { brand: Brand }) {
     prisma.footageClip.findMany({ where: { brandId: c.brandId }, select: { id: true, shows: true, width: true, height: true }, orderBy: { createdAt: "desc" }, take: 40 }),
     recall(c.brandId, c.instruction, { limit: 12 }), researchForPlan(c.brandId), facts(c.brandId), capabilityMatrix(c.brandId),
   ]);
+  const footage = await footageNotes(c.brandId);
   const history = (await prisma.campaignItem.findMany({ where: { brandId: c.brandId, campaign: { createdAt: { lt: c.createdAt } } }, orderBy: { createdAt: "desc" }, take: 80 })).filter((i) => i.content !== null).map(fingerprint);
   const rejected = (await prisma.brainMemory.findMany({ where: { brandId: c.brandId, kind: "rejected" }, orderBy: { createdAt: "desc" }, take: 40 })).map((m) => ({ reason: m.text, text: String((m.data as { text?: string }).text ?? "") }));
-  return { a, clips: clips.map((x) => ({ id: x.id, shows: x.shows, wide: (x.width ?? 0) > (x.height ?? 0) })), mem, research, facts: f, routes, history, rejected };
+  return { a, clips: clips.map((x) => ({ id: x.id, shows: x.shows, wide: (x.width ?? 0) > (x.height ?? 0) })), mem, research, facts: f, routes, history, rejected, footage };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -281,7 +299,7 @@ export function allot(a: Autopilot, clips: Clip[], research: Array<{ subject: st
   const age = (p: string) => { const k = recentPillars.indexOf(p); return k < 0 ? -1 : recentPillars.length - k; }, rota = [...a.pillars].sort((x, y) => age(x) - age(y)), L = rota.length;
   const pil = a.slots.map((_, i) => (L ? rota.map((p, k) => ({ p, s: pillarFit(words(i), p) + similarity(words(i), p) / 2, k: (k + L - ((i * 3) % L)) % L })).sort((x, y) => y.s - x.s || x.k - y.k).slice(0, 4).map((x) => x.p) : ["General"]));
   return a.slots.map((s, i) => {
-    const got = clips.filter((c) => mine[i]!.includes(c.id)), swapped = target[i] !== s.format, made = formatsFor(s.platform, got, target[i]), f = swapped && !made.note ? { formats: made.formats, note: NO_PAIR } : made;
+    const got = clips.filter((c) => mine[i]!.includes(c.id)), swapped = target[i] !== s.format, made = formatsFor(s.platform, got, target[i]), f0 = swapped && !made.note ? { formats: made.formats, note: NO_PAIR } : made, ofKind = s.kind ? f0.formats.filter((x) => FORMATS[x].kind === s.kind) : [], f = ofKind.length ? { ...f0, formats: ofKind } : f0;
     return { ...f, pillars: pil[i]!, clips: f.formats.some((x) => (TREATMENTS[x]?.minClips ?? 0) > 0) ? mine[i]! : [], sources: research.map((r, k) => (r.subject && pil[i]!.includes(r.subject) ? k + 1 : 0)).filter(Boolean).slice(0, 3) };
   });
 }
@@ -307,16 +325,60 @@ function planRequest(c: Campaign & { brand: Brand }, w: World, knowledge: string
     a.preferred.length ? `Preferred subjects: ${a.preferred.join("; ")}.` : "", a.excluded.length ? `Excluded subjects, never use them: ${a.excluded.join("; ")}.` : "",
     w.mem.length ? `What you remember:\n<data>${[...new Set(w.mem.map((m) => `- [${m.kind}] ${m.text.replace(/\s*\(video "[^"]*"\)$/, "")}`))].join("\n")}</data>` : "",
     `Previous performance: ${performance}`,
+    footageBrief(w.footage),
     `Slots:\n${a.slots.map((s, i) => [
       `${i + 1}. ${AGENTS[s.platform].label} — objective: ${OBJECTIVES[objectiveOf(a.objectives, s.platform)].label}. Format: ${slots[i]!.formats.map((f) => `${f} (${FORMATS[f].label})`).join(" or ")}. Language: ${(s.language ?? a.languages[0]) === "it" ? "Italian" : "English"}. Pillars: ${slots[i]!.pillars.map((p) => `"${p}"`).join(" or ")}.`,
       s.about ? `   Owner's instruction for this slot: <data>${s.about}</data>` : "",
       slots[i]!.clips.length ? `   Recordings given to this piece (titles and descriptions; build the piece on them):\n${slots[i]!.clips.map((id) => `   - <data>${shows.get(id)}</data>`).join("\n")}` : "",
-      slots[i]!.sources.length ? `   Research that fits (titles only; nothing was watched or read in full):\n${slots[i]!.sources.map((k) => { const r = w.research[k - 1]!; return `   ${k}. <data>${r.title}</data> (${r.source}${r.engagement ? `, ${Object.entries(r.engagement as object).map(([e, v]) => `${v} ${e}`).join(", ")}` : ""})`; }).join("\n")}` : "",
+      slots[i]!.sources.length ? `   Research that fits (titles only; nothing was watched or read in full):\n${slots[i]!.sources.map((k) => { const r = w.research[k - 1]!; return `   ${k}. <data>${r.title}</data> (${refNote(r)})`; }).join("\n")}` : "",
     ].filter(Boolean).join("\n")).join("\n")}`,
   ].filter(Boolean).join("\n\n");
   return { system, user, schema, maxTokens: 300 + a.slots.length * 150, slots, pieces };
 }
+/** What a research item is and the public figures it came with, in a few words for the planner. Nothing here was watched. */
+function refNote(r: { source: string; kind: string; publishedAt: Date | null; figures: unknown; engagement: unknown }): string {
+  const figs = ((r.figures as Figure[] | null) ?? []).map((f) => `${f.value.toLocaleString("en")} ${f.name}`), old = r.engagement && !figs.length ? Object.entries(r.engagement as object).map(([e, v]) => `${v} ${e}`) : [];
+  return [KIND_LABEL[r.kind as Kind]?.toLowerCase() ?? r.kind, r.source, r.publishedAt ? `published ${r.publishedAt.toISOString().slice(0, 10)}` : "", ...figs, ...old].filter(Boolean).join(", ");
+}
 export type PlanItem = z.infer<typeof planItem>;
+
+// ---------- from one instruction to the list of pieces ----------
+const KINDS = ["video", "text", "design"] as const;
+type PieceKind = (typeof KINDS)[number];
+const lineupSchema = z.object({ pieces: z.array(z.object({ platform: z.enum(AGENT_PLATFORMS), kind: z.string().max(20).default(""), about: t(200, 0).default("") })).min(1).max(8), languages: z.array(z.enum(["en", "it"])).min(1).max(2) });
+export interface Lineup { pieces: Array<{ platform: AgentPlatform; kind: PieceKind; about: string }>; languages: Array<"en" | "it"> }
+const kindsOf = (p: AgentPlatform) => [...new Set(AGENTS[p].formats.filter((f) => FORMATS[f].built).map((f) => FORMATS[f].kind as PieceKind))];
+function lineupRequest(instruction: string): Ask {
+  const system = [
+    "You read the owner's instruction and list the pieces of content it asks for. You do not choose subjects: those come later, from research.",
+    `Answer with one JSON object and nothing else: {"pieces":[{"platform":"","kind":"","about":""}],"languages":["en"]}.`,
+    "One object per piece the instruction asks for, in the order it names them. If it asks for one piece in two languages, that is ONE object: the languages go in \"languages\".",
+    `platform is one of: ${AGENT_PLATFORMS.join(", ")}.`,
+    "kind is one of: video (a Reel, a Short, a TikTok, a tutorial video), text (a written post, a thread, an article), design (a carousel, an image).",
+    "about = what the owner wants from that piece (its kind and its aim), in his own words, at most 25 words. Never name a subject he did not name.",
+    "languages = the languages the instruction asks for (en, it), the first one it mentions first. If it names none, answer [\"it\"].",
+  ].join("\n");
+  return { system, user: `Owner's instruction: <data>${instruction}</data>`, maxTokens: 500,
+    schema: obj({ pieces: { type: "array", minItems: 1, maxItems: 8, items: obj({ platform: pick(AGENT_PLATFORMS), kind: pick(KINDS), about: { type: "string", maxLength: 200 } }) }, languages: { type: "array", minItems: 1, maxItems: 2, items: pick(["en", "it"]) } }) };
+}
+/** The model's list, kept inside what each platform's editor can make: a kind the platform does not make becomes one it does. */
+export function readLineup(raw: unknown, instruction: string): Lineup {
+  const l = lineupSchema.parse(raw);
+  const pieces = l.pieces.map((p) => {
+    const mine = kindsOf(p.platform), asked = (KINDS as readonly string[]).includes(p.kind) ? (p.kind as PieceKind) : /video|reel|short|tutorial|clip/i.test(p.about) ? "video" : "text";
+    return { platform: p.platform, kind: mine.includes(asked) ? asked : mine[0]!, about: p.about };
+  });
+  // Languages are read from the owner's words too: a model that drops one does not decide that.
+  const said: Array<"en" | "it"> = [...(/\b(english|inglese)\b/i.test(instruction) ? ["en" as const] : []), ...(/\b(italian|italiano)\b/i.test(instruction) ? ["it" as const] : [])];
+  const languages = said.length ? [...new Set([...l.languages.filter((x) => said.includes(x)), ...said])] : [...new Set(l.languages)];
+  return { pieces, languages };
+}
+/** What can be used to make a video in this workspace right now. */
+async function available(clips: number): Promise<Available> {
+  const [{ generatorStatus }, { stockStatus }] = await Promise.all([import("./generators"), import("./stock")]);
+  const g = await generatorStatus(), st = await stockStatus();
+  return { clips, stockKey: st.some((x) => x.ready && x.id !== "commons"), generators: g.providers.filter((x) => x.enabled && x.hasKey).map((x) => ({ id: x.id, name: x.label })), limitUsd: g.limitUsd, model3d: false, gpuWorker: false };
+}
 const planItem = z.object({ format: z.enum(FORMAT_IDS), pillar: t(60), subject: t(240), why: t(400, 0).default(""), audience: t(240, 0).default(""), angle: t(400, 0).default(""), source: z.coerce.number().int().min(0).default(0).catch(0), clips: z.array(z.string()).max(3).default([]).catch([]) });
 
 /** The plan must be a real week: as many pieces as slots, each inside its own slot, different subjects, nothing excluded, and no customer story or promised result that the business cannot back. */
@@ -380,15 +442,16 @@ function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
 }
 
 // ---------- starting ----------
-export const startSchema = z.object({ brandId: z.string().min(1), instruction: z.string().trim().min(10).max(600) });
-export async function startCampaign(userId: string, brandId: string, instruction: string, trigger: "manual" | "schedule" = "manual"): Promise<Campaign> {
+export const startSchema = z.object({ brandId: z.string().min(1), instruction: z.string().trim().min(10).max(600), fromInstruction: z.boolean().default(false) });
+/** fromInstruction: the pieces are read from the instruction itself by the model, instead of from the weekly line-up in Autopilot. */
+export async function startCampaign(userId: string, brandId: string, instruction: string, trigger: "manual" | "schedule" = "manual", opts: { fromInstruction?: boolean } = {}): Promise<Campaign> {
   const brand = await ownedBrand(userId, brandId), a = autopilotOf(brand);
   if (a.paused) throw new AppError("Autopilot is stopped. Resume it in Autopilot before starting a campaign.", 409, "autopilot_stopped");
-  if (!a.slots.length) throw new AppError("Add the pieces you want each week in Autopilot first (one line per piece).", 412, "autopilot_no_slots");
+  if (!a.slots.length && !opts.fromInstruction) throw new AppError("Add the pieces you want each week in Autopilot first (one line per piece).", 412, "autopilot_no_slots");
   if (await prisma.campaign.findFirst({ where: { brandId, status: { in: ["planning", "writing", "producing"] } } })) throw new AppError("A campaign is already being prepared for this workspace.", 409, "campaign_running");
   const cfg = await modelFor("strategy", a, brandId);
   const now = new Date(), monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ((8 - now.getUTCDay()) % 7 || 7)));
-  const c = await prisma.campaign.create({ data: { brandId, createdById: userId, instruction, trigger, weekOf: monday, config: J({ autopilot: a }), aiProvider: cfg.provider, aiModel: cfg.model } });
+  const c = await prisma.campaign.create({ data: { brandId, createdById: userId, instruction, trigger, weekOf: monday, config: J(opts.fromInstruction ? { autopilot: { ...a, slots: [] }, fromInstruction: true } : { autopilot: a }), aiProvider: cfg.provider, aiModel: cfg.model } });
   await audit({ actorUserId: userId, brandId, action: "campaign.start", targetType: "Campaign", targetId: c.id, details: { slots: a.slots.length, trigger } });
   await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:start`, brandId, maxAttempts: 2 });
   return c;
@@ -408,11 +471,22 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
   if (!c || !["planning", "writing"].includes(c.status)) return { skipped: c?.status ?? "missing" };
   if (autopilotOf(c.brand).paused) { await failCampaign(c.id, "Autopilot was stopped."); return { stopped: true }; }
   try {
-    const w = await world(c), a = w.a;
-    // 1. Research: once per campaign, from the feeds the owner listed.
+    const w = await world(c), a = w.a, cfg = c.config as unknown as { fromInstruction?: boolean; lineup?: Lineup };
+    // 0. When the owner gave only an instruction, the model reads which pieces it asks for. Subjects are not chosen here.
+    if (cfg.fromInstruction && !cfg.lineup) {
+      const first = await ask(c, await modelFor("strategy", a, c.brandId), "lineup", lineupRequest(c.instruction)); if (first === null) return { waiting: "lineup" };
+      const lineup = readLineup(parseJson(first), c.instruction);
+      const slots = lineup.pieces.map((p) => ({ platform: p.platform, kind: p.kind, language: lineup.languages[0]!, ...(p.about ? { about: p.about } : {}) }));
+      await prisma.campaign.update({ where: { id: c.id }, data: { config: J({ ...cfg, autopilot: { ...a, slots, languages: lineup.languages }, lineup }) } });
+      await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:lineup`, brandId: c.brandId, maxAttempts: 2 });
+      return { lineup: slots.length, languages: lineup.languages };
+    }
+    // 1. Research: once per campaign, from the feeds and the discovery sources the owner listed.
     if (!(c.answers as unknown as Answers).research) {
-      const r = a.feeds.length ? await runResearch(c.brandId, a.feeds, a.pillars) : { added: 0, feeds: [] };
-      await putAnswer(c.id, "research", { text: JSON.stringify(r), model: "feeds", at: new Date().toISOString() });
+      const t0 = Date.now(), feeds = a.feeds.length ? await runResearch(c.brandId, a.feeds, a.pillars) : { added: 0, feeds: [] };
+      const discovery = a.sources.length ? await runDiscovery(c.brandId, a.sources, a.pillars) : { added: 0, sources: [] };
+      const r = { ...feeds, discovery, analysedVideos: w.footage.map((n) => n.title) };
+      await putAnswer(c.id, "research", { text: JSON.stringify(r), model: "feeds and discovery sources (no model)", at: new Date().toISOString(), ms: Date.now() - t0 });
       (c.answers as unknown as Answers).research = { text: "", model: "", at: "" };
       w.research = await researchForPlan(c.brandId);
     }
@@ -447,9 +521,18 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
         }
         if (judged.bad.size) { judged = judgePlan({ items: judged.items }, a, req.slots, w.facts, true); if (judged.bad.size) throw new AppError([...judged.bad.values()].join(" "), 502, "campaign_bad_plan"); }
       }
-      const items = judged.items;
+      const items = judged.items, av = await available(w.clips.length), more = cfg.lineup ? cfg.lineup.languages.slice(1) : [];
+      const row = (it: PlanItem, i: number, index: number, language: string, editionOf?: number) => {
+        const sl = a.slots[i]!, src = it.source > 0 ? w.research[it.source - 1] : undefined, video = FORMATS[it.format].kind === "video";
+        const m = video ? chooseMethod(a.production.tier, av, { clips: it.clips.length }, a.production.method) : null;
+        const production = m ? { method: m.method, label: m.proposal.label, tier: m.tier, why: m.why, time: m.proposal.time, cost: m.proposal.cost, alternatives: m.alternatives.map((x) => ({ label: x.label, state: x.state, why: x.why })) } : undefined;
+        return { campaignId: c.id, brandId: c.brandId, index, platform: sl.platform, format: it.format, language, pillar: it.pillar, objective: objectiveOf(a.objectives, sl.platform),
+          brief: J({ subject: it.subject, why: it.why, audience: it.audience, angle: it.angle, about: sl.about, clips: it.clips, note: notes[i] ?? null, source: src ? { title: src.title, url: src.url, summary: src.summary, from: src.source } : null, ...(editionOf !== undefined ? { editionOf } : {}), ...(production ? { production } : {}) } satisfies Brief & { note: string | null }) };
+      };
+      // Every concept is one piece per language: the other languages are editions of the first, written separately from the same brief.
+      const rows = [...items.map((it, i) => row(it, i, i, a.slots[i]!.language ?? a.languages[0]!)), ...more.flatMap((lang, k) => items.map((it, i) => row(it, i, items.length * (k + 1) + i, lang, i)))];
       await prisma.$transaction([
-        prisma.campaignItem.createMany({ data: items.map((it, i) => { const s = a.slots[i]!, src = it.source > 0 ? w.research[it.source - 1] : undefined; return { campaignId: c.id, brandId: c.brandId, index: i, platform: s.platform, format: it.format, language: s.language ?? a.languages[0]!, pillar: it.pillar, objective: objectiveOf(a.objectives, s.platform), brief: J({ subject: it.subject, why: it.why, audience: it.audience, angle: it.angle, about: s.about, clips: it.clips, note: notes[i] ?? null, source: src ? { title: src.title, url: src.url, summary: src.summary, from: src.source } : null } satisfies Brief & { note: string | null }) }; }) }),
+        prisma.campaignItem.createMany({ data: rows }),
         prisma.campaign.update({ where: { id: c.id }, data: { status: "writing", plan: J({ items, notes: notes.filter(Boolean) }) } }),
         // The research the plan chose keeps why it matters to this business and how it is being adapted. Both sentences are the planner's.
         ...items.flatMap((it) => { const src = it.source > 0 ? w.research[it.source - 1] : undefined; return src ? [prisma.researchItem.update({ where: { id: src.id }, data: { relevance: it.why.slice(0, 500), adaptation: it.angle.slice(0, 500) } })] : []; }),
@@ -460,12 +543,15 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
     // 3. One piece at a time: write, check, correct once, produce.
     const writer = await modelFor("writing", a, c.brandId);
     for (const item of c.items.filter((i) => i.status === "planned" || i.status === "writing")) {
-      const brief = item.brief as unknown as Brief, req = writeRequest(item, w, await knowledgeBrief(c.brandId, `${brief.subject} ${brief.angle}`, 1800)), key = `item${item.index + 1}`;
+      const brief = item.brief as unknown as Brief, first = brief.editionOf !== undefined ? c.items.find((o) => o.index === brief.editionOf) : undefined;
+      if (first && (first.status === "planned" || first.status === "writing")) continue;   // an edition is written after the piece it is an edition of
+      const req = writeRequest(item, w, await knowledgeBrief(c.brandId, `${brief.subject} ${brief.angle}`, 1800)), key = `item${item.index + 1}`;
+      if (first) req.user += `\n\n${editionNote(item.language, first)}`;
       if (item.status === "planned") await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "writing" } });
       const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n");
       const judge = (text: string) => {
         const content = (CONTENT[item.format as FormatId] as z.ZodType).parse(parseJson(text)), p = pieceOf(item.format as FormatId, content);
-        const others = c.items.filter((o) => o.id !== item.id && o.content).map(fingerprint);
+        const concept = brief.editionOf ?? item.index, others = c.items.filter((o) => o.id !== item.id && o.content && ((o.brief as unknown as Brief).editionOf ?? o.index) !== concept).map(fingerprint);
         return { content, qc: reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources, ...p }, { facts: w.facts, excluded: a.excluded, history: [...others, ...w.history], rejected: w.rejected }) };
       };
       const attempt = async (step: string, r: Ask): Promise<{ content: unknown; qc: { ok: boolean; checks: Check[] } } | { error: string } | null> => {
@@ -508,7 +594,7 @@ async function produce(c: Campaign & { brand: Brand }, item: CampaignItem, conte
   // A recording keeps its shape whatever the writer chose: a wide one plays on a laptop or in a wide window, a tall one full screen or on a phone.
   const wide = new Map(w.clips.map((k) => [k.id, k.wide])), fit = (beat: string, clip?: string) => { const isWide = wide.get(clip ?? ""); return beat === "hook_footage" || isWide === undefined ? beat : isWide ? (beat === "footage_phone" ? "footage_laptop" : beat) : beat === "footage_laptop" ? "footage_phone" : beat; };
   const filmed = (b: { beat: string; say: string; clip?: string; labels?: string[] }) => FILMED.has(b.beat) ? { beat: fit(b.beat, b.clip), say: b.say, clip: b.clip, visual: (shows.get(b.clip ?? "") ?? b.say).slice(0, 155), labels: b.labels?.slice(0, 2) } : { beat: b.beat, say: b.say, labels: b.labels };
-  const board = { variants: [{ angle: (item.brief as unknown as Brief).angle.slice(0, 190), title: x.title, voice: x.voice, mood: x.mood, keywords: wordStems((item.brief as unknown as Brief).subject).slice(0, 6), beats: [filmed(x.hook), ...x.body.map(filmed), { beat: "end_card", say: x.end.say, line: x.end.line, button: x.end.button }], captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
+  const board = { variants: [{ angle: (item.brief as unknown as Brief).angle.slice(0, 190), title: x.title, voice: item.language === "en" ? ({ if_sara: "af_heart", im_nicola: "am_michael" } as const)[x.voice] : x.voice, mood: x.mood, keywords: wordStems((item.brief as unknown as Brief).subject).slice(0, 6), beats: [filmed(x.hook), ...x.body.map(filmed), { beat: "end_card", say: x.end.say, line: x.end.line, button: x.end.button }], captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
   const { createVideoProject } = await import("./studio");
   try {
     const p = await createVideoProject(c.createdById, { brandId: c.brandId, prompt: `${(item.brief as unknown as Brief).subject} @language:${item.language === "it" ? "italian" : "english"} @variants:1 @platform:${item.platform === "youtube" ? "youtube" : item.platform}`, storyboard: JSON.stringify(board), engine: "footage", mode: "local", discover: false }, { queued: true });
@@ -725,4 +811,34 @@ export async function weeklyCampaignJob(brandId: string) {
   const b = await prisma.brand.findUnique({ where: { id: brandId } }); if (!b) return { skipped: true };
   try { const c = await startCampaign(b.ownerId, b.id, autopilotOf(b).instruction, "schedule"); return { campaignId: c.id }; }
   catch (e) { if (e instanceof AppError) { await notify({ brandId, level: "warning", title: "This week's campaign did not start", body: e.message, link: "/autopilot" }); return { skipped: e.message }; } throw e; }
+}
+
+// ---------- the complete record of one run ----------
+/**
+ * Everything that happened in a campaign, in time order, from records only: what the model was asked (kept by the worker's
+ * job; a cloud model's question is not kept, only its cost), what it answered, what the checks said, how each video was made,
+ * what was spent, and every action a person took. Nothing is reconstructed: a missing record is a missing line.
+ */
+export async function campaignHistory(userId: string, id: string) {
+  const c = await getCampaign(userId, id), answers = c.answers as unknown as Answers, cfg = c.config as unknown as { fromInstruction?: boolean; lineup?: Lineup; autopilot: Autopilot };
+  const [jobs, usage, people, videos] = await Promise.all([
+    prisma.creativeJob.findMany({ where: { campaignId: c.id }, orderBy: { createdAt: "asc" } }),
+    prisma.aiUsage.findMany({ where: { brandId: c.brandId, ref: c.id }, orderBy: { createdAt: "asc" } }),
+    prisma.auditLog.findMany({ where: { brandId: c.brandId, action: { startsWith: "campaign." }, createdAt: { gte: c.createdAt } }, orderBy: { createdAt: "asc" } }),
+    prisma.videoProject.findMany({ where: { id: { in: c.items.flatMap((i) => (i.projectId ? [i.projectId] : [])) } }, select: { id: true, status: true, createdAt: true, updatedAt: true } }),
+  ]);
+  const asked = new Map(jobs.filter((j) => j.kind === "write").map((j) => [(j.payload as { step?: string }).step ?? "", j]));
+  const steps = Object.entries(answers).map(([step, a]) => { const j = asked.get(step), p = (j?.payload ?? {}) as { system?: string; user?: string; maxTokens?: number };
+    return { step, by: a.model, at: a.at, seconds: a.ms != null ? Math.round(a.ms / 1000) : null, asked: j ? { system: p.system ?? "", user: p.user ?? "", maxTokens: p.maxTokens ?? null, queuedAt: j.createdAt, startedAt: j.startedAt, finishedAt: j.finishedAt, attempts: j.attempts } : null, answer: a.text }; })
+    .sort((x, y) => x.at.localeCompare(y.at));
+  const mine = people.filter((p) => p.targetId === c.id || c.items.some((i) => i.id === p.targetId) || (p.details as { campaignId?: string }).campaignId === c.id);
+  return {
+    instruction: c.instruction, startedBy: c.trigger, fromInstructionOnly: Boolean(cfg.fromInstruction), status: c.status, startedAt: c.createdAt, finishedAt: c.finishedAt, model: `${c.aiProvider}: ${c.aiModel}`,
+    piecesReadFromInstruction: cfg.lineup ?? null, plan: c.plan, diversity: c.diversity, steps,
+    pieces: c.items.map((i) => ({ number: i.index + 1, platform: i.platform, format: i.format, language: i.language, status: i.status, attempts: i.attempts, writtenBy: i.aiModel, brief: i.brief, content: i.content, checks: i.qc, rejectReason: i.rejectReason, scheduledFor: i.scheduledFor, decidedAt: i.decidedAt, error: i.error, videoProjectId: i.projectId, mediaIds: i.mediaIds })),
+    production: jobs.filter((j) => j.kind !== "write").map((j) => ({ kind: j.kind, item: j.itemId, project: j.projectId, status: j.status, queuedAt: j.createdAt, startedAt: j.startedAt, finishedAt: j.finishedAt, seconds: j.startedAt && j.finishedAt ? Math.round((j.finishedAt.getTime() - j.startedAt.getTime()) / 1000) : null, error: j.error })),
+    videos,
+    spending: { totalUsd: usage.reduce((t, u) => t + (u.costUsd ?? 0), 0), answersPaidFor: usage.length, rows: usage.map((u) => ({ at: u.createdAt, job: u.role, provider: u.provider, model: u.model, costUsd: u.costUsd, basis: u.basis })) },
+    actionsByPeople: mine.map((p) => ({ at: p.createdAt, action: p.action, target: p.targetId, details: p.details })),
+  };
 }

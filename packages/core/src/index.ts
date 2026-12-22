@@ -42,5 +42,7 @@ export * from "./trends";
 export * from "./discovery";
 export * from "./routing";
 export * from "./director";
+export * from "./production";
+export * from "./understanding";
 export * from "./campaign";
 export * from "./leads";

@@ -52,12 +52,16 @@ export function pillarOf(text: string, pillars: string[]): string | null {
   }
   return best?.p ?? null;
 }
-/** What the planner is shown: only items that belong to a pillar, official sources first, newest first, and no more than four from one source. */
-export async function researchForPlan(brandId: string, limit = 12) {
-  const rows = await prisma.researchItem.findMany({ where: { brandId, subject: { not: null }, discoveredAt: { gte: new Date(Date.now() - 14 * 86_400_000) } }, orderBy: [{ publishedAt: "desc" }], take: 200 });
-  const rank = { official: 0, publication: 1, community: 2 } as Record<string, number>, per = new Map<string, number>();
-  return rows.sort((a, b) => (rank[a.reliability] ?? 1) - (rank[b.reliability] ?? 1) || (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0))
-    .filter((r) => { const n = per.get(r.source) ?? 0; per.set(r.source, n + 1); return n < 4; }).slice(0, limit);
+/**
+ * What the planner is shown: only items that belong to a pillar. First what is getting attention now (by its public figure),
+ * then questions people ask, then older references by figure, then news; no more than three from one source.
+ */
+export async function researchForPlan(brandId: string, limit = 16) {
+  const rows = await prisma.researchItem.findMany({ where: { brandId, subject: { not: null }, discoveredAt: { gte: new Date(Date.now() - 14 * 86_400_000) } }, orderBy: [{ publishedAt: "desc" }], take: 400 });
+  const top = (r: { figures: unknown }) => Math.max(0, ...(((r.figures as Array<{ value: number }> | null) ?? []).map((f) => f.value)));
+  const order = { social: 0, question: 1, evergreen: 2, competitor: 3, news: 4, experiment: 5 } as Record<string, number>, per = new Map<string, number>();
+  return rows.sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9) || top(b) - top(a) || (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0))
+    .filter((r) => { const n = per.get(r.source) ?? 0; per.set(r.source, n + 1); return n < 3; }).slice(0, limit);
 }
 /** Reads every feed once and keeps what is new. A feed that fails is reported, and the others still run. */
 export async function runResearch(brandId: string, feeds: Feed[], pillars: string[]): Promise<{ added: number; feeds: Array<{ name: string; found: number; error: string | null }> }> {

@@ -377,6 +377,42 @@ describe.skipIf(!dbOk)("a week from one instruction", () => {
     await expect(camp.startCampaign(owner, brandId, "Manage my social media this week.")).rejects.toThrow(/limit is used up/);
     await prisma.aiUsage.deleteMany({ where: { brandId, ms: 1 } });
   });
+  it("reads the pieces from the instruction alone, writes one edition per language, and records how each video is made", async () => {
+    await prisma.campaign.updateMany({ where: { brandId, status: { in: ["planning", "writing", "producing"] } }, data: { status: "review" } });
+    await camp.saveAutopilot(owner, brandId, { ...SETTINGS, slots: [], sources: [] }, { recentAuth: false });
+    await expect(camp.startCampaign(owner, brandId, "Make one LinkedIn post and one TikTok tutorial, in Italian and English.")).rejects.toThrow(/pieces you want each week/);
+    const LINEUP = { pieces: [{ platform: "linkedin", kind: "text", about: "a post for businesses" }, { platform: "tiktok", kind: "design", about: "a short tutorial video" }], languages: ["it"] };
+    const said: Array<{ system: string; user: string }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: unknown, init: { body: string }) => { const b = JSON.parse(init.body) as { messages: Array<{ role: string; content: string }> }; const system = b.messages.find((m) => m.role === "system")!.content, user = b.messages.find((m) => m.role === "user")!.content; said.push({ system, user });
+      const out = /read the owner's instruction/.test(system) ? LINEUP : /marketing director/.test(system) ? { items: [PLAN.items[0], PLAN.items[3]].map((it, i) => ({ ...it, pillar: [...user.matchAll(/Pillars: "([^"]+)"/g)][i]?.[1] ?? it!.pillar })) } : /Format: Written post/.test(system) ? TEXT : VIDEO;
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) } }], usage: { prompt_tokens: 10, completion_tokens: 10 } }), { status: 200, headers: { "content-type": "application/json" } }); }));
+    const c = await camp.startCampaign(owner, brandId, "Make one LinkedIn post and one TikTok tutorial, in Italian and English.", "manual", { fromInstruction: true });
+    for (let i = 0; i < 6; i++) await camp.campaignRunJob(c.id);
+    const got = await camp.getCampaign(owner, c.id), cfg = got.config as unknown as { lineup: { pieces: Array<{ platform: string; kind: string }>; languages: string[] } };
+    // The model's list is kept inside what each platform makes (TikTok has no carousel), and the owner's words decide the languages.
+    expect(cfg.lineup.pieces.map((p) => [p.platform, p.kind])).toEqual([["linkedin", "text"], ["tiktok", "video"]]);
+    expect(got.items.slice(0, 2).map((i) => i.format)).toEqual(["text_post", "video_explainer"]);
+    expect(cfg.lineup.languages).toEqual(["it", "en"]);
+    expect(got.items.map((i) => [i.index, i.platform, i.language, (i.brief as { editionOf?: number }).editionOf ?? null])).toEqual([[0, "linkedin", "it", null], [1, "tiktok", "it", null], [2, "linkedin", "en", 0], [3, "tiktok", "en", 1]]);
+    expect(got.items.every((i) => i.status !== "planned" && i.status !== "writing")).toBe(true);
+    // The English writer was told it writes an edition, was shown the Italian one, and was asked after it.
+    const first = said.findIndex((a) => /LinkedIn editor/.test(a.system)), edition = said.findIndex((a) => /is the English edition of a piece that also exists in Italian/.test(a.user) && /LinkedIn editor/.test(a.system));
+    expect(first).toBeGreaterThan(-1); expect(edition).toBeGreaterThan(first); expect(said[edition]!.user).toContain(TEXT.hook); expect(said[edition]!.user).toMatch(/NOT a translation/);
+    // Each video carries how it is made and what else was possible; nothing paid is ready, so the free method was taken.
+    const video = got.items[1]!.brief as unknown as { production: { method: string; tier: string; alternatives: Array<{ label: string; state: string }> } };
+    expect(video.production.method).toBe("motion_graphics"); expect(video.production.tier).toBe("economy");
+    expect(video.production.alternatives.find((x) => x.label === "AI video generation")!.state).toBe("needs_provider");
+    expect((got.items[0]!.brief as { production?: unknown }).production).toBeUndefined();
+    // Two editions of one concept are not counted as a repeat of each other.
+    const d = got.diversity as { repeats: Array<{ a: string; b: string }>; editionPairs: number } | null;
+    if (d) expect(d.repeats.some((r) => /^1\./.test(r.a) && /^3\./.test(r.b))).toBe(false);
+    // The record of the run names every answer and no action by a person except the start.
+    const h = await camp.campaignHistory(owner, c.id);
+    expect(h.fromInstructionOnly).toBe(true); expect(h.steps.map((x) => x.step)).toEqual(expect.arrayContaining(["lineup", "research", "plan", "item1", "item3"]));
+    expect(h.actionsByPeople.map((x) => x.action)).toEqual(["campaign.start"]); expect(h.spending.answersPaidFor).toBeGreaterThan(3);
+    await expect(camp.campaignHistory(other, c.id)).rejects.toThrow(/not found/i);
+    await camp.saveAutopilot(owner, brandId, SETTINGS, { recentAuth: false });
+  });
   it("stops everything at once, and nothing starts while it is stopped", async () => {
     serve();
     const live = await camp.startCampaign(owner, brandId, "A week that will be stopped half way.");

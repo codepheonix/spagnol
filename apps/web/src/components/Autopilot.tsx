@@ -5,7 +5,7 @@ import { api } from "./api";
 
 type Pair = [string, string];
 interface Slot { platform: string; format?: string; language?: string; about?: string }
-export interface AutopilotView { mode: string; paused: boolean; instruction: string; goals: string; countries: string[]; languages: string[]; slots: Slot[]; preferred: string[]; excluded: string[]; creative: string; pillars: string[]; providers: string[]; maxSpendUsd: number; hours: { from: string; to: string }; objectives: Record<string, { objective: string }>; feeds: Array<{ name: string; url: string; reliability: string }>; routes: Record<string, { provider: string; model: string; fallbacks?: Array<{ provider: string; model: string }> }>; paidFallback: boolean; sources: Array<{ name: string; route: string; kind?: string }>; mix: Record<string, number>; series: string[]; level: number; fullSince: string | null; stoppedAt: string | null }
+export interface AutopilotView { mode: string; paused: boolean; instruction: string; goals: string; countries: string[]; languages: string[]; slots: Slot[]; preferred: string[]; excluded: string[]; creative: string; pillars: string[]; providers: string[]; maxSpendUsd: number; maxSpendDayUsd: number; maxSpendPieceUsd: number; production: { tier: string; method?: string }; hours: { from: string; to: string }; objectives: Record<string, { objective: string }>; feeds: Array<{ name: string; url: string; reliability: string }>; routes: Record<string, { provider: string; model: string; fallbacks?: Array<{ provider: string; model: string }> }>; paidFallback: boolean; sources: Array<{ name: string; route: string; kind?: string }>; mix: Record<string, number>; series: string[]; level: number; fullSince: string | null; stoppedAt: string | null }
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 
 export function AutopilotPanel({ brandId, settings, platforms, formats, objectives, defaults, providers, aiLabel, running, roles }: { brandId: string; settings: AutopilotView; platforms: Pair[]; formats: Record<string, Pair[]>; objectives: Pair[]; defaults: Record<string, string>; providers: string[]; aiLabel: string | null; running: boolean; roles: Pair[] }) {
@@ -29,7 +29,11 @@ export function AutopilotPanel({ brandId, settings, platforms, formats, objectiv
             <button className="primary" disabled={Boolean(busy) || running || !aiLabel || instruction.trim().length < 10 || s.slots.length === 0} onClick={() => go("start", async () => { await api("/api/autopilot", { method: "PUT", json: { brandId, settings: body() } }); const r = await api<{ campaign: { id: string } }>("/api/campaigns", { method: "POST", json: { brandId, instruction: instruction.trim() } }); router.push(`/autopilot/${r.campaign.id}`); })}>{busy === "start" ? "Starting…" : running ? "A campaign is being prepared" : "Plan and produce this week"}</button>
             <button className="danger" disabled={busy === "stop"} onClick={() => go("stop", async () => { const r = await api<{ campaigns: number; withdrawn: number }>("/api/autopilot/stop", { method: "POST", json: { brandId } }); setS({ ...s, paused: true, stoppedAt: new Date().toISOString() }); return `Stopped. ${r.campaigns} campaign(s) halted, ${r.withdrawn} scheduled piece(s) withdrawn.`; })}>Emergency stop</button>
           </div>
-          {s.slots.length === 0 && <p className="small muted">Add the pieces you want each week below first.</p>}
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            <button disabled={Boolean(busy) || running || !aiLabel || instruction.trim().length < 10} onClick={() => go("ask", async () => { await api("/api/autopilot", { method: "PUT", json: { brandId, settings: body() } }); const r = await api<{ campaign: { id: string } }>("/api/campaigns", { method: "POST", json: { brandId, instruction: instruction.trim(), fromInstruction: true } }); router.push(`/autopilot/${r.campaign.id}`); })}>{busy === "ask" ? "Starting…" : "Make only what this instruction asks for"}</button>
+            <span className="small muted" style={{ maxWidth: 520 }}>The model reads which pieces and languages the instruction names, then finds the subjects in the research. The weekly line-up below is not used.</span>
+          </div>
+          {s.slots.length === 0 && <p className="small muted">For the weekly button, add the pieces you want each week below first.</p>}
         </>}
         {msg && <div className="msg ok" role="status">{msg}</div>}
         {err && <div className="msg err" role="alert">{err}</div>}
@@ -93,9 +97,16 @@ export function AutopilotPanel({ brandId, settings, platforms, formats, objectiv
         <h3 id="models">Models and spending</h3>
         <label htmlFor="ap-spend">Most Autopilot may spend on AI in a month (US dollars)</label>
         <input id="ap-spend" type="number" min={0} max={1000} value={s.maxSpendUsd} onChange={(e) => setS({ ...s, maxSpendUsd: Number(e.target.value) })} style={{ maxWidth: 140 }} />
+        <div className="row" style={{ gap: 12, flexWrap: "wrap", marginTop: 8 }}>
+          <label className="small" htmlFor="ap-day">Most in one day<input id="ap-day" type="number" min={0} max={1000} step="0.5" value={s.maxSpendDayUsd} onChange={(e) => setS({ ...s, maxSpendDayUsd: Number(e.target.value) })} style={{ width: 120 }} /></label>
+          <label className="small" htmlFor="ap-piece">Most for one piece of content<input id="ap-piece" type="number" min={0} max={1000} step="0.1" value={s.maxSpendPieceUsd} onChange={(e) => setS({ ...s, maxSpendPieceUsd: Number(e.target.value) })} style={{ width: 120 }} /></label>
+          <span className="small muted">0 means no separate limit: only the monthly one applies.</span>
+        </div>
         <p className="small muted" style={{ margin: "4px 0" }}>At $0 no paid model is used. Above $0 Autopilot may use the providers you tick: each answer is estimated before it is asked, refused if it would pass the limit, and recorded with its cost. Prices come from a public price list, so also set a hard limit on the provider&apos;s own site.</p>
         <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>{providers.filter((p) => p !== "local").map((p) => <label key={p} className="row small" style={{ gap: 6 }}><input type="checkbox" checked={s.providers.includes(p)} onChange={(e) => setS({ ...s, providers: e.target.checked ? [...s.providers, p] : s.providers.filter((x) => x !== p) })} /> {p}</label>)}</div>
         <label className="row small" style={{ gap: 6, marginTop: 8 }}><input type="checkbox" checked={s.paidFallback} onChange={(e) => setS({ ...s, paidFallback: e.target.checked })} /> When a free model fails, a paid one may take over</label>
+        <CloudKeys />
+        <Spending brandId={brandId} tier={s.production.tier} method={s.production.method} onTier={(tier, method) => setS({ ...s, production: { tier, ...(method ? { method } : {}) } })} />
         <p className="small muted" style={{ margin: "10px 0 0" }}>One model per job. Fallbacks are tried in order when the first choice fails or would pass the limit; write them as provider:model, separated by commas. Estimates for each choice are on the <a href="/research#models">Research board</a>.</p>
         {roles.map(([role, label]) => <div key={role} className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "flex-end" }}>
           <div style={{ flex: "0 0 210px" }}><label htmlFor={`ap-r-${role}`}>{label}</label><select id={`ap-r-${role}`} value={s.routes[role]?.provider ?? ""} onChange={(e) => { const r = { ...s.routes }; if (e.target.value) r[role] = { provider: e.target.value, model: r[role]?.model ?? "" }; else delete r[role]; setS({ ...s, routes: r }); }}><option value="">Same as Settings</option><option value="default">My provider, another model</option>{providers.filter((p) => p !== "local" && p !== "custom").map((p) => <option key={p} value={p}>{p}</option>)}<option value="local">A worker&apos;s own model</option></select></div>
@@ -162,4 +173,49 @@ export function LeadRow({ id, stage, value }: { id: string; stage: string; value
 export function ScanInbox({ brandId }: { brandId: string }) {
   const router = useRouter(), [busy, setBusy] = useState(false), [msg, setMsg] = useState<string | null>(null);
   return <><button disabled={busy} onClick={() => { setBusy(true); void api<{ read: number; leads: number }>("/api/leads/scan", { method: "POST", json: { brandId } }).then((r) => { setMsg(`Read ${r.read} messages; ${r.leads} new lead(s).`); router.refresh(); }).catch((e: Error) => setMsg(e.message)).finally(() => setBusy(false)); }}>{busy ? "Reading the inbox…" : "Look for leads in the inbox"}</button>{msg && <span className="small muted"> {msg}</span>}</>;
+}
+
+const KEY_PROVIDERS: Pair[] = [["openrouter", "OpenRouter"], ["anthropic", "Anthropic"], ["openai", "OpenAI"]];
+/** One key per cloud provider. A key is checked with the provider, stored encrypted on the server and never shown again. */
+function CloudKeys() {
+  const [stored, setStored] = useState<Record<string, boolean> | null>(null), [key, setKey] = useState<Record<string, string>>({}), [busy, setBusy] = useState(""), [note, setNote] = useState<{ p: string; ok: boolean; text: string } | null>(null);
+  useEffect(() => { api<{ providers: Record<string, boolean> }>("/api/settings/ai/keys").then((r) => setStored(r.providers)).catch(() => setStored({})); }, []);
+  const send = async (p: string, apiKey: string) => { setBusy(p); setNote(null); try { await api("/api/settings/ai/keys", { method: "POST", json: { provider: p, apiKey } }); setStored({ ...(stored ?? {}), [p]: Boolean(apiKey) }); setKey({ ...key, [p]: "" }); setNote({ p, ok: true, text: apiKey ? "The provider accepted the key. It is stored encrypted and will not be shown again." : "Key removed." }); } catch (e) { setNote({ p, ok: false, text: (e as Error).message }); } finally { setBusy(""); } };
+  return (
+    <div style={{ marginTop: 14 }}>
+      <p className="small" style={{ margin: "0 0 4px" }}><b>Cloud provider keys</b> <span className="muted">(used for fallback and for jobs given to that provider; saving one spends nothing, and none is used while the monthly limit is $0)</span></p>
+      {KEY_PROVIDERS.map(([p, label]) => <div key={p} className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+        <span className="small" style={{ width: 96 }}><b>{label}</b></span>
+        <span className={`badge ${stored?.[p] ? "ok" : ""}`}>{stored === null ? "Checking…" : stored[p] ? "Key stored" : "No key"}</span>
+        <input type="password" autoComplete="off" aria-label={`${label} key`} placeholder={stored?.[p] ? "Paste a new key to replace it" : "Paste the key"} value={key[p] ?? ""} onChange={(e) => setKey({ ...key, [p]: e.target.value })} style={{ maxWidth: 280 }} />
+        <button disabled={busy === p || !(key[p] ?? "").trim()} onClick={() => send(p, (key[p] ?? "").trim())}>{busy === p ? "Testing…" : "Test and save"}</button>
+        {stored?.[p] && <button disabled={busy === p} onClick={() => send(p, "")}>Remove</button>}
+        {note?.p === p && <span className={`small ${note.ok ? "" : "err"}`} role={note.ok ? "status" : "alert"}>{note.text}{!note.ok && /password|recent/i.test(note.text) ? <> <a href="/account">Enter your password again</a>, then come back.</> : null}</span>}
+      </div>)}
+    </div>
+  );
+}
+interface Method { method: string; label: string; state: string; why: string; quality: string; time: string; cost: string; needs: string }
+interface Money { limitUsd: number; limitDayUsd: number; limitPieceUsd: number; spentUsd: number; spentTodayUsd: number; spentByJob: Array<{ job: string; provider: string; model: string; answers: number; costUsd: number | null }>; production: { tiers: Record<string, string>; chosen: { label: string; why: string }; methods: Method[] } }
+const MSTATE: Record<string, string> = { ready: "Ready", needs_asset: "Needs material", needs_provider: "Needs a provider", needs_budget: "Needs a limit above $0", not_built: "Not available yet" };
+/** What was really spent, and how videos are made. Figures come from the cost records; a job with no record shows none. */
+function Spending({ brandId, tier, method, onTier }: { brandId: string; tier: string; method?: string; onTier: (tier: string, method?: string) => void }) {
+  const [m, setM] = useState<Money | null>(null), [err, setErr] = useState("");
+  useEffect(() => { api<Money>(`/api/brain/routes?brandId=${brandId}`).then(setM).catch((e) => setErr((e as Error).message)); }, [brandId]);
+  if (err) return <p className="small err" role="alert">{err}</p>;
+  if (!m) return <p className="small muted">Reading the cost records…</p>;
+  const usd = (n: number | null) => (n === null ? "—" : `$${n.toFixed(n < 1 ? 4 : 2)}`);
+  return (
+    <>
+      <p className="small" style={{ margin: "14px 0 4px" }}><b>Spent so far</b>: {usd(m.spentUsd)} this month, {usd(m.spentTodayUsd)} today.{m.spentByJob.length === 0 ? " No paid answer has been recorded." : ""}</p>
+      {m.spentByJob.length > 0 && <table className="small"><thead><tr><th>Job</th><th>Model</th><th>Answers</th><th>Cost</th></tr></thead><tbody>{m.spentByJob.map((r) => <tr key={`${r.job}${r.provider}${r.model}`}><td>{r.job}</td><td>{r.provider}: {r.model}</td><td>{r.answers}</td><td>{usd(r.costUsd)}</td></tr>)}</tbody></table>}
+      <h3 id="production">How videos are made</h3>
+      <label htmlFor="ap-tier">Production level</label>
+      <select id="ap-tier" value={tier} onChange={(e) => onTier(e.target.value, e.target.value === "custom" ? method ?? "motion_graphics" : undefined)}>{Object.entries(m.production.tiers).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      {tier === "custom" && <><label htmlFor="ap-method">Method</label><select id="ap-method" value={method ?? "motion_graphics"} onChange={(e) => onTier("custom", e.target.value)}>{m.production.methods.map((x) => <option key={x.method} value={x.method}>{x.label}{x.state === "ready" ? "" : ` (${MSTATE[x.state]})`}</option>)}</select></>}
+      <p className="small muted" style={{ margin: "4px 0 8px" }}>With the saved level, a video with no recordings of yours would be made with: <b>{m.production.chosen.label}</b>. {m.production.chosen.why} The AI Brain chooses per piece and writes its choice, with the alternatives, on each piece.</p>
+      <div style={{ overflowX: "auto" }}><table className="small"><thead><tr><th>Method</th><th>Now</th><th>Picture quality</th><th>Time</th><th>Cost</th><th>Needs</th></tr></thead>
+        <tbody>{m.production.methods.map((x) => <tr key={x.method}><td><b>{x.label}</b></td><td><span className={`badge ${x.state === "ready" ? "ok" : ""}`}>{MSTATE[x.state] ?? x.state}</span>{x.state !== "ready" ? <><br />{x.why}</> : null}</td><td>{x.quality}</td><td>{x.time}</td><td>{x.cost}</td><td>{x.needs}</td></tr>)}</tbody></table></div>
+    </>
+  );
 }

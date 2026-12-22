@@ -25,6 +25,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
       {c.error && <div className="msg err" role="alert">{c.error}</div>}
       {notes.map((n) => <div key={n} className="msg" role="note">{n}</div>)}
       {!active && c.items.some((i) => i.content !== null) && <Recheck id={c.id} />}
+      <p className="small"><a href={`/api/campaigns/${c.id}/history`}>Download the complete record of this run</a> <span className="muted">(every question, answer, check, production step, cost and action by a person)</span></p>
 
       {d && <section className="card">
         <h2 style={{ marginTop: 0 }}>Diversity report</h2>
@@ -35,7 +36,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
       {c.items.length === 0 && active && <p className="muted">The AI Brain is planning the week…</p>}
       {c.items.map((i) => {
-        const brief = i.brief as { subject: string; why: string; audience: string; angle: string; note?: string | null; source?: { title: string; url: string; from: string } | null }, format = i.format as FormatId, route = routes.find((r) => r.platform === i.platform && r.format === i.format);
+        const brief = i.brief as { subject: string; why: string; audience: string; angle: string; note?: string | null; source?: { title: string; url: string; from: string } | null; editionOf?: number; production?: { label: string; tier: string; why: string; time: string; cost: string; alternatives: Array<{ label: string; state: string; why: string }> } }, format = i.format as FormatId, route = routes.find((r) => r.platform === i.platform && r.format === i.format);
         const checks = ((i.qc as { checks?: CheckView[] } | null)?.checks ?? []), text = i.content ? postText(format, i.content) : "", posts = format === "thread" && i.content ? (i.content as { posts: string[] }).posts : null;
         const images = i.mediaIds.filter((m) => mime.get(m)?.startsWith("image/")), pdf = i.mediaIds.find((m) => mime.get(m) === "application/pdf"), video = i.mediaIds.find((m) => mime.get(m)?.startsWith("video/"));
         return (
@@ -46,6 +47,8 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
             </div>
             <p className="small muted" style={{ margin: "4px 0" }}>Pillar: {i.pillar ?? "—"} · Purpose: {OBJECTIVES[(i.objective ?? "authority") as ObjectiveId].label} · {i.language === "it" ? "Italian" : "English"}{i.aiModel ? ` · written by ${i.aiModel}${i.attempts > 1 ? ", corrected once" : ""}` : ""}</p>
             <p className="small" style={{ margin: "6px 0" }}><b>Subject:</b> {brief.subject}<br /><b>Why now:</b> {brief.why}<br /><b>For:</b> {brief.audience}<br /><b>Idea:</b> {brief.angle}{brief.source ? <><br /><b>Builds on:</b> <a href={brief.source.url} target="_blank" rel="noreferrer">{brief.source.title}</a> ({brief.source.from}; title and description only)</> : null}</p>
+            {brief.editionOf !== undefined && <p className="small muted" style={{ margin: "4px 0" }}>{i.language === "it" ? "Italian" : "English"} edition of piece {brief.editionOf + 1}: written separately from the same brief, with the same facts.</p>}
+            {brief.production && <details className="small" style={{ margin: "4px 0" }}><summary><b>Made with:</b> {brief.production.label} ({brief.production.tier}). {brief.production.why}</summary><p style={{ margin: "6px 0" }}>Time: {brief.production.time} Cost: {brief.production.cost}</p><ul style={{ paddingLeft: 18, margin: 0 }}>{brief.production.alternatives.map((x) => <li key={x.label}>{x.label}: {x.state === "ready" ? "could also run now" : x.why}</li>)}</ul></details>}
             {brief.note && <div className="msg" role="note">{brief.note}</div>}
             {i.error && <div className="msg err" role="alert">{i.error}</div>}
             {i.rejectReason && <p className="small">Rejected: {i.rejectReason}</p>}

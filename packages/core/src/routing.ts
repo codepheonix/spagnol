@@ -16,7 +16,7 @@ import { completeDetailed, type AiConfig, type AiProvider } from "./ai-providers
 import { readPublicPage } from "./knowledge";
 
 export interface RouteChoice { provider: string; model: string }
-export interface RouteSettings { routes: Record<string, { provider: string; model: string; fallbacks?: RouteChoice[] }>; providers: string[]; maxSpendUsd: number; paidFallback?: boolean }
+export interface RouteSettings { routes: Record<string, { provider: string; model: string; fallbacks?: RouteChoice[] }>; providers: string[]; maxSpendUsd: number; paidFallback?: boolean; /** 0 or absent = no separate limit. */ maxSpendDayUsd?: number; maxSpendPieceUsd?: number }
 export interface Price { input: number; output: number; source: string }
 export type Routed = AiConfig & { role: string; chain: AiConfig[] };
 
@@ -66,18 +66,33 @@ export async function spentThisMonth(brandId: string, now = new Date()): Promise
   return r._sum.costUsd ?? 0;
 }
 
+export interface Spent { month: number; day: number; piece: number }
+/** What this workspace has spent on model answers: this month, today (UTC), and on one piece of content (by its reference). */
+export async function spending(brandId: string, ref?: string, now = new Date()): Promise<Spent> {
+  const sum = async (where: object) => (await prisma.aiUsage.aggregate({ where: { brandId, ...where }, _sum: { costUsd: true } }))._sum.costUsd ?? 0;
+  const [month, day, piece] = await Promise.all([sum({ createdAt: { gte: monthStart(now) } }), sum({ createdAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) } }), ref ? sum({ ref }) : 0]);
+  return { month, day, piece };
+}
+/** The smaller limits, after the monthly one has passed. */
+function smallerLimit(s: RouteSettings, sp: Spent, estimate: number): string | null {
+  const day = s.maxSpendDayUsd ?? 0, piece = s.maxSpendPieceUsd ?? 0;
+  if (day > 0 && sp.day + estimate > day) return sp.day >= day ? `Today's $${day.toFixed(2)} limit is used up ($${sp.day.toFixed(2)} spent).` : `This answer could cost up to $${estimate.toFixed(4)}; with $${sp.day.toFixed(2)} already used today it would pass the $${day.toFixed(2)} daily limit.`;
+  if (piece > 0 && sp.piece + estimate > piece) return `This piece has used $${sp.piece.toFixed(4)} of its $${piece.toFixed(2)} limit; another answer (up to $${estimate.toFixed(4)}) would pass it.`;
+  return null;
+}
 /** May this model be used for this answer? Says why not in plain words. */
-export function allowed(cfg: Pick<AiConfig, "provider" | "model">, s: RouteSettings, price: Price | null, estimate: number | null, spent: number, afterFree: boolean): string | null {
+export function allowed(cfg: Pick<AiConfig, "provider" | "model">, s: RouteSettings, price: Price | null, estimate: number | null, used: number | Spent, afterFree: boolean): string | null {
+  const sp: Spent = typeof used === "number" ? { month: used, day: 0, piece: 0 } : used, spent = sp.month;
   if (cfg.provider === "local") return null;
   if (s.maxSpendUsd <= 0) return "The spending limit is $0, so no paid model may be used.";
   if (!s.providers.includes(cfg.provider)) return `"${cfg.provider}" is not among the AI providers you approved.`;
   if (afterFree && !s.paidFallback) return "Falling back from a free model to a paid one is switched off.";
   // Your own endpoint ("custom") has no public price: you approved it knowing its cost, and its answers are recorded with the cost left empty.
-  if (cfg.provider === "custom") return spent >= s.maxSpendUsd ? `This month's $${s.maxSpendUsd.toFixed(2)} limit is used up ($${spent.toFixed(2)} spent).` : null;
+  if (cfg.provider === "custom") return spent >= s.maxSpendUsd ? `This month's $${s.maxSpendUsd.toFixed(2)} limit is used up ($${spent.toFixed(2)} spent).` : smallerLimit(s, sp, 0);
   if (!price || estimate === null) return `The price of ${cfg.model} is not known, so the limit could not be kept.`;
   if (spent >= s.maxSpendUsd) return `This month's $${s.maxSpendUsd.toFixed(2)} limit is used up ($${spent.toFixed(2)} spent).`;
   if (spent + estimate > s.maxSpendUsd) return `This answer could cost up to $${estimate.toFixed(4)}; with $${spent.toFixed(2)} already used this month it would pass the $${s.maxSpendUsd.toFixed(2)} limit.`;
-  return null;
+  return smallerLimit(s, sp, estimate);
 }
 
 /** Providers whose prices are on the public list. */
@@ -95,7 +110,7 @@ export async function chainFor(role: string, s: RouteSettings): Promise<AiConfig
 export async function routeFor(role: string, s: RouteSettings, brandId?: string): Promise<Routed> {
   const chain = await chainFor(role, s);
   if (!chain.length) throw new AppError("Choose an AI provider in Settings first.", 412, "ai_not_configured");
-  const list = chain.some(listed) ? await priceList() : new Map<string, Price>(), spent = brandId ? await spentThisMonth(brandId) : 0;
+  const list = chain.some(listed) ? await priceList() : new Map<string, Price>(), spent = brandId ? await spending(brandId) : 0;
   let why = "";
   for (const [i, cfg] of chain.entries()) {
     const price = priceOf(cfg, list), no = allowed(cfg, s, price, price ? 0 : null, spent, chain.slice(0, i).some((c) => c.provider === "local"));
@@ -112,7 +127,7 @@ export async function completeRouted(brandId: string, r: Routed, s: RouteSetting
   for (const cfg of r.chain.length ? r.chain : [r]) {
     if (cfg.provider === "local") { tried.push({ provider: cfg.provider, model: cfg.model, ok: false, why: "A worker's model answers through the job queue, not from here." }); continue; }
     const price = priceOf(cfg, list), est = price ? estimateUsd(price, chars, input.maxTokens) : null;
-    const no = allowed(cfg, s, price, est, await spentThisMonth(brandId), tried.some((t) => t.provider === "local"));
+    const no = allowed(cfg, s, price, est, await spending(brandId, ref), tried.some((t) => t.provider === "local"));
     if (no) { tried.push({ provider: cfg.provider, model: cfg.model, ok: false, why: no }); continue; }
     const t = Date.now();
     try {

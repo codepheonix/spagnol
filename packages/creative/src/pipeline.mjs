@@ -66,7 +66,8 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
   // 1. narration
   await step("narration");
   const lines = board.scenes.map((s, i) => s.vo ? { id: `vo${i + 1}`, show: s.vo, say: s.say, voice: s.voice, speed: s.speed } : null).filter(Boolean);
-  const lang = board.lang === "en" ? "en" : "it";
+  // The language follows the voice when the storyboard names none: a… and b… voices are English, i… Italian.
+  const lang = board.lang === "en" || (!board.lang && /^[ab][fm]_/.test(board.voice || "")) ? "en" : "it";
   const narJob = { lang, voice: board.voice || (lang === "en" ? "af_heart" : "if_sara"), speed: board.speed || 1.0, model_dir: modelDir, out_dir: path.join(outDir, "vo"), lexicon: board.lexicon || (lang === "en" ? { iGerald: "eye Gerald" } : { iGerald: "ai Gerald" }), lines };
   const narKey = sha(JSON.stringify(narJob) + (await readFile(path.join(PY, "narrate.py"), "utf8")));
   const { value: nar } = await cached(path.join(outDir, "narration.json"), narKey, (v) => v.lines.map((l) => l.wav), () => py("narrate.py", narJob));

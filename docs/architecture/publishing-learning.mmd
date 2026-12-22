@@ -7,6 +7,7 @@ flowchart TD
   ai["AI Brain: plan the week, write each piece"]:::implemented
   discovery["Discovery: references kept apart by kind<br/><i>partial</i>"]:::partial
   router["Model router: provider, limit, fallback<br/><i>partial</i>"]:::partial
+  production["Production router: how each video is made<br/><i>partial</i>"]:::partial
   creative["Creative engine: image or video<br/><i>partial</i>"]:::partial
   validate["Quality control, then platform rules"]:::implemented
   policy{"Within the Autopilot mode?<br/><i>partial</i>"}:::partial
@@ -24,6 +25,8 @@ flowchart TD
   history --> ai
   discovery --> ai
   router --> ai
+  ai --> production
+  production --> creative
   ai --> creative
   creative --> validate
   validate --> policy

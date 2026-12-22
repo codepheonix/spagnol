@@ -26,15 +26,16 @@ export function similarity(a: string, b: string): number {
 }
 export const firstSentence = (s: string) => (s.trim().split(/(?<=[.!?])\s+|\n/)[0] ?? "").slice(0, 220);
 
-export interface Fingerprint { id: string; label: string; platform: string; format: string; pillar: string | null; subject: string; opening: string; cta: string; caption: string; scenes: string[]; footage: string[]; text: string }
+export interface Fingerprint { id: string; label: string; platform: string; format: string; pillar: string | null; subject: string; opening: string; cta: string; caption: string; scenes: string[]; footage: string[]; text: string; /** Pieces that are language editions of one concept share this, and are not compared with each other as repeats. */ concept?: string }
 export interface Repeat { a: string; b: string; aspect: string; level: "critical" | "advice"; score: number }
 export const REPEAT_AT = { opening: 0.6, subject: 0.6, text: 0.55, caption: 0.7 } as const;
 const same = (a: string, b: string) => { const x = wordStems(a).join(" "); return x.length > 0 && x === wordStems(b).join(" "); };
 
 /** Every pair inside a campaign, and every piece against what was made, published or rejected before. */
 export function diversityReport(items: Fingerprint[], history: Fingerprint[] = []) {
-  const repeats: Repeat[] = [], top = { opening: 0, subject: 0, text: 0, caption: 0 };
+  const repeats: Repeat[] = [], top = { opening: 0, subject: 0, text: 0, caption: 0 }; let editions = 0;
   const pair = (x: Fingerprint, y: Fingerprint, past: boolean) => {
+    if (x.concept && x.concept === y.concept) { editions++; return; }
     const b = past ? `${y.label} (earlier)` : y.label, add = (aspect: string, level: Repeat["level"], score: number) => repeats.push({ a: x.label, b, aspect, level, score: Math.round(score * 100) / 100 });
     for (const k of ["opening", "subject", "text", "caption"] as const) {
       const s = similarity(x[k], y[k]);
@@ -51,7 +52,7 @@ export function diversityReport(items: Fingerprint[], history: Fingerprint[] = [
   return {
     ok: !repeats.some((r) => r.level === "critical"),
     method: "Wording similarity: shared words and word pairs. It does not measure meaning.",
-    pieces: items.length, comparedWithEarlier: history.length,
+    pieces: items.length, comparedWithEarlier: history.length, editionPairs: editions,
     pillars: new Set(items.map((i) => i.pillar).filter(Boolean)).size, formats: new Set(items.map((i) => i.format)).size, platforms: new Set(items.map((i) => i.platform)).size,
     highest: { opening: r2(top.opening), subject: r2(top.subject), wording: r2(top.text), caption: r2(top.caption) },
     repeats,

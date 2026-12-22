@@ -59,7 +59,7 @@ export const beatSchema = z.object({
 export const PROMISE = /\d+\s*(ore|ora|giorni|giorno|settimane|minuti|mesi|%|per cento|€|euro|clienti|contatti|vendite|hours?|days?|weeks?|customers|leads|percent)(?![\p{L}])/iu;
 export const footagePlanSchema = z.object({
   title: s(140).default(""),
-  voice: z.enum(["if_sara", "im_nicola"]).default("im_nicola"),
+  voice: z.enum(["if_sara", "im_nicola", "af_heart", "am_michael"]).default("im_nicola"),
   speed: z.number().min(0.85).max(1.2).default(1.05),
   mood: z.enum(["uplift", "tension", "night"]).default("uplift"),
   bpm: z.number().int().min(70).max(140).default(100),
