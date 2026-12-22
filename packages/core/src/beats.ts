@@ -35,7 +35,8 @@ export type BeatName = keyof typeof BEATS;
 const names = Object.keys(BEATS) as [BeatName, ...BeatName[]];
 
 /** Models sometimes decorate words with Markdown; it would be read aloud and shown, so it is removed. */
-const s = (max: number, min = 0) => z.preprocess((v) => (typeof v === "string" ? v.replace(/\*\*|__|`/g, "").replace(/(^|\s)[*_](\S[^*_]*\S)[*_](?=\s|[.,;:!?]|$)/g, "$1$2") : v), z.string().trim().min(min).max(max));
+export const plain = (v: unknown) => (typeof v === "string" ? v.replace(/\*\*|__|`/g, "").replace(/(^|\s)[*_](\S[^*_]*\S)[*_](?=\s|[.,;:!?]|$)/g, "$1$2") : v);
+const s = (max: number, min = 0) => z.preprocess(plain, z.string().trim().min(min).max(max));
 export const beatSchema = z.object({
   beat: z.enum(names),
   /** Narration, also shown as subtitles. */
@@ -51,6 +52,8 @@ export const beatSchema = z.object({
   line: s(70).optional(),
   button: s(34).optional(),
 });
+/** A figure followed by what it promises: "in 24 ore", "+30%", "10 clienti", "da 99 euro". */
+const PROMISE = /\d+\s*(ore|ora|giorni|giorno|settimane|minuti|mesi|%|per cento|€|euro|clienti|contatti|vendite|hours?|days?|weeks?|customers|leads|percent)(?![\p{L}])/iu;
 export const footagePlanSchema = z.object({
   title: s(140).default(""),
   voice: z.enum(["if_sara", "im_nicola"]).default("im_nicola"),
@@ -63,6 +66,7 @@ export const footagePlanSchema = z.object({
   if (!p.beats[0]!.beat.startsWith("hook_")) ctx.addIssue({ code: "custom", message: "The first beat must be an opening (hook_…)." });
   p.beats.forEach((b, i) => { if (isFilmed(b.beat) && !b.visual) ctx.addIssue({ code: "custom", path: ["beats", i, "visual"], message: "A filmed beat must say what is seen (visual)." }); });
   if (p.beats[p.beats.length - 1]!.beat !== "end_card") ctx.addIssue({ code: "custom", message: "The last beat must be end_card." });
+  p.beats.forEach((b, i) => { if (PROMISE.test(b.say)) ctx.addIssue({ code: "custom", path: ["beats", i, "say"], message: "Do not promise a time, a price, a percentage or a number of customers." }); });
   if (p.beats.slice(1).some((b) => b.beat.startsWith("hook_"))) ctx.addIssue({ code: "custom", message: "An opening beat can only come first." });
 });
 /** Beats whose picture is a real clip. */
@@ -70,15 +74,15 @@ export function isFilmed(b: string): boolean { return b === "hook_footage" || b 
 export type FootagePlan = z.infer<typeof footagePlanSchema>;
 
 /** Rules given to the AI for one footage plan. */
-export function beatsPrompt(o: { hasWebsite: boolean; seconds: number; footage: boolean; clips: Array<{ id: string; shows: string; seconds: number | null; width?: number | null; height?: number | null }> }): string {
+export function beatsPrompt(o: { hasWebsite: boolean; seconds: number; footage: boolean; clips: Array<{ id: string; shows: string; seconds: number | null; width?: number | null; height?: number | null }>; only?: boolean }): string {
   const words = Math.round(o.seconds * 2.1);
   return [
     "Each video is a list of beats. A beat is a moving scene. Use only these beats:",
     ...names.filter((n) => (o.hasWebsite || !n.startsWith("my_site")) && (o.footage || !isFilmed(n))).map((n) => `- ${n}: ${BEATS[n]}`),
-    `Rules: 5 to 8 beats; the first is a hook_… beat and its "say" is the hook (max 11 words); the last is end_card (needs "line" and "button"). About ${words} spoken words in total for ${o.seconds} seconds. Write "say" the way a person talks. Labels: max 5 words. Demo sites belong to a fictional company; never present them as a real customer or a real result.`,
+    `Rules: 5 to 8 beats; the first is a hook_… beat and its "say" is the hook (max 11 words); the last is end_card (needs "line" and "button"). About ${words} spoken words in total for ${o.seconds} seconds. Write "say" the way a person talks. Labels: max 5 words. Demo sites belong to a fictional company; never present them as a real customer or a real result. Never promise a time, a price, a percentage or a number of customers.`,
     ...(o.footage ? [
       `Film first: open with hook_footage and make at least half of the beats filmed (hook_footage, footage, footage_phone, footage_laptop${o.hasWebsite ? ", my_site_tour, my_site_phone" : ""}). "visual" says in 4 to 9 plain English words what the camera sees, and it must show what "say" talks about at that moment: people, hands, places, objects, actions. No abstract ideas, no text, no brands. Do not repeat a visual.`,
-      o.clips.length ? `Clips available now. When one shows what a beat needs, put its id in "clip" (and still write "visual"):\n<data>${JSON.stringify(o.clips.slice(0, 60).map((c) => ({ id: c.id, shows: c.shows, seconds: c.seconds && Math.round(c.seconds), shape: (c.width ?? 0) > (c.height ?? 0) ? "wide" : "tall" })))}</data>\nA wide screen recording goes in footage_laptop and a tall one in footage_phone. Use each clip once.` : "",
+      o.clips.length ? `Clips available now. When one shows what a beat needs, put its id in "clip" (and still write "visual"):\n<data>${JSON.stringify(o.clips.slice(0, 60).map((c) => ({ id: c.id, shows: c.shows, seconds: c.seconds && Math.round(c.seconds), shape: (c.width ?? 0) > (c.height ?? 0) ? "wide" : "tall" })))}</data>\nA wide screen recording goes in footage_laptop and a tall one in footage_phone. Use each clip once.${o.only ? " These are the only pictures there are: every filmed beat must name one of them in \"clip\", and what is said in that beat must be about what that clip shows. When a sentence is about a problem and no clip shows that problem, use a demonstration beat for it." : ""}` : "",
     ].filter(Boolean) : []),
     'Beat shape: {"beat":"…","say":"…","spoken":"(only if a number or name must be read differently)","visual":"(filmed beats)","clip":"(optional)","labels":["…"],"chat":["…"],"emphasis":["one word of the hook"],"line":"…","button":"…"}',
   ].join("\n");

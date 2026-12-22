@@ -6,7 +6,7 @@ test("Viral Intelligence says what each platform allows and refuses to analyse a
   const errors = watch(page);
   await page.goto("/viral");
   await expect(page.getByRole("heading", { name: /Viral Intelligence/ })).toBeVisible();
-  await expect(page.getByText("only for non-commercial research")).toBeVisible();
+  await expect(page.getByText("official trending list for business accounts")).toBeVisible();
   if (!live) {
     const id = `73123456789012${info.project.name.length}${Date.now().toString().slice(-5)}`;
     await page.getByLabel("Link to a TikTok").fill(`https://www.tiktok.com/@prova/video/${id}`);

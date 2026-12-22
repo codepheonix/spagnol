@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compileBoard, PRESETS } from "./presets.mjs";
 import { buildAss, groupWords } from "./subtitles.mjs";
-import { api } from "./worker.mjs";
+import { api, askLocal } from "./worker.mjs";
+import { createServer } from "node:http";
 import { analyse } from "./analyse.mjs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,6 +42,27 @@ test("a clip is cut to the scene's length, and only a public https website is vi
   assert.equal(spawnSync(ffmpegPath(), ["-y", "-v", "error", "-f", "lavfi", "-t", "1", "-i", "testsrc2=s=320x180:r=25", "-pix_fmt", "yuv420p", film]).status, 0);
   assert.equal(await clipFrames(film, path.join(dir, "f"), { start: 0.9, dur: 2, frame: "phone" }), 60);
   for (const u of ["http://igerald.it", "https://localhost", "https://192.168.1.1", "https://router"]) await assert.rejects(siteFrames(u, path.join(dir, "s"), { dur: 1 }), /public https/);
+});
+
+test("the local model is asked on this computer only, with the schema, and an older server gets its spelling", async () => {
+  const seen = [];
+  const srv = createServer((req, res) => { let b = ""; req.on("data", (d) => (b += d)); req.on("end", () => {
+    const body = JSON.parse(b); seen.push(body);
+    if (body.response_format?.type === "json_schema") { res.writeHead(500, { "content-type": "application/json" }); res.end(JSON.stringify({ error: { message: "validation error: ('body', 'response_format', 'type')" } })); return; }
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const piece of ['{"variants"', ":[]}"]) res.write(`data: ${JSON.stringify({ model: "test-model", choices: [{ delta: { content: piece } }] })}\n\n`);
+    res.end("data: [DONE]\n\n");
+  }); });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const old = process.env.IGERALD_LLM_URL;
+  try {
+    process.env.IGERALD_LLM_URL = `http://127.0.0.1:${srv.address().port}/v1`;
+    const r = await askLocal({ system: "s", user: "u", schema: { type: "object" }, maxTokens: 50 });
+    assert.deepEqual(r, { text: '{"variants":[]}', model: "test-model" });
+    assert.equal(seen.length, 2); assert.deepEqual(seen[1].response_format, { type: "json_object", schema: { type: "object" } });
+    assert.deepEqual(seen[0].messages.map((m) => m.role), ["system", "user"]);
+    for (const far of ["https://api.example.com/v1", "http://192.168.1.20:11434/v1", "http://127.0.0.1.evil.example/v1"]) { process.env.IGERALD_LLM_URL = far; await assert.rejects(askLocal({ system: "s", user: "u" }), /on this computer/); }
+  } finally { if (old === undefined) delete process.env.IGERALD_LLM_URL; else process.env.IGERALD_LLM_URL = old; srv.close(); }
 });
 
 test("subtitles: short groups, no injected style tags", () => {

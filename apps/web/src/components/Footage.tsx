@@ -53,8 +53,11 @@ export function StockSearch({ brandId, sources }: { brandId: string; sources: St
     <div className="card" style={{ marginTop: 16 }}>
       <h2 style={{ marginTop: 0 }}>Find licensed stock</h2>
       <label htmlFor="stock-src">Library</label>
-      <select id="stock-src" value={source} onChange={(e) => { setSource(e.target.value); setFound(null); }}>{sources.map((x) => <option key={x.id} value={x.id}>{x.label}{x.ready ? "" : " (needs a free key)"}</option>)}</select>
-      {!s.ready ? <>
+      <select id="stock-src" value={source} onChange={(e) => { setSource(e.target.value); setFound(null); }}>{sources.map((x) => <option key={x.id} value={x.id}>{x.label}{x.ready ? "" : x.signup ? " (needs a free key)" : " (off)"}</option>)}</select>
+      {!s.ready && !s.signup ? <>
+        <p className="small">{s.label} is a free library that needs no key. Only files in the public domain, CC0 or CC BY are used, and the author is credited in the caption. It is off until you turn it on.</p>
+        <button className="primary" disabled={Boolean(busy)} onClick={() => void go("key", async () => { await api("/api/settings/stock", { method: "POST", json: { provider: s.id, on: true } }); router.refresh(); })}>{busy ? "Saving…" : `Turn on ${s.label}`}</button>
+      </> : !s.ready ? <>
         <p className="small">Create a free key at <a href={s.signup!} target="_blank" rel="noreferrer">{s.label}</a> and save it here. It is stored encrypted.</p>
         <label htmlFor="stock-key">{s.label} API key</label><input id="stock-key" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
         <button className="primary" style={{ marginTop: 8 }} disabled={Boolean(busy) || !key.trim()} onClick={() => void go("key", async () => { await api("/api/settings/stock", { method: "POST", json: { provider: s.id, key: key.trim() } }); setKey(""); router.refresh(); })}>{busy ? "Checking…" : "Save key"}</button>

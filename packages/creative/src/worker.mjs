@@ -63,10 +63,10 @@ export async function askLocal(q) {
   const base = LLM(); if (!/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(base)) throw Object.assign(new Error("Set IGERALD_LLM_URL to the model server on this computer, for example http://127.0.0.1:11434/v1."), { permanent: true });
   const body = { ...(q.model ? { model: q.model } : {}), messages: [{ role: "system", content: q.system }, { role: "user", content: q.user }], temperature: 0.7, max_tokens: q.maxTokens ?? 2000, stream: true, chat_template_kwargs: { enable_thinking: false }, ...(q.schema ? { response_format: { type: "json_schema", json_schema: { name: "plan", strict: true, schema: q.schema } } } : {}) };
   const send = (b) => fetch(`${base}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.IGERALD_LLM_KEY || "local"}` }, body: JSON.stringify(b) });
-  let r = await send(body);
-  // Older llama-cpp-python servers know the schema only under its earlier spelling.
-  if ((r.status === 400 || r.status === 422) && q.schema) r = await send({ ...body, response_format: { type: "json_object", schema: q.schema } });
-  if (!r.ok) throw new Error(`The local model answered ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  let r = await send(body), refused = r.ok ? "" : await r.text();
+  // llama-cpp-python's server knows the schema only under its earlier spelling, and says so with a 4xx or a 500.
+  if (!r.ok && q.schema && /response_format/.test(refused)) { r = await send({ ...body, response_format: { type: "json_object", schema: q.schema } }); refused = r.ok ? "" : await r.text(); }
+  if (!r.ok) throw new Error(`The local model answered ${r.status}: ${refused.slice(0, 300)}`);
   let text = "", model = q.model || "", buf = ""; const dec = new TextDecoder();
   for await (const part of r.body) { buf += dec.decode(part, { stream: true }); const lines = buf.split("\n"); buf = lines.pop(); for (const l of lines) { if (!l.startsWith("data:") || l.includes("[DONE]")) continue; const d = JSON.parse(l.slice(5)); model = d.model || model; text += d.choices?.[0]?.delta?.content ?? ""; } }
   if (!text.trim()) throw new Error("The local model returned no text.");

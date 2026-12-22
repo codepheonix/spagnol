@@ -121,3 +121,14 @@ security architecture diagrams.
 - Pasted links: only the platforms' own hosts are accepted; the server calls only the YouTube and TikTok embed endpoints with them.
 - Titles from YouTube reach the AI inside a data block, marked as information and not instructions.
 - Rehearsal posts are marked before they are queued, and the publish job branches before any send (tested: no network call, no publish attempt).
+
+## 22 Dec 2026 — Update 003: footage, local model, AI video providers (branch feature/ai-content-growth-engine, not in production)
+- New tables `FootageClip`, `VideoGeneration`: RLS on, anon/authenticated revoked (migration 20261222120000_footage_and_generation, rollback in prisma/rollback). **Not applied to any hosted database.**
+- Spending: every AI video provider is off and the monthly limit is $0 until the owner changes them (recent password needed). A clip is priced first; only `POST /api/generations/:id` can send it, with a recent password and the exact price shown; approvals are serialised so two cannot both fit under the limit; an interrupted or unconfirmed send is marked "check with the provider" and never repeated. Tested with a stand-in.
+- Provider and stock keys: encrypted in `SystemSetting`, never returned to the browser, saved only after a recent password check.
+- Stock downloads: only from the library's own hosts, redirects followed by hand to the same hosts, 200 MB cap. Wikimedia Commons is off until the owner turns it on.
+- A worker can fetch only the clips placed in the job it holds (`/api/worker/jobs/:id/footage/:mediaId`); tested with a file of the same workspace that was not placed.
+- Local model: the worker accepts only an address on its own computer for `IGERALD_LLM_URL`. Its answer is treated as untrusted text: parsed against the scene schema, then checked again on the server.
+- Website filming visits only a public https address (no IP addresses, no local names) and presses only "refuse" on a cookie notice.
+- Clip descriptions and stock titles reach the AI inside a data block marked as information, not instructions.
+- Uploads need a stated right to use the clip ("mine" or a named licence); the choice is kept with the clip.

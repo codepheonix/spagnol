@@ -59,6 +59,20 @@ describe("AI providers", () => {
     expect(calls.every((c) => c.redirect === "error")).toBe(true);
   });
 
+  it("OpenAI: its own address, bearer key, the newer token field; a local model is never called from the server", async () => {
+    expect(detectProvider("sk-proj-abc")).toBe("openai"); expect(detectProvider("sk-svcacct-abc")).toBe("openai");
+    expect(await resolveBaseUrl("openai", "https://evil.example")).toBe("https://api.openai.com/v1");
+    serve(() => ({ body: { choices: [{ message: { content: "ciao" } }] } }));
+    expect(await complete({ provider: "openai", apiKey: "sk-proj-abc", baseUrl: "https://api.openai.com/v1", model: "gpt-test" }, { system: "s", user: "u", maxTokens: 50 })).toBe("ciao");
+    expect(calls[0]!.url).toBe("https://api.openai.com/v1/chat/completions");
+    expect(calls[0]!.headers.authorization).toBe("Bearer sk-proj-abc");
+    expect(calls[0]!.body.max_completion_tokens).toBeGreaterThanOrEqual(50); expect(calls[0]!.body.max_tokens).toBeUndefined();
+    calls = [];
+    await expect(complete({ provider: "local", apiKey: "", baseUrl: "", model: "m" }, { system: "s", user: "u" })).rejects.toThrow(/own computer/);
+    expect(await listModels({ provider: "local", apiKey: "", baseUrl: "" })).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
   it("turns provider failures into plain messages and never echoes the key", async () => {
     serve(() => ({ status: 401, body: { error: { message: "invalid x-api-key" } } }));
     const p = listModels({ provider: "anthropic", apiKey: "sk-ant-SECRET", baseUrl: "https://api.anthropic.com/v1" });

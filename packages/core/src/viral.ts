@@ -26,9 +26,9 @@ const STALE_MS = 30 * 86_400_000;
 
 export const DISCOVERY = [
   { platform: "youtube", label: "YouTube and Shorts", state: "needs_key", detail: "Official YouTube Data API. Needs a free Google API key." },
-  { platform: "tiktok", label: "TikTok", state: "unsupported", detail: "TikTok's research tools are only for non-commercial research. Add a link or your own file." },
-  { platform: "instagram", label: "Instagram Reels", state: "unsupported", detail: "Instagram offers no general search for other accounts' Reels with view counts. Add a link or your own file." },
-  { platform: "facebook", label: "Facebook Reels", state: "unsupported", detail: "Facebook offers no search for other pages' Reels. Add a link or your own file." },
+  { platform: "tiktok", label: "TikTok", state: "planned", detail: "Not built yet. TikTok has an official trending list for business accounts (popular hashtags and their top videos, without view counts). It needs a TikTok for Business app that TikTok approves. Until then, add a link or your own file." },
+  { platform: "instagram", label: "Instagram Reels", state: "planned", detail: "Not built yet. Instagram officially offers top posts for a hashtag (likes and comments, no view counts) and the public figures of business accounts you name. Both need a Meta app that Meta has reviewed. Until then, add a link or your own file." },
+  { platform: "facebook", label: "Facebook Reels", state: "unsupported", detail: "No official search for other pages' Reels was found. Add a link or your own file." },
 ] as const;
 
 export async function getYoutubeKey(): Promise<string | null> { return (await getSecretSetting(KEY)) ?? process.env.YOUTUBE_API_KEY ?? null; }

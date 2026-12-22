@@ -23,7 +23,9 @@ const ENV: Record<string, string | undefined> = { pexels: "PEXELS_API_KEY", pixa
 const HOSTS: Record<StockId, RegExp> = { pexels: /(^|\.)pexels\.com$/, pixabay: /(^|\.)pixabay\.com$/, commons: /(^|\.)wikimedia\.org$/ };
 
 export async function stockKey(id: StockId): Promise<string | null> { const k = STOCK[id].key; return k ? ((await getSecretSetting(k)) ?? process.env[ENV[id]!] ?? null) : null; }
-export async function stockStatus() { return Promise.all((Object.keys(STOCK) as StockId[]).map(async (id) => ({ id, label: STOCK[id].label, signup: STOCK[id].signup, ready: !STOCK[id].key || Boolean(await stockKey(id)) }))); }
+export async function stockStatus() { return Promise.all((Object.keys(STOCK) as StockId[]).map(async (id) => ({ id, label: STOCK[id].label, signup: STOCK[id].signup, ready: STOCK[id].key ? Boolean(await stockKey(id)) : (await getSetting<boolean>(`stock.${id}On`)) === true }))); }
+/** A library that needs no key (Wikimedia Commons) is still off until the owner turns it on. */
+export async function setStockOn(userId: string, id: StockId, on: boolean) { if (STOCK[id].key) throw new AppError(`${STOCK[id].label} is turned on by saving its key.`, 400, "stock_needs_key"); await setSetting(`stock.${id}On`, on); await audit({ actorUserId: userId, action: "stock.switch", details: { provider: id, on } }); }
 
 export async function saveStockKey(userId: string, id: StockId, key: string) {
   const k = STOCK[id].key;
@@ -70,7 +72,7 @@ async function searchWith(id: StockId, query: string, o: { key: string | null; l
 /** Only licences that allow commercial, edited use without passing the licence on. */
 export const commonsLicenceOk = (l: string) => /^(cc0|public domain|pd\b|cc by \d)/i.test(l.trim()) && !/\b(sa|nc|nd)\b/i.test(l);
 
-export async function searchStock(id: StockId, query: string, limit = 12): Promise<StockClip[]> {
+export async function searchStock(id: StockId, query: string, limit = 12): Promise<StockClip[]> { if (!(await stockStatus()).find((x) => x.id === id)?.ready) throw new AppError(`${STOCK[id].label} is not turned on.`, 412, "stock_off");
   const key = await stockKey(id);
   if (STOCK[id].key && !key) throw new AppError(`Add a free ${STOCK[id].label} key first.`, 412, "stock_key_missing");
   return searchWith(id, query, { key, limit });

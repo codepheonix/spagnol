@@ -38,8 +38,36 @@ Limits: a change between two nearly identical pictures is not seen; soft transit
 ## Formats and sizes
 9:16 1080×1920 · 16:9 1920×1080 · 1:1 1080×1080 · 4:5 1080×1350 · 5–120 s (`@duration`).
 
+## Real footage (Update 003)
+Four beats play a real clip: `hook_footage` (hook text over it), `footage` (full screen), `footage_phone`
+and `footage_laptop` (the clip plays inside the device, so a screen recording keeps its shape: a wide
+one is moved to the laptop and a tall one to the phone). The script gives each of them a `visual`
+(what must be seen) and may name a library clip.
+
+Where a clip comes from, in this order (`packages/core/src/footage.ts`):
+1. the clip the script writer named, from the descriptions in the library;
+2. the library clip whose description shares at least 40% of the scene's words;
+3. in the stock and hybrid modes, a search on Pexels or Pixabay; the file is copied into the workspace with
+   its page, author and licence (Wikimedia Commons is built but off until the owner turns it on, and
+   accepts only public domain, CC0 and CC BY);
+4. otherwise the video stops as **Needs footage**, names the scene, and continues with "Look again"
+   after a clip is added. A scene is never filled with an unrelated picture.
+
+`my_site_tour` and `my_site_phone` now film the workspace's public website live in Chrome while it
+scrolls (30 pictures a second, desktop or phone size). A cookie notice is refused, never accepted.
+Only a public https address is visited.
+
+The worker downloads each clip through `/api/worker/jobs/:id/footage/:mediaId`, which serves only the
+clips placed in that job. A clip that is shorter than its scene is slowed by at most a third, then
+holds its last picture. A credit that a licence requires is added to the caption and is never cut off.
+The label in the corner says "Scene dimostrative" when staged scenes are used and "Immagini generate
+con AI" when an AI clip is.
+
+Five modes in AI Video Studio choose the sources: on my computer, stock, local AI, paid AI, everything.
+Making a video never buys a clip; see `docs/research/video-generators.md`.
+
 ## Performance (measured)
 30 s at 1080×1920: 52–82 s on 2 CPU cores locally (one render at a time). Each variant is its own job on Vercel (`/api/jobs/tick`, 300 s limit).
 
 ## Not built yet
-Uploaded clips as scenes, stock footage (needs a free Pexels or Pixabay key and a check of their terms), English narration voices, voice cloning (only with proven permission), drag-and-drop editing, 4K, generated people or places.
+A ComfyUI adapter for local AI clips, automatic trimming to the best moment of a clip (it starts near the beginning), choosing clips by looking at their pictures (it reads their descriptions), English narration voices, voice cloning (only with proven permission), drag-and-drop editing, 4K, generated people or places.

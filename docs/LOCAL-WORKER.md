@@ -36,8 +36,19 @@ Everything else in iGerald, including scheduled posts, does not depend on this c
 - It can only claim, report and upload for jobs of its own owner, and only while it holds the job.
 - The only file it can download is one the owner marked as theirs or licensed.
 
+## Writing with a model on this computer (free)
+1. Start a model server that speaks the OpenAI chat format, for example Ollama (`http://127.0.0.1:11434/v1`),
+   llama.cpp's `llama-server` or LM Studio.
+2. Start the worker with `IGERALD_LLM_URL` set to that address. Only an address on this computer is accepted.
+3. In Settings → AI drafts choose "A model on my own computer" and type the model's name.
+
+AI Video Studio then sends each script request to this worker. Briefs and scripts stay between iGerald and this
+computer. Measured on the test machine (2 processor cores, no graphics card, 8 GB): Ministral 3 8B Instruct
+(Apache-2.0, 4.7 GB file) writes one 30-second script in about 9 minutes. On that machine the text model
+and the filming do not fit in memory together, so the test ran them one after the other; 16 GB or more avoids that.
+
 ## Settings
-`CREATIVE_MODEL_DIR`, `CREATIVE_WORK_DIR`, `CREATIVE_PYTHON`, `CREATIVE_CHROME_PATH`, `CREATIVE_WHISPER` (default `small`), `FFMPEG_PATH`.
+`IGERALD_LLM_URL`, `IGERALD_LLM_KEY` (only if your model server asks for one), `CREATIVE_MODEL_DIR`, `CREATIVE_WORK_DIR`, `CREATIVE_PYTHON`, `CREATIVE_CHROME_PATH`, `CREATIVE_WHISPER` (default `small`), `FFMPEG_PATH`.
 
 ## AI video models on this computer (not built)
 The engine above does not use a video-generation model. Evaluated for the BOSGAME (Ryzen AI Max+ 395, 128 GB), not run on it:

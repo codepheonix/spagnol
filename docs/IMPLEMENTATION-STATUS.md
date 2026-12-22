@@ -33,7 +33,8 @@ Source of truth for the master prompt (v1.0). States: **Done** (built and tested
 | Analysis of the actual video, measurements apart from interpretations | **Done** | Scene detection tested against known cut times |
 | Create my version, three variants, compare | **Done** | Structure only is passed on |
 | YouTube discovery (official API) | Partial | Built and tested with a stand-in; **no real call made**, it needs the owner's free key |
-| TikTok, Instagram, Facebook discovery | Not possible | No official access for this use; the page says so |
+| TikTok, Instagram discovery | Not built | Official routes exist with limits (corrected 22 Dec 2026, see docs/research/discovery-providers.md); each needs an app the platform approves |
+| Facebook discovery | Not possible | No official search for other pages' Reels was found; the page says so |
 | Performance score | Done, own figures only | YouTube's policies forbid derived metrics from its data |
 | "Find the 20 best … and make three" (one request) | Partial | Built; needs the YouTube key and an AI key; the whole request has not been run with real ones |
 | Local worker: queue, pause, cancel, retry, progress, resources, offline recovery | **Done** | Tested on Linux without a graphics card; **not run on the BOSGAME** |

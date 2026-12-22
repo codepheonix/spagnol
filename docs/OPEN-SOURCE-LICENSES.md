@@ -33,6 +33,17 @@ Each repository was read with `git clone --depth 1 --sparse` (top-level files on
 | LTX-Video | 50f0aef | Code Apache-2.0; LTX-2.x weights under Lightricks' licence (free below $10M yearly revenue) | Candidate; read the weights' licence first |
 | CogVideo, Open-Sora | 7a1af71, 7ad6a96 | Code Apache-2.0; weights not checked | Not adopted |
 
+## Added for Update 003
+
+| Component | Licence | Decision |
+|---|---|---|
+| llama.cpp, llama-cpp-python 0.3.38 | MIT | Used on the test machine as the local model server. Not shipped: the worker talks to whatever OpenAI-compatible server the owner runs |
+| Ministral 3 8B Instruct 2512 (GGUF, IQ4_XS) | Apache-2.0 | Model used for the single-prompt test. Not shipped |
+| Ollama, LM Studio | MIT; proprietary freeware | Supported through the same interface; **not run here** |
+| ComfyUI | GPL-3.0 | Candidate, separate program over its local API; adapter not built |
+| Pexels, Pixabay (services) | their own terms: free use, link back, no bulk copying, no hot-linking (Pixabay) | Adapters built; **not run with a real key** |
+| Wikimedia Commons (service) | per file | Built, off by default; only public domain, CC0 and CC BY files |
+
 ## Third-party components shipped by iGerald
 
 | Component | Version | Licence | Use |
