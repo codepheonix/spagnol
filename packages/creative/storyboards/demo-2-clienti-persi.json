@@ -1,0 +1,556 @@
+{
+ "id": "igerald-demo-2-clienti-persi",
+ "title": "Quanti clienti stai perdendo senza saperlo?",
+ "label": "Concetto originale dimostrativo · siti di esempio",
+ "reference": null,
+ "voice": "if_sara",
+ "speed": 1.05,
+ "music": {
+  "bpm": 96,
+  "mood": "tension",
+  "seed": 22
+ },
+ "keywords": [
+  "telefono",
+  "lento",
+  "minuscolo",
+  "numero",
+  "concorrente",
+  "veloce",
+  "rapido",
+  "sfuggono"
+ ],
+ "thumbAt": 2.7,
+ "scenes": [
+  {
+   "type": "search",
+   "dur": 3.6,
+   "transition": "cut",
+   "subtitles": false,
+   "vo": "Quanti clienti stai perdendo senza saperlo?",
+   "overlay": {
+    "text": "Quanti clienti stai perdendo senza saperlo?",
+    "emphasis": [
+     "perdendo"
+    ],
+    "start": 0.1,
+    "gap": 0.1,
+    "end": 3.2
+   },
+   "params": {
+    "top": 330,
+    "query": "ristrutturazione bagno vicino a me",
+    "type": [
+     0.6,
+     2.7
+    ],
+    "resultsAt": 99,
+    "move": [
+     [
+      0,
+      330
+     ],
+     [
+      2.95,
+      330
+     ],
+     [
+      3.6,
+      0
+     ]
+    ]
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.1,
+      540,
+      800
+     ]
+    ],
+    [
+     3.6,
+     [
+      1.1,
+      540,
+      800
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "search",
+   "dur": 3.0,
+   "transition": "cut",
+   "vo": "Un cliente ti cerca dal telefono, e apre il tuo sito.",
+   "params": {
+    "top": 330,
+    "query": "ristrutturazione bagno vicino a me",
+    "type": [
+     -2,
+     -1
+    ],
+    "enter": false,
+    "resultsAt": 0.15,
+    "pick": 0,
+    "touch": [
+     [
+      1.0,
+      250,
+      640
+     ],
+     [
+      1.8,
+      219,
+      225
+     ],
+     [
+      3,
+      219,
+      225
+     ]
+    ],
+    "taps": [
+     2.0
+    ],
+    "touchShow": [
+     [
+      0.9,
+      2.7
+     ]
+    ]
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.1,
+      540,
+      800
+     ]
+    ],
+    [
+     1.9,
+     [
+      1.22,
+      540,
+      640
+     ]
+    ],
+    [
+     3.0,
+     [
+      1.1,
+      540,
+      800
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "site",
+   "dur": 5.6,
+   "transition": "cut",
+   "vo": "Il sito è lento, il testo è minuscolo, e il numero non si trova.",
+   "params": {
+    "device": "phone",
+    "site": "old",
+    "top": 330,
+    "enter": false,
+    "loading": [
+     0,
+     2.4
+    ],
+    "zoom": [
+     [
+      0,
+      [
+       1,
+       219,
+       300
+      ]
+     ],
+     [
+      3.0,
+      [
+       1,
+       219,
+       300
+      ]
+     ],
+     [
+      3.7,
+      [
+       2.6,
+       150,
+       330
+      ]
+     ],
+     [
+      4.4,
+      [
+       2.6,
+       150,
+       330
+      ]
+     ],
+     [
+      5.2,
+      [
+       2.6,
+       330,
+       520
+      ]
+     ]
+    ],
+    "touch": [
+     [
+      2.9,
+      170,
+      380
+     ],
+     [
+      3.7,
+      120,
+      320
+     ],
+     [
+      4.2,
+      250,
+      440
+     ],
+     [
+      4.6,
+      320,
+      520
+     ],
+     [
+      5.2,
+      200,
+      620
+     ]
+    ],
+    "taps": [
+     4.0,
+     4.4,
+     4.8
+    ],
+    "touchShow": [
+     [
+      2.8,
+      5.5
+     ]
+    ],
+    "caption": {
+     "text": "Dov'è il numero?",
+     "t": 3.9,
+     "y": 225,
+     "cls": "bad"
+    }
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.1,
+      540,
+      800
+     ]
+    ],
+    [
+     5.6,
+     [
+      1.14,
+      540,
+      800
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "compare",
+   "dur": 5.2,
+   "transition": "circle",
+   "vo": "Torna indietro, e pochi secondi dopo prenota da un concorrente.",
+   "params": {
+    "top": 330,
+    "query": "ristrutturazione bagno vicino a me",
+    "oldScroll": 0,
+    "back": 0.5,
+    "tap2": 1.5,
+    "open": 2.5,
+    "pick": 3.4,
+    "touch": [
+     [
+      0.2,
+      40,
+      450
+     ],
+     [
+      0.7,
+      350,
+      450
+     ],
+     [
+      1.1,
+      219,
+      460
+     ],
+     [
+      1.4,
+      219,
+      385
+     ],
+     [
+      2.2,
+      324,
+      850
+     ],
+     [
+      2.5,
+      324,
+      872
+     ],
+     [
+      3.1,
+      130,
+      800
+     ],
+     [
+      3.4,
+      121,
+      796
+     ],
+     [
+      4,
+      121,
+      796
+     ]
+    ],
+    "touchShow": [
+     [
+      0.15,
+      0.85
+     ],
+     [
+      1.0,
+      1.8
+     ],
+     [
+      2.1,
+      2.75
+     ],
+     [
+      2.95,
+      3.7
+     ]
+    ],
+    "caption": {
+     "text": "Intanto, un concorrente…",
+     "t": 1.7,
+     "y": 225
+    }
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.1,
+      540,
+      800
+     ]
+    ],
+    [
+     2.4,
+     [
+      1.1,
+      540,
+      800
+     ]
+    ],
+    [
+     3.6,
+     [
+      1.18,
+      540,
+      860
+     ]
+    ],
+    [
+     5.2,
+     [
+      1.18,
+      540,
+      860
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "transform",
+   "dur": 3.2,
+   "transition": "cut",
+   "vo": "Con iGerald, il sito veloce diventa il tuo.",
+   "params": {
+    "device": "phone",
+    "top": 330,
+    "enter": false,
+    "sweep": [
+     0.7,
+     2.1
+    ]
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.1,
+      540,
+      800
+     ]
+    ],
+    [
+     3.2,
+     [
+      1.12,
+      540,
+      800
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "site",
+   "dur": 5.0,
+   "transition": "zoom",
+   "vo": "Chiaro, rapido, con il contatto sempre sotto il pollice.",
+   "params": {
+    "device": "phone",
+    "site": "new",
+    "top": 330,
+    "enter": false,
+    "sticky": true,
+    "stickyAt": 0.2,
+    "scroll": [
+     [
+      0,
+      0
+     ],
+     [
+      0.7,
+      0
+     ],
+     [
+      2.1,
+      360
+     ]
+    ],
+    "touch": [
+     [
+      0.5,
+      250,
+      720
+     ],
+     [
+      2.1,
+      250,
+      360
+     ],
+     [
+      2.7,
+      300,
+      700
+     ],
+     [
+      3.0,
+      324,
+      872
+     ],
+     [
+      3.6,
+      200,
+      820
+     ],
+     [
+      4.0,
+      121,
+      796
+     ],
+     [
+      4.8,
+      121,
+      796
+     ]
+    ],
+    "taps": [
+     3.0
+    ],
+    "touchShow": [
+     [
+      0.45,
+      2.2
+     ],
+     [
+      2.6,
+      4.3
+     ]
+    ],
+    "sheet": {
+     "open": 3.05,
+     "pick": 4.0,
+     "slot": 0,
+     "doneTitle": "Richiesta inviata",
+     "doneText": "Sopralluogo martedì alle 10:00"
+    }
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.12,
+      540,
+      800
+     ]
+    ],
+    [
+     5.0,
+     [
+      1.18,
+      540,
+      840
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "cta",
+   "dur": 4.0,
+   "transition": "cut",
+   "vo": "Scopri quanti clienti ti sfuggono. Scrivici in privato.",
+   "params": {
+    "line": "Scopri quanti clienti ti sfuggono.",
+    "button": "Scrivici in privato",
+    "buttonAt": 1.6
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.0,
+      540,
+      800
+     ]
+    ],
+    [
+     4.0,
+     [
+      1.04,
+      540,
+      800
+     ]
+    ]
+   ]
+  }
+ ]
+}

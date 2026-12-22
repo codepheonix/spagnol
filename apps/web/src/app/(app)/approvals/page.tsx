@@ -24,7 +24,7 @@ export default async function ApprovalsPage() {
       id: v.id, projectId: v.projectId, index: v.index, status: v.status, hook: v.hook, angle: v.angle, script: v.script,
       scenes: v.scenes as VariantView["scenes"], cta: v.cta, ctaSub: v.ctaSub, captions: v.captions as VariantView["captions"], hashtags: v.hashtags,
       mediaId: v.mediaId, thumbnailMediaId: v.thumbnailMediaId, qc: v.qc as VariantView["qc"], error: v.error, suggestedTimes: times,
-      defaultLocal: toLocal(next ?? fallback), scheduledFor: v.scheduledFor?.toISOString() ?? null, postIds: v.postIds,
+      defaultLocal: toLocal(next ?? fallback), dryRun: v.dryRun, filmed: v.storyboard !== null, scheduledFor: v.scheduledFor?.toISOString() ?? null, postIds: v.postIds,
       prompt: v.project.prompt, aiModel: v.project.aiModel, renderMs: v.renderMs, language: o.language ?? "it", format: o.format ?? "9:16", durationSec: o.durationSec ?? 30,
     };
   };

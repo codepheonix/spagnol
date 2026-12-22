@@ -89,8 +89,8 @@ describe.skipIf(!dbOk)("studio: prompt → videos → approval → scheduled", (
       prompts.push(body.messages[0].content);
       return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(PLAN) }], stop_reason: "end_turn" }));
     }));
-    await expect(studio.createVideoProject(other, { brandId, prompt: "Tre motivi per cui il tuo sito perde clienti" })).rejects.toThrow(/not found/i);
-    const project = await studio.createVideoProject(userId, { brandId, prompt: "Tre motivi per cui il tuo sito perde clienti @duration:8s @variants:3 @language:italian" });
+    await expect(studio.createVideoProject(other, { engine: "template", discover: false, brandId, prompt: "Tre motivi per cui il tuo sito perde clienti" })).rejects.toThrow(/not found/i);
+    const project = await studio.createVideoProject(userId, { engine: "template", discover: false, brandId, prompt: "Tre motivi per cui il tuo sito perde clienti @duration:8s @variants:3 @language:italian" });
     await studio.studioPlanJob(project.id);
     expect(prompts[0]).toContain("Tre motivi per cui il tuo sito perde clienti");
     expect(prompts[0]).toContain("8 seconds");
@@ -114,8 +114,8 @@ describe.skipIf(!dbOk)("studio: prompt → videos → approval → scheduled", (
   it("approving schedules one post per account with the video; a second approval is refused", async () => {
     const v = await prisma.videoVariant.findFirstOrThrow({ where: { brandId, status: "awaiting_approval" }, orderBy: { index: "asc" } });
     const when = new Date(Date.now() + 2 * 3600_000).toISOString();
-    await expect(studio.approveVariant(other, v.id, { accountIds: [accountId], scheduledAt: when, timezone: "Europe/Rome", tiktokPrivacy: "PUBLIC_TO_EVERYONE" })).rejects.toThrow(/not found/i);
-    const approved = await studio.approveVariant(userId, v.id, { accountIds: [accountId], scheduledAt: when, timezone: "Europe/Rome", tiktokPrivacy: "PUBLIC_TO_EVERYONE" });
+    await expect(studio.approveVariant(other, v.id, { accountIds: [accountId], scheduledAt: when, timezone: "Europe/Rome", tiktokPrivacy: "PUBLIC_TO_EVERYONE", dryRun: false })).rejects.toThrow(/not found/i);
+    const approved = await studio.approveVariant(userId, v.id, { accountIds: [accountId], scheduledAt: when, timezone: "Europe/Rome", tiktokPrivacy: "PUBLIC_TO_EVERYONE", dryRun: false });
     expect(approved.status).toBe("scheduled");
     expect(approved.postIds).toHaveLength(1);
     const post = await prisma.post.findUniqueOrThrow({ where: { id: approved.postIds[0]! }, include: { media: true, targets: true } });
@@ -125,19 +125,19 @@ describe.skipIf(!dbOk)("studio: prompt → videos → approval → scheduled", (
     expect(post.body).toContain("#webdesign");
     const job = await prisma.job.findFirstOrThrow({ where: { dedupeKey: `publish:${post.targets[0]!.id}` } });
     expect(job.runAt.toISOString()).toBe(when);
-    await expect(studio.approveVariant(userId, v.id, { accountIds: [accountId], scheduledAt: when, timezone: "Europe/Rome", tiktokPrivacy: "PUBLIC_TO_EVERYONE" })).rejects.toThrow(/already scheduled/);
+    await expect(studio.approveVariant(userId, v.id, { accountIds: [accountId], scheduledAt: when, timezone: "Europe/Rome", tiktokPrivacy: "PUBLIC_TO_EVERYONE", dryRun: false })).rejects.toThrow(/already scheduled/);
     expect(await prisma.post.count({ where: { campaignTag: `studio:${v.projectId}` } })).toBe(1);
   });
 
   it("a pasted storyboard skips the AI and goes straight to rendering", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    const project = await studio.createVideoProject(userId, { brandId, prompt: "Storyboard demo @variants:2", storyboard: JSON.stringify(PLAN) });
+    const project = await studio.createVideoProject(userId, { engine: "template", discover: false, brandId, prompt: "Storyboard demo @variants:2", storyboard: JSON.stringify(PLAN) });
     expect(fetchSpy).not.toHaveBeenCalled();
     expect((await prisma.videoProject.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("rendering");
     expect(await prisma.videoVariant.count({ where: { projectId: project.id } })).toBe(2);
     expect(await prisma.job.count({ where: { type: "studio_render", brandId, status: "queued" } })).toBeGreaterThanOrEqual(2);
-    await expect(studio.createVideoProject(userId, { brandId, prompt: "Bad storyboard", storyboard: "not json" })).rejects.toThrow(/usable video plan/);
+    await expect(studio.createVideoProject(userId, { engine: "template", discover: false, brandId, prompt: "Bad storyboard", storyboard: "not json" })).rejects.toThrow(/usable video plan/);
   });
 
   it("reject and re-render are free and keep the history", async () => {

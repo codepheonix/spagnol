@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased — `feature/ai-content-growth-engine`
+- **Moving-scenes video engine, now the default**: 20 filmed scenes, Italian narration, word-timed subtitles, music and effects.
+- **Viral Intelligence**: references by link or authorised file, measured analysis, original versions, YouTube search (official API).
+- **Local computer**: worker with its own token; pause, cancel, retry, progress, recovery after going offline.
+- **Rehearsal** in the Approval Centre: runs every publishing step except the send.
+- The text template is a fallback, chosen by hand.
 - AI Video Studio: brief with @tags (or a pasted storyboard) → N variants planned by the configured AI.
 - Template video engine (free): 1080×1920 (and 16:9, 1:1, 4:5) MP4 with animated typography, word-by-word subtitles,
   brand, progress bar, call to action, ambient audio track, thumbnail; FFprobe-style quality check.

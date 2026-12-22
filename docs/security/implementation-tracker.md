@@ -111,3 +111,13 @@ security architecture diagrams.
 - Text from the AI or a storyboard is escaped before it enters the ASS script (no override tags; tested).
 - Rendering is free; the only paid call is the AI plan on the owner's own key; a storyboard needs no AI.
 - Media route: byte ranges and download names are ASCII-safe with an RFC 5987 `filename*`.
+
+## 22 Dec 2026 — Viral Intelligence, local worker, rehearsal (branch feature/ai-content-growth-engine, not in production)
+- New tables `VideoReference`, `CreativeWorker`, `CreativeJob`: RLS on, anon/authenticated revoked (migration 20261222010000_viral_intelligence, rollback in prisma/rollback).
+- `/api/worker/*` needs no browser session: each route checks the worker's own token (256-bit random, only the SHA-256 is stored, shown once, revocable). Creating one needs a recent password check. A worker reaches only its owner's jobs and only while it holds them (tested, including another owner's worker).
+- The worker sends its token to iGerald only, never to a signed storage address, and refuses plain http except to this computer.
+- The only file a worker can download is one the owner declared as theirs or licensed.
+- The YouTube key is stored encrypted, sent in a header (never in an address), never returned to the browser. Figures are deleted after 30 days (YouTube's rule).
+- Pasted links: only the platforms' own hosts are accepted; the server calls only the YouTube and TikTok embed endpoints with them.
+- Titles from YouTube reach the AI inside a data block, marked as information and not instructions.
+- Rehearsal posts are marked before they are queued, and the publish job branches before any send (tested: no network call, no publish attempt).

@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation";
 import { api } from "./api";
 
 const EXAMPLE = "Tre motivi per cui il sito della tua azienda sta perdendo clienti. Video premium, tecnologico e professionale per PMI italiane, con invito a richiedere un'analisi gratuita del sito. @language:italian @duration:30s @format:9:16 @variants:3 @platform:instagram @platform:tiktok @goal:leads @audience:pmi-italiane";
+const DISCOVER_EXAMPLE = "Trova i 20 video più visti sul rifacimento dei siti web in Italia e negli Stati Uniti questa settimana, scegli le tre idee più adatte e ricreale in modo originale in italiano per la mia azienda.";
 const TAGS = ["@language:italian", "@language:english", "@duration:15s", "@duration:30s", "@duration:45s", "@format:9:16", "@format:1:1", "@format:4:5", "@format:16:9", "@variants:1", "@variants:3", "@variants:5", "@platform:instagram", "@platform:tiktok", "@goal:leads", "@style:cinematic"];
 
+export interface StudioReference { id: string; title: string; seconds: number; shots: number }
 interface VariantLite { id: string; index: number; hook: string; status: string; error: string | null; mediaId: string | null; thumbnailMediaId: string | null }
 interface ProjectLite { id: string; prompt: string; status: string; error: string | null; createdAt: string; variants: VariantLite[] }
 
@@ -13,9 +15,10 @@ const STATUS: Record<string, string> = { planning: "Writing the plan", rendering
 const ACTIVE = ["planning", "rendering"];
 
 /** AI Video Studio: write a brief (with optional @tags), get N rendered variants in the Approval Centre. */
-export function StudioComposer({ brandId, aiReady, aiLabel }: { brandId: string; aiReady: boolean; aiLabel: string }) {
+export function StudioComposer({ brandId, aiReady, aiLabel, computer, youtube, reference, startVariants }: { brandId: string; aiReady: boolean; aiLabel: string; computer: "online" | "offline" | "none"; youtube: boolean; reference: StudioReference | null; startVariants: number }) {
   const router = useRouter();
-  const [prompt, setPrompt] = useState("");
+  const [mode, setMode] = useState<"prompt" | "reference" | "discover" | "template">(reference ? "reference" : "prompt");
+  const [prompt, setPrompt] = useState(reference ? `@variants:${startVariants} ` : "");
   const [storyboard, setStoryboard] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -37,7 +40,7 @@ export function StudioComposer({ brandId, aiReady, aiLabel }: { brandId: string;
   const generate = async () => {
     setBusy(true); setErr(null);
     try {
-      await api("/api/studio/projects", { method: "POST", json: { brandId, prompt, ...(storyboard.trim() ? { storyboard } : {}) } });
+      await api("/api/studio/projects", { method: "POST", json: { brandId, prompt, engine: mode === "template" ? "template" : "footage", discover: mode === "discover", ...(mode === "reference" && reference ? { referenceId: reference.id } : {}), ...(storyboard.trim() && mode !== "discover" ? { storyboard } : {}) } });
       setPrompt("");
       setStoryboard("");
       await load();
@@ -52,20 +55,30 @@ export function StudioComposer({ brandId, aiReady, aiLabel }: { brandId: string;
   return (
     <>
       <div className="card">
-        <label htmlFor="studio-prompt">What should the videos say?</label>
+        <fieldset style={{ border: 0, padding: 0, margin: "0 0 14px" }}>
+          <legend style={{ fontWeight: 700, marginBottom: 6 }}>How do you want to start?</legend>
+          {([["prompt", "From my brief", "Moving scenes, a natural voice, music and subtitles."], ["reference", "From an analysed video", reference ? `Follows the pace of “${reference.title || "your reference"}” (${Math.round(reference.seconds)} s, ${reference.shots} shots) with an original idea and words.` : "Open Viral Intelligence and press Create my version on an analysed video."], ["discover", "From what is popular now", youtube ? "Searches YouTube first, then makes original videos from the strongest ideas." : "Needs a free YouTube key, added on Viral Intelligence."], ["template", "Quick text video", "Animated text only, no voice. Made by the server, no computer needed."]] as const).map(([k, l, d]) => (
+            <label key={k} className="row" style={{ gap: 10, alignItems: "flex-start", padding: "6px 0" }}>
+              <input type="radio" name="studio-mode" value={k} checked={mode === k} disabled={(k === "reference" && !reference) || (k === "discover" && !youtube)} onChange={() => setMode(k)} style={{ marginTop: 4 }} />
+              <span><b>{l}</b><br /><span className="small muted">{d}</span></span>
+            </label>
+          ))}
+        </fieldset>
+        {mode !== "template" && computer !== "online" && <div className="msg" role="status">{computer === "none" ? <>These videos are filmed on your own computer. <a href="/computer">Set it up</a> first, or choose Quick text video.</> : <>Your computer is offline. The videos will wait and start when it is back. <a href="/computer">See its status</a></>}</div>}
+        <label htmlFor="studio-prompt">{mode === "discover" ? "What should it look for, and make?" : "What should the videos say?"}</label>
         <textarea id="studio-prompt" rows={5} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Describe the video in your own words. Add @tags for format, length, language and how many versions." />
         <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: 8 }}>
           {TAGS.map((t) => <button key={t} type="button" className="small" onClick={() => addTag(t)}>{t}</button>)}
-          <button type="button" className="small" onClick={() => setPrompt(EXAMPLE)}>Use the example brief</button>
+          <button type="button" className="small" onClick={() => setPrompt(mode === "discover" ? DISCOVER_EXAMPLE : EXAMPLE)}>Use the example brief</button>
         </div>
         <p className="small muted" style={{ marginBottom: 8 }}>
-          The plan is written by {aiLabel} (a small text cost on that key). The videos are rendered here with the free template engine: animated typography, word-by-word subtitles, your brand and a call to action, plus a soft ambient tone (no voiceover yet). Nothing is posted until you approve it.
+          The plan is written by {aiLabel} (a small text cost on that key). Making the video is free. Nothing is posted until you approve it.
         </p>
-        <details style={{ marginBottom: 10 }}>
+        {mode !== "discover" && <details style={{ marginBottom: 10 }}>
           <summary className="small">Use my own storyboard instead of the AI (free)</summary>
-          <label htmlFor="studio-storyboard" className="small">Storyboard (JSON: variants with hook, scenes, cta, captions, hashtags)</label>
+          <label htmlFor="studio-storyboard" className="small">Storyboard (JSON: {mode === "template" ? "variants with hook, scenes, cta, captions, hashtags" : "variants with beats, captions, hashtags"})</label>
           <textarea id="studio-storyboard" rows={6} value={storyboard} onChange={(e) => setStoryboard(e.target.value)} spellCheck={false} placeholder='{"variants":[{"hook":"…","scenes":[{"title":"…","subtitle":"…","seconds":7}],"cta":"…","captionInstagram":"…","captionTiktok":"…","hashtags":["#…"]}]}' />
-        </details>
+        </details>}
         {err && <div className="msg err" role="alert">{err}</div>}
         <button className="primary" disabled={busy || (!aiReady && !storyboard.trim()) || prompt.trim().length < 5} onClick={() => void generate()}>{busy ? "Starting…" : "Generate videos"}</button>
         {!aiReady && !storyboard.trim() && <p className="small" style={{ marginBottom: 0 }}>Set up an AI provider and model in <a href="/settings">Settings → AI drafts</a> first, or paste a storyboard.</p>}
@@ -99,7 +112,7 @@ export interface VariantView {
   scenes: Array<{ title: string; subtitle: string; seconds: number }>; cta: string; ctaSub: string | null;
   captions: { instagram?: string; tiktok?: string }; hashtags: string[]; mediaId: string | null; thumbnailMediaId: string | null;
   qc: { ok: boolean; checks: Array<{ name: string; ok: boolean; detail: string }> } | null; error: string | null;
-  suggestedTimes: Array<{ platform: string; weekday: number; time: string; why: string }>; defaultLocal: string; scheduledFor: string | null; postIds: string[];
+  suggestedTimes: Array<{ platform: string; weekday: number; time: string; why: string }>; defaultLocal: string; dryRun: boolean; filmed: boolean; scheduledFor: string | null; postIds: string[];
   prompt: string; aiModel: string | null; renderMs: number | null; language: string; format: string; durationSec: number;
 }
 
@@ -113,6 +126,7 @@ export function ApprovalCard({ v, accounts, timezone }: { v: VariantView; accoun
   const [chosen, setChosen] = useState<string[]>([]);
   const [when, setWhen] = useState(v.defaultLocal);
   const [privacy, setPrivacy] = useState("PUBLIC_TO_EVERYONE");
+  const [dry, setDry] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -124,8 +138,8 @@ export function ApprovalCard({ v, accounts, timezone }: { v: VariantView; accoun
     try {
       if (what === "approve") {
         // datetime-local is the workspace's wall time; the server receives UTC.
-        const r = await api<{ variant: { scheduledFor: string; postIds: string[] } }>(`/api/studio/variants/${v.id}/approve`, { method: "POST", json: { accountIds: chosen, scheduledAt: new Date(`${when}:00${offsetFor(when, timezone)}`).toISOString(), timezone, captionInstagram: ig, captionTiktok: tt, tiktokPrivacy: privacy } });
-        setMsg(`Scheduled: ${r.variant.postIds.length} post${r.variant.postIds.length === 1 ? "" : "s"}. They publish by themselves at the chosen time.`);
+        const r = await api<{ variant: { scheduledFor: string; postIds: string[] } }>(`/api/studio/variants/${v.id}/approve`, { method: "POST", json: { accountIds: chosen, scheduledAt: new Date(`${when}:00${offsetFor(when, timezone)}`).toISOString(), timezone, captionInstagram: ig, captionTiktok: tt, tiktokPrivacy: privacy, dryRun: dry } });
+        setMsg(dry ? "Rehearsal scheduled. At that time every step is checked and nothing is sent." : `Scheduled: ${r.variant.postIds.length} post${r.variant.postIds.length === 1 ? "" : "s"}. They publish by themselves at the chosen time.`);
       } else {
         await api(`/api/studio/variants/${v.id}/${what}`, { method: "POST" });
       }
@@ -194,14 +208,15 @@ export function ApprovalCard({ v, accounts, timezone }: { v: VariantView; accoun
             </div>
           </>
         )}
-        {v.status === "scheduled" && v.scheduledFor && <p className="small">Scheduled for {new Date(v.scheduledFor).toLocaleString()} — {v.postIds.length} post{v.postIds.length === 1 ? "" : "s"} in <a href="/posts">Content studio</a>.</p>}
+        {waiting && <label className="row small" style={{ gap: 8, marginTop: 10 }}><input type="checkbox" checked={dry} onChange={(e) => setDry(e.target.checked)} /> Rehearsal only: check every step at that time, send nothing</label>}
+        {v.status === "scheduled" && v.scheduledFor && <p className="small">{v.dryRun ? "Rehearsal, nothing is sent. " : ""}Scheduled for {new Date(v.scheduledFor).toLocaleString()} — {v.postIds.length} post{v.postIds.length === 1 ? "" : "s"} in <a href="/posts">Content studio</a>.</p>}
         {v.error && <div className="msg err">{v.error}</div>}
         {err && <div className="msg err" role="alert">{err}</div>}
         {msg && <div className="msg ok" role="status">{msg}</div>}
         <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-          {waiting && <button className="primary" disabled={Boolean(busy) || !chosen.length || !when} onClick={() => void act("approve")}>{busy === "approve" ? "Scheduling…" : "Approve and schedule"}</button>}
+          {waiting && <button className="primary" disabled={Boolean(busy) || !chosen.length || !when} onClick={() => void act("approve")}>{busy === "approve" ? "Scheduling…" : dry ? "Approve and rehearse" : "Approve and schedule"}</button>}
           {waiting && <button disabled={Boolean(busy)} onClick={() => void act("reject")}>{busy === "reject" ? "…" : "Reject"}</button>}
-          {["awaiting_approval", "failed", "rejected"].includes(v.status) && <button disabled={Boolean(busy)} onClick={() => void act("rerender")}>{busy === "rerender" ? "…" : "Render again (new colours)"}</button>}
+          {["awaiting_approval", "failed", "rejected"].includes(v.status) && <button disabled={Boolean(busy)} onClick={() => void act("rerender")}>{busy === "rerender" ? "…" : v.filmed ? "Film again" : "Render again (new colours)"}</button>}
         </div>
       </div>
     </article>

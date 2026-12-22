@@ -18,6 +18,21 @@ Each repository was read with `git clone --depth 1 --sparse` (top-level files on
 | ollama/ollama | fba754f (2026-12-21) | MIT | Local LLM server with an OpenAI-compatible API | none | Not on Vercel; reachable as an endpoint | Phase 1: use through the existing OpenAI-compatible provider option. |
 | microsoft/playwright | 204ed93 (2026-12-21) | Apache-2.0 | Browser testing | none | Dev only | **Already in use** (`@playwright/test` 1.66.1). |
 
+## Added for Update 002
+
+| Repository | Commit | Licence | Decision |
+|---|---|---|---|
+| kokoro | dfb907a | Apache-2.0 | **Adopted** through kokoro-onnx (MIT) for narration |
+| piper1-gpl | cb32f9b | GPL-3.0 | Not adopted: less clear Italian in our test |
+| chatterbox | ab55923 | MIT | Later; not run |
+| PySceneDetect | 0cf0f11 | BSD-3 | **Adopted** for hard cuts |
+| opencv | b3adfa3 | Apache-2.0 | **Adopted** for measurements |
+| faster-whisper | 6195942 | MIT | **Adopted** for word times and speech checks |
+| PaddleOCR | 5cf9233 | Apache-2.0 | Not adopted: Tesseract (Apache-2.0) is lighter and enough here |
+| Wan2.1, Wan2.2 | 9737cba, 1ea34ff | Apache-2.0 | Candidate for local AI scenes, through ComfyUI |
+| LTX-Video | 50f0aef | Code Apache-2.0; LTX-2.x weights under Lightricks' licence (free below $10M yearly revenue) | Candidate; read the weights' licence first |
+| CogVideo, Open-Sora | 7a1af71, 7ad6a96 | Code Apache-2.0; weights not checked | Not adopted |
+
 ## Third-party components shipped by iGerald
 
 | Component | Version | Licence | Use |
@@ -26,4 +41,6 @@ Each repository was read with `git clone --depth 1 --sparse` (top-level files on
 | Poppins (Indian Type Foundry), from google/fonts `ofl/poppins` @ ba5b6e5 | — | SIL Open Font License 1.1 (`packages/core/assets/fonts/OFL.txt`) | Typography burned into videos |
 | libass (inside the FFmpeg build) | — | ISC | Animated text and subtitles |
 | Playwright | 1.66.1 | Apache-2.0 | End-to-end tests (dev) |
+| Bricolage Grotesque, Hanken Grotesk | — | SIL Open Font License 1.1 (`packages/creative/scenes/fonts`) | Text in the moving scenes |
+| kokoro-onnx 0.6.1, faster-whisper 1.2.1, scenedetect 0.6.7.1, OpenCV | see `packages/creative/python/requirements.txt` | MIT, MIT, BSD-3, Apache-2.0 | Local worker only; never in the hosted app |
 | ffprobe-static | 3.x | MIT (binary GPL) | Independent file validation in local evidence runs only (not shipped) |

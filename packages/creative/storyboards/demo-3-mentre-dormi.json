@@ -1,0 +1,487 @@
+{
+ "id": "igerald-demo-3-mentre-dormi",
+ "title": "E se la tua azienda potesse lavorare anche mentre dormi?",
+ "label": "Concetto originale dimostrativo · dati di esempio",
+ "reference": null,
+ "voice": "im_nicola",
+ "speed": 1.05,
+ "music": {
+  "bpm": 88,
+  "mood": "night",
+  "seed": 33
+ },
+ "keywords": [
+  "23:47",
+  "subito",
+  "orari",
+  "agenda",
+  "pannello",
+  "avviato",
+  "automazioni"
+ ],
+ "thumbAt": 2.9,
+ "scenes": [
+  {
+   "type": "night",
+   "dur": 3.6,
+   "transition": "cut",
+   "subtitles": false,
+   "bg": "none",
+   "vo": "E se la tua azienda potesse lavorare anche mentre dormi?",
+   "overlay": {
+    "text": "E se la tua azienda potesse lavorare anche mentre dormi?",
+    "emphasis": [
+     "dormi"
+    ],
+    "start": 0.1,
+    "gap": 0.09
+   },
+   "params": {
+    "clock": "23:47",
+    "clockAt": 99,
+    "top": 640,
+    "notif": {
+     "title": "Nuova richiesta dal sito",
+     "text": "Buonasera, vorrei un preventivo per rifare il bagno.",
+     "t": 99
+    }
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.0,
+      540,
+      900
+     ]
+    ],
+    [
+     3.6,
+     [
+      1.05,
+      540,
+      900
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "night",
+   "dur": 4.2,
+   "transition": "zoom",
+   "bg": "none",
+   "vo": "Sono le 23:47. Dal sito arriva una richiesta di preventivo.",
+   "say": "Sono le ventitré e quarantasette. Dal sito arriva una richiesta di preventivo.",
+   "params": {
+    "clock": "23:47",
+    "top": 640,
+    "enter": false,
+    "notif": {
+     "title": "Nuova richiesta dal sito",
+     "text": "Buonasera, vorrei un preventivo per rifare il bagno.",
+     "t": 1.7
+    }
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.05,
+      540,
+      900
+     ]
+    ],
+    [
+     1.6,
+     [
+      1.05,
+      540,
+      900
+     ]
+    ],
+    [
+     2.6,
+     [
+      1.18,
+      540,
+      720
+     ]
+    ],
+    [
+     4.2,
+     [
+      1.2,
+      540,
+      720
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "chat",
+   "dur": 6.6,
+   "transition": "slideup",
+   "vo": "L'assistente risponde subito, chiede i dettagli e propone due orari.",
+   "params": {
+    "top": 300,
+    "time": "23:48",
+    "script": [
+     {
+      "t": 0.2,
+      "kind": "me",
+      "text": "Buonasera, vorrei un preventivo per rifare il bagno."
+     },
+     {
+      "t": 0.6,
+      "kind": "dots",
+      "until": 1.2
+     },
+     {
+      "t": 1.3,
+      "kind": "bot",
+      "text": "Buonasera! Quanti metri quadri, più o meno?"
+     },
+     {
+      "t": 2.4,
+      "kind": "me",
+      "text": "Circa sei."
+     },
+     {
+      "t": 2.8,
+      "kind": "dots",
+      "until": 3.4
+     },
+     {
+      "t": 3.5,
+      "kind": "bot",
+      "text": "Perfetto. Posso proporle un sopralluogo:"
+     },
+     {
+      "t": 3.8,
+      "kind": "chips",
+      "chips": [
+       "Mar 10:00",
+       "Mer 15:30"
+      ],
+      "pick": {
+       "t": 4.8,
+       "i": 0
+      }
+     },
+     {
+      "t": 5.3,
+      "kind": "bot",
+      "text": "Confermato: martedì alle 10:00. A presto!"
+     }
+    ],
+    "touch": [
+     [
+      4.2,
+      220,
+      900
+     ],
+     [
+      4.8,
+      78,
+      797
+     ],
+     [
+      5.2,
+      78,
+      797
+     ]
+    ],
+    "touchShow": [
+     [
+      4.2,
+      5.15
+     ]
+    ]
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.12,
+      540,
+      800
+     ]
+    ],
+    [
+     3.4,
+     [
+      1.12,
+      540,
+      800
+     ]
+    ],
+    [
+     4.6,
+     [
+      1.22,
+      540,
+      960
+     ]
+    ],
+    [
+     6.6,
+     [
+      1.22,
+      540,
+      960
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "calendar",
+   "dur": 4.0,
+   "transition": "slideleft",
+   "vo": "Il cliente sceglie, e l'appuntamento è già in agenda.",
+   "params": {
+    "top": 480,
+    "title": "Agenda",
+    "week": "Questa settimana",
+    "days": [
+     "Lun",
+     "Mar",
+     "Mer",
+     "Gio",
+     "Ven"
+    ],
+    "hot": 1,
+    "hours": [
+     "9:00",
+     "10:00",
+     "11:00",
+     "12:00",
+     "14:00",
+     "15:00",
+     "16:00"
+    ],
+    "events": [
+     {
+      "d": 0,
+      "h": 0,
+      "len": 2,
+      "label": "Cantiere"
+     },
+     {
+      "d": 2,
+      "h": 4,
+      "len": 2,
+      "label": "Fornitore"
+     },
+     {
+      "d": 3,
+      "h": 1,
+      "len": 1,
+      "label": "Ufficio"
+     },
+     {
+      "d": 4,
+      "h": 4,
+      "len": 2,
+      "label": "Cantiere"
+     }
+    ],
+    "newEv": {
+     "d": 1,
+     "h": 1,
+     "len": 2,
+     "label": "Sopralluogo bagno",
+     "sub": "Mar 10:00",
+     "t": 1.0
+    },
+    "toast": "Aggiunto all'agenda"
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.0,
+      540,
+      850
+     ]
+    ],
+    [
+     1.4,
+     [
+      1.0,
+      540,
+      850
+     ]
+    ],
+    [
+     2.4,
+     [
+      1.1,
+      450,
+      760
+     ]
+    ],
+    [
+     4.0,
+     [
+      1.12,
+      450,
+      760
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "dashboard",
+   "dur": 4.8,
+   "transition": "fadeblack",
+   "vo": "E il pannello si aggiorna, senza che tu muova un dito.",
+   "params": {
+    "top": 560,
+    "title": "Richieste dal sito",
+    "kpis": [
+     {
+      "label": "Nuove richieste",
+      "to": 3,
+      "t": 0.8
+     },
+     {
+      "label": "Appuntamenti",
+      "to": 2,
+      "t": 1.2,
+      "uv": true
+     },
+     {
+      "label": "Risposte automatiche",
+      "to": 3,
+      "t": 1.6
+     }
+    ],
+    "rows": [
+     {
+      "t": 1.1,
+      "time": "23:47",
+      "text": "Preventivo bagno",
+      "st": "Risposta inviata"
+     },
+     {
+      "t": 1.8,
+      "time": "23:52",
+      "text": "Sopralluogo mar 10:00",
+      "st": "Confermato"
+     },
+     {
+      "t": 2.5,
+      "time": "01:15",
+      "text": "Preventivo cucina",
+      "st": "In attesa di foto",
+      "warn": true
+     },
+     {
+      "t": 3.1,
+      "time": "06:30",
+      "text": "Sopralluogo gio 9:00",
+      "st": "Confermato"
+     }
+    ]
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.0,
+      540,
+      860
+     ]
+    ],
+    [
+     4.8,
+     [
+      1.1,
+      540,
+      860
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "morning",
+   "dur": 4.6,
+   "transition": "circle",
+   "bg": "none",
+   "vo": "Al mattino apri il computer, e il lavoro è già avviato.",
+   "params": {
+    "top": 660,
+    "clock": "08:00",
+    "clockSub": "Il mattino dopo",
+    "heading": "Buongiorno",
+    "sub": "Mentre dormivi · dati dimostrativi",
+    "open": 0.5,
+    "items": [
+     "3 richieste, tutte con risposta",
+     "2 sopralluoghi in agenda",
+     "1 cliente deve inviare le foto"
+    ],
+    "itemsAt": [
+     1.7,
+     2.2,
+     2.7
+    ]
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.0,
+      540,
+      900
+     ]
+    ],
+    [
+     1.6,
+     [
+      1.0,
+      540,
+      900
+     ]
+    ],
+    [
+     4.6,
+     [
+      1.08,
+      540,
+      920
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "cta",
+   "dur": 4.2,
+   "transition": "cut",
+   "vo": "iGerald: automazioni che lavorano per te. Scrivici in privato.",
+   "params": {
+    "line": "Automazioni che lavorano anche di notte.",
+    "button": "Scrivici in privato",
+    "buttonAt": 2.2
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.0,
+      540,
+      800
+     ]
+    ],
+    [
+     4.2,
+     [
+      1.04,
+      540,
+      800
+     ]
+    ]
+   ]
+  }
+ ]
+}

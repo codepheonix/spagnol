@@ -1,4 +1,4 @@
-import { prisma, type Post, type PostTarget, type Prisma } from "@sm/db";
+import { prisma, type Post, type PostTarget, type Prisma, type SocialAccount } from "@sm/db";
 import { ProviderError, type TargetPost, type ValidationResult } from "@sm/integrations";
 import { z } from "zod";
 import { adapterFor, AppError, buildAccountContext } from "./connections";
@@ -212,12 +212,42 @@ export async function rollupPostStatus(postId: string): Promise<Post> {
 // Worker-side: publish one target with idempotency + reconciliation
 // ---------------------------------------------------------------------------
 
+/**
+ * Rehearsal of a publication: the account, its credentials, the media files and the network's own
+ * rules are checked exactly as for a real post. adapter.publish is never reached. The destination
+ * ends as canceled with the outcome in its text, never as published.
+ */
+async function rehearseTarget(post: PostWithRelations, target: PostTarget & { socialAccount: SocialAccount }): Promise<unknown> {
+  const steps: Array<{ step: string; ok: boolean; detail: string }> = [];
+  const check = async (step: string, fn: () => Promise<string>) => { try { steps.push({ step, ok: true, detail: await fn() }); } catch (err) { steps.push({ step, ok: false, detail: (err as Error).message.slice(0, 300) }); } };
+  const connected = target.socialAccount.status === "connected";
+  steps.push({ step: "account", ok: connected, detail: connected ? `${target.socialAccount.displayName} is connected` : `${target.socialAccount.displayName}: ${target.socialAccount.status.replace("_", " ")}` });
+  await check("media", async () => {
+    const refs = await mediaRefsFor(post.media.map((m) => m.media));
+    let n = 0;
+    for (const r of refs) n += (await r.read()).length;
+    return `${refs.length} file${refs.length === 1 ? "" : "s"} read, ${(n / 1e6).toFixed(1)} MB`;
+  });
+  if (connected) await check("network rules", async () => {
+    const ctx = await buildAccountContext(target.socialAccount);
+    const v = await adapterFor(target.socialAccount).validatePost(ctx, await targetPostFor(post, target));
+    if (!v.ok) throw new Error(v.issues.map((i) => i.message).join(" "));
+    return "accepted by this network's rules";
+  });
+  const ok = steps.every((x) => x.ok);
+  await prisma.postTarget.update({ where: { id: target.id }, data: { status: "canceled", validation: { dryRun: true, ok, steps } as object, lastError: `Rehearsal ${ok ? "passed" : "found a problem"}: ${steps.map((x) => `${x.step} ${x.ok ? "ok" : `— ${x.detail}`}`).join("; ")}. Nothing was sent.` } });
+  await rollupPostStatus(post.id);
+  await notify({ brandId: post.brandId, level: ok ? "info" : "warning", title: ok ? "Publishing rehearsal passed" : "Publishing rehearsal found a problem", body: "Nothing was sent.", link: `/posts/${post.id}` });
+  return { dryRun: true, ok, steps };
+}
+
 export async function publishTargetJob(postTargetId: string): Promise<unknown> {
   const target = await prisma.postTarget.findUnique({ where: { id: postTargetId }, include: { socialAccount: true } });
   if (!target) throw new PermanentJobError("target vanished");
   if (["canceled", "published"].includes(target.status)) return { skipped: target.status };
   const post = await prisma.post.findUniqueOrThrow({ where: { id: target.postId }, include: postInclude });
   if (post.status === "canceled") return { skipped: "post canceled" };
+  if ((post.metadata as { dryRun?: boolean } | null)?.dryRun) return rehearseTarget(post, target);
   const log = logger.child({ postId: post.id, targetId: target.id, provider: target.socialAccount.provider });
 
   // Reconcile first: an earlier attempt may have succeeded remotely before we recorded it.

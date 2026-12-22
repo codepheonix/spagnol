@@ -1,6 +1,8 @@
 /** Registers every job handler. Imported by the worker and by the serverless tick endpoint. */
 import { prisma } from "@sm/db";
 import { registerJobHandler, enqueue, PermanentJobError } from "./queue";
+import { purgeStaleYoutubeFigures } from "./viral";
+import { reapLostCreativeJobs } from "./creative";
 import { publishTargetJob, reconcileTargetJob, rollupPostStatus } from "./posts";
 import { checkAccountHealth } from "./connections";
 import { syncAccountAnalytics } from "./analytics";
@@ -86,6 +88,8 @@ export function registerAllHandlers(): void {
     // Housekeeping: finished job rows and used sign-in states are only history after a week.
     const pruned = await prisma.job.deleteMany({ where: { status: { in: ["succeeded", "canceled"] }, finishedAt: { lt: new Date(Date.now() - 7 * 24 * 3600_000) } } });
     await prisma.oAuthState.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 24 * 3600_000) } } });
+    await purgeStaleYoutubeFigures(); // YouTube's 30-day storage rule
+    await reapLostCreativeJobs();
     return { accounts: accounts.length, stuck: stuck.length, prunedJobs: pruned.count };
   });
 

@@ -1,0 +1,46 @@
+# Local creative worker
+
+Films, narrates and analyses videos on the owner's own computer, at no cost per video. The hosted app
+keeps the queue; the worker connects out over HTTPS with its own token. No port is opened.
+
+## Requirements
+- Linux (Ubuntu 24.04 is what the engine was tested on) or WSL2. macOS should work; it has not been tested.
+- Node 22+, Python 3.11+, Google Chrome (or set `CREATIVE_CHROME_PATH`), Tesseract with Italian (`tesseract-ocr tesseract-ocr-ita`, optional: on-screen text).
+- About 2 GB of disk for the voice and listening models. **No graphics card is needed** for this engine.
+
+## Install
+```
+git clone https://github.com/codepheonix/spagnol && cd spagnol
+corepack enable && pnpm install --filter @sm/creative
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r packages/creative/python/requirements.txt
+mkdir -p ~/.cache/igerald-creative/kokoro && cd ~/.cache/igerald-creative/kokoro
+curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+```
+## Run
+iGerald → Local computer → Create its token, then on the computer:
+```
+export IGERALD_URL=https://…  IGERALD_WORKER_TOKEN=igw_…
+node packages/creative/src/worker.mjs
+```
+Ctrl+C finishes the current job and stops. Pause, resume, cancel, retry and remove are on the Local computer page.
+
+## What happens when it is off
+Jobs wait. A job whose computer goes silent for 3 minutes returns to the queue (three attempts, then it is
+marked failed). Scenes already filmed are kept in the work folder, so a restart does not film them again.
+Everything else in iGerald, including scheduled posts, does not depend on this computer.
+
+## Security
+- The token is shown once; the database stores its SHA-256. Removing the computer stops it at once.
+- It can only claim, report and upload for jobs of its own owner, and only while it holds the job.
+- The only file it can download is one the owner marked as theirs or licensed.
+
+## Settings
+`CREATIVE_MODEL_DIR`, `CREATIVE_WORK_DIR`, `CREATIVE_PYTHON`, `CREATIVE_CHROME_PATH`, `CREATIVE_WHISPER` (default `small`), `FFMPEG_PATH`.
+
+## AI video models on this computer (not built)
+The engine above does not use a video-generation model. Evaluated for the BOSGAME (Ryzen AI Max+ 395, 128 GB), not run on it:
+- AMD documents ComfyUI with Wan 2.2 14B on Ryzen AI Max+ (Windows) and Wan 2.2 in ComfyUI on ROCm for Linux. Wan 2.1 and 2.2 code is Apache-2.0.
+- LTX-2.x weights are free for commercial use only below $10M yearly revenue, under Lightricks' own licence.
+- ComfyUI is GPL-3: use it as a separate program over its local API, never copied into this code.

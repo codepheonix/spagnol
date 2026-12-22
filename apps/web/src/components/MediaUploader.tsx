@@ -4,6 +4,13 @@ import { useRouter } from "next/navigation";
 
 type Asset = { id: string; status: string; originalName: string; error?: string | null };
 
+/** Uploads one file and returns its media record. */
+export const uploadMedia = async (brandId: string, file: File): Promise<Asset> => {
+  const a = await uploadOne(file, brandId, "");
+  if (a.status !== "ready") throw new Error(a.error ?? "The file could not be read.");
+  return a;
+};
+
 async function uploadOne(file: File, brandId: string, altText: string): Promise<Asset> {
   // Prefer browser-direct upload (signed URL); fall back to multipart through the server.
   const pre = await fetch("/api/media/presign", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brandId, filename: file.name, mimeType: file.type || "application/octet-stream", sizeBytes: file.size, altText: altText || null }) });

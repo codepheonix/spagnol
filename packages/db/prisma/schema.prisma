@@ -41,6 +41,7 @@ model User {
   recoveryCodes   RecoveryCode[]
   resetTokens     PasswordResetToken[]
   brands       Brand[]
+  creativeWorkers CreativeWorker[]
   auditLogs    AuditLog[]
 }
 
@@ -162,6 +163,8 @@ model Brand {
   @@unique([ownerId, slug])
   videoRenders   VideoRender[]
   videoProjects  VideoProject[]
+  videoReferences VideoReference[]
+  creativeJobs    CreativeJob[]
   videoVariants  VideoVariant[]
 }
 
@@ -959,6 +962,10 @@ model VideoVariant {
   error            String?
   postIds          String[]     @default([])
   scheduledFor     DateTime?
+  /// Footage engine: the beat list the local worker films (null for template videos).
+  storyboard       Json?
+  /// Approved as a rehearsal: every publishing step runs except the send.
+  dryRun           Boolean      @default(false)
   startedAt        DateTime?
   finishedAt       DateTime?
   decidedAt        DateTime?
@@ -967,4 +974,81 @@ model VideoVariant {
 
   @@unique([projectId, index])
   @@index([brandId, status])
+}
+
+/// A video saved as a reference (link, or a file the owner may analyse).
+model VideoReference {
+  id          String    @id @default(cuid())
+  brandId     String
+  brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  createdById String
+  platform    String
+  url         String?
+  externalId  String?
+  title       String    @default("")
+  author      String?
+  /// reference_only (link and public details) | owned | licensed (a file may be analysed)
+  rights      String    @default("reference_only")
+  mediaId     String?
+  /// Figures with their source and date; absent figures stay absent.
+  metrics     Json?
+  metricsSource String?
+  metricsAt   DateTime?
+  inspiration Boolean   @default(false)
+  /// saved | queued | analysing | analysed | failed
+  status      String    @default("saved")
+  analysis    Json?
+  sheetMediaId String?
+  error       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([brandId, url])
+  @@index([brandId, createdAt])
+}
+
+/// A computer of the owner that films and analyses videos. Only the token's hash is kept.
+model CreativeWorker {
+  id         String    @id @default(cuid())
+  ownerId    String
+  owner      User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name       String
+  tokenHash  String    @unique
+  paused     Boolean   @default(false)
+  stats      Json?
+  lastSeenAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([ownerId])
+}
+
+/// Work for a local creative worker. Separate from Job, so the hosted runner never claims it.
+model CreativeJob {
+  id          String    @id @default(cuid())
+  ownerId     String
+  brandId     String
+  brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  /// render | analyse
+  kind        String
+  payload     Json      @default("{}")
+  variantId   String?
+  referenceId String?
+  /// queued | running | succeeded | failed | cancelled
+  status      String    @default("queued")
+  progress    Int       @default(0)
+  stage       String?
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  workerId    String?
+  heartbeatAt DateTime?
+  result      Json?
+  error       String?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([ownerId, status, createdAt])
+  @@index([brandId, createdAt])
 }

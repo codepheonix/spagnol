@@ -1,0 +1,608 @@
+{
+ "id": "igerald-demo-1-trasformazione",
+ "title": "Ho trasformato questo sito in qualcosa che vende",
+ "label": "Concetto originale dimostrativo · sito di esempio",
+ "reference": null,
+ "voice": "im_nicola",
+ "speed": 1.05,
+ "music": {
+  "bpm": 100,
+  "mood": "uplift",
+  "seed": 11
+ },
+ "keywords": [
+  "vende",
+  "minuscolo",
+  "sgranate",
+  "contattarti",
+  "peggio",
+  "subito",
+  "richiesta",
+  "tocco"
+ ],
+ "thumbAt": 2.6,
+ "scenes": [
+  {
+   "type": "site",
+   "dur": 3.4,
+   "transition": "cut",
+   "subtitles": false,
+   "vo": "Ho trasformato questo sito in qualcosa che vende.",
+   "overlay": {
+    "text": "Ho trasformato questo sito in qualcosa che vende.",
+    "emphasis": [
+     "vende"
+    ],
+    "start": 0.1,
+    "gap": 0.09
+   },
+   "params": {
+    "device": "laptop",
+    "site": "old",
+    "top": 620,
+    "scroll": [
+     [
+      0,
+      0
+     ],
+     [
+      3.4,
+      0
+     ]
+    ],
+    "cursor": [
+     [
+      0,
+      640,
+      420
+     ],
+     [
+      3.4,
+      520,
+      330
+     ]
+    ]
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.0,
+      540,
+      930
+     ]
+    ],
+    [
+     3.4,
+     [
+      1.07,
+      540,
+      930
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "site",
+   "dur": 7.2,
+   "transition": "slideleft",
+   "vo": "È un sito dimostrativo, come tanti: testo minuscolo, foto sgranate e nessun modo rapido per contattarti.",
+   "params": {
+    "device": "laptop",
+    "site": "old",
+    "top": 620,
+    "enter": false,
+    "scroll": [
+     [
+      0,
+      0
+     ],
+     [
+      5.5,
+      0
+     ],
+     [
+      7.2,
+      620
+     ]
+    ],
+    "cursor": [
+     [
+      0,
+      520,
+      330
+     ],
+     [
+      2.2,
+      330,
+      230
+     ],
+     [
+      3.4,
+      700,
+      240
+     ],
+     [
+      4.8,
+      220,
+      120
+     ],
+     [
+      7.2,
+      260,
+      300
+     ]
+    ],
+    "marks": [
+     {
+      "t": 1.9,
+      "end": 5.5,
+      "x": 262,
+      "y": 812,
+      "w": 440,
+      "h": 110,
+      "label": "Testo minuscolo",
+      "lx": 100,
+      "ly": 490
+     },
+     {
+      "t": 3.2,
+      "end": 5.5,
+      "x": 690,
+      "y": 800,
+      "w": 300,
+      "h": 215,
+      "label": "Foto sgranata",
+      "lx": 620,
+      "ly": 490,
+      "rot": 3
+     },
+     {
+      "t": 4.4,
+      "end": 5.5,
+      "pillStays": true,
+      "x": 84,
+      "y": 738,
+      "w": 560,
+      "h": 52,
+      "label": "Nessun pulsante per contattare",
+      "lx": 170,
+      "ly": 1290,
+      "rot": -1
+     }
+    ]
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.07,
+      540,
+      930
+     ]
+    ],
+    [
+     2.2,
+     [
+      1.18,
+      520,
+      880
+     ]
+    ],
+    [
+     5.3,
+     [
+      1.13,
+      560,
+      900
+     ]
+    ],
+    [
+     7.2,
+     [
+      1.04,
+      540,
+      930
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "site",
+   "dur": 3.4,
+   "transition": "zoom",
+   "vo": "E da telefono è ancora peggio.",
+   "params": {
+    "device": "phone",
+    "site": "old",
+    "top": 330,
+    "zoom": [
+     [
+      0,
+      [
+       1,
+       219,
+       300
+      ]
+     ],
+     [
+      1.1,
+      [
+       1,
+       219,
+       300
+      ]
+     ],
+     [
+      2.0,
+      [
+       2.7,
+       140,
+       330
+      ]
+     ],
+     [
+      3.4,
+      [
+       2.7,
+       140,
+       330
+      ]
+     ]
+    ],
+    "touch": [
+     [
+      0.9,
+      170,
+      380
+     ],
+     [
+      2.0,
+      120,
+      320
+     ],
+     [
+      2.6,
+      260,
+      420
+     ],
+     [
+      3.0,
+      262,
+      422
+     ]
+    ],
+    "taps": [
+     2.7
+    ],
+    "touchShow": [
+     [
+      0.8,
+      3.3
+     ]
+    ],
+    "caption": {
+     "text": "Da telefono: illeggibile",
+     "t": 1.6,
+     "y": 225,
+     "cls": "bad"
+    }
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.08,
+      540,
+      800
+     ]
+    ],
+    [
+     3.4,
+     [
+      1.13,
+      540,
+      800
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "transform",
+   "dur": 3.0,
+   "transition": "cut",
+   "vo": "Così l'abbiamo ripensato da zero.",
+   "params": {
+    "device": "laptop",
+    "top": 620,
+    "enter": true,
+    "sweep": [
+     0.7,
+     2.1
+    ]
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.0,
+      540,
+      930
+     ]
+    ],
+    [
+     2.1,
+     [
+      1.0,
+      540,
+      930
+     ]
+    ],
+    [
+     3.0,
+     [
+      1.1,
+      540,
+      930
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "site",
+   "dur": 5.2,
+   "transition": "slideup",
+   "vo": "Ora il messaggio arriva subito, e ogni sezione porta a una richiesta.",
+   "params": {
+    "device": "laptop",
+    "site": "new",
+    "top": 620,
+    "enter": false,
+    "scroll": [
+     [
+      0,
+      0
+     ],
+     [
+      2.6,
+      0
+     ],
+     [
+      4.1,
+      640
+     ]
+    ],
+    "cursor": [
+     [
+      0,
+      600,
+      420
+     ],
+     [
+      1.4,
+      760,
+      40
+     ],
+     [
+      2.4,
+      770,
+      44
+     ],
+     [
+      4.4,
+      500,
+      300
+     ]
+    ],
+    "clicks": [],
+    "marks": [
+     {
+      "t": 0.5,
+      "x": 120,
+      "y": 735,
+      "w": 440,
+      "h": 190,
+      "label": "Messaggio chiaro",
+      "lx": 110,
+      "ly": 500,
+      "cls": "good",
+      "color": "#3ddc97",
+      "end": 2.7
+     },
+     {
+      "t": 1.6,
+      "x": 735,
+      "y": 640,
+      "w": 250,
+      "h": 80,
+      "label": "Contatto sempre visibile",
+      "lx": 520,
+      "ly": 500,
+      "cls": "good",
+      "color": "#3ddc97",
+      "rot": 2,
+      "end": 2.7
+     },
+     {
+      "t": 4.3,
+      "x": 110,
+      "y": 690,
+      "w": 860,
+      "h": 170,
+      "label": "Ogni passo porta a una richiesta",
+      "lx": 170,
+      "ly": 1270,
+      "cls": "good",
+      "color": "#3ddc97",
+      "rot": -1
+     }
+    ]
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.1,
+      540,
+      930
+     ]
+    ],
+    [
+     1.2,
+     [
+      1.03,
+      540,
+      930
+     ]
+    ],
+    [
+     5.2,
+     [
+      1.06,
+      540,
+      930
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "site",
+   "dur": 5.0,
+   "transition": "zoom",
+   "vo": "E da telefono, il cliente chiede un sopralluogo con un tocco.",
+   "params": {
+    "device": "phone",
+    "site": "new",
+    "top": 300,
+    "sticky": true,
+    "stickyAt": 0.3,
+    "scroll": [
+     [
+      0,
+      0
+     ],
+     [
+      0.7,
+      0
+     ],
+     [
+      2.1,
+      360
+     ]
+    ],
+    "touch": [
+     [
+      0.5,
+      250,
+      720
+     ],
+     [
+      2.1,
+      250,
+      360
+     ],
+     [
+      2.7,
+      300,
+      700
+     ],
+     [
+      3.0,
+      324,
+      872
+     ],
+     [
+      3.6,
+      200,
+      820
+     ],
+     [
+      4.0,
+      121,
+      796
+     ],
+     [
+      4.8,
+      121,
+      796
+     ]
+    ],
+    "taps": [
+     3.0
+    ],
+    "touchShow": [
+     [
+      0.45,
+      2.2
+     ],
+     [
+      2.6,
+      4.3
+     ]
+    ],
+    "sheet": {
+     "open": 3.05,
+     "pick": 4.0,
+     "slot": 0,
+     "doneTitle": "Richiesta inviata",
+     "doneText": "Sopralluogo martedì alle 10:00"
+    }
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.12,
+      540,
+      800
+     ]
+    ],
+    [
+     3.0,
+     [
+      1.16,
+      540,
+      820
+     ]
+    ],
+    [
+     5.0,
+     [
+      1.2,
+      540,
+      840
+     ]
+    ]
+   ]
+  },
+  {
+   "type": "cta",
+   "dur": 4.0,
+   "transition": "cut",
+   "vo": "Vuoi lo stesso per il tuo sito? Scrivici: iGerald.",
+   "params": {
+    "line": "Vuoi lo stesso per il tuo sito?",
+    "button": "Scrivici in privato",
+    "buttonAt": 1.5
+   },
+   "camera": [
+    [
+     0,
+     [
+      1.0,
+      540,
+      800
+     ]
+    ],
+    [
+     4.0,
+     [
+      1.04,
+      540,
+      800
+     ]
+    ]
+   ]
+  }
+ ]
+}

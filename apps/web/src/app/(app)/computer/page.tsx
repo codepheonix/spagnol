@@ -1,0 +1,18 @@
+import { requireUser } from "@/lib/auth";
+import { listCreativeJobs, listWorkers } from "@sm/core";
+import { LocalComputer } from "@/components/LocalComputer";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Local computer" };
+
+export default async function ComputerPage() {
+  const user = await requireUser();
+  const [workers, jobs] = await Promise.all([listWorkers(user.id), listCreativeJobs(user.id)]);
+  return (
+    <main className="page">
+      <h1>Local computer</h1>
+      <p className="muted" style={{ maxWidth: 680 }}>Your computer films, narrates and analyses videos for free. It connects out to iGerald with its own token; nothing connects in to it. When it is off, jobs wait and the rest of iGerald works as usual.</p>
+      <LocalComputer initial={JSON.parse(JSON.stringify({ workers, jobs }))} appUrl={process.env.PUBLIC_APP_URL ?? ""} />
+    </main>
+  );
+}
