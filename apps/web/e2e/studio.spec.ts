@@ -30,7 +30,8 @@ test("Approval Centre: the video plays, and approving schedules a post", async (
   await expect(card.getByRole("button", { name: "Approve and schedule" })).toBeDisabled(); // no account picked yet
   await card.getByLabel(/E2E test channel/).check();
   await card.getByRole("button", { name: "Approve and schedule" }).click();
-  await expect(page.getByText(/Scheduled: 1 post/)).toBeVisible();
+  // The confirmation shows until the list refreshes and the card moves to "Earlier", where it says the same thing: either is proof.
+  await expect(page.getByText(/Scheduled: 1 post/).or(page.getByText(/Scheduled for .* 1 post in/)).first()).toBeVisible();
   await page.reload();
   await expect(page.locator("article.approval", { hasText: "Il tuo sito perde clienti?" }).first().getByText(/Scheduled for/)).toBeVisible();
   expect(errors).toEqual([]);

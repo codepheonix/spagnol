@@ -96,7 +96,7 @@ leads** (`/objectives`).
 
 | Requirement | State | What is true today |
 |---|---|---|
-| 004-1. One instruction runs a week | **Done, run for real** | "Manage my social media this week…" researched, planned, wrote, checked and produced ten pieces with a free model on the test computer. See the evidence for what came out and what was held back |
+| 004-1. One instruction runs a week | **Done, run for real** | "Manage my social media this week…" researched, planned ten pieces, wrote, checked and produced seven of them with a free model on the test computer, and held three back. See the evidence |
 | 004-2. Knowledge per workspace | **Done** | Thirteen kinds, editable. The business's website is read into drafts; only approved items are used as fact. igerald.it was read: 28 pages, 25 drafts |
 | 004-2. Memory in six kinds, used for context | **Done** | Retrieval is by shared wording. A rejection keeps its reason and wording; the next plan is told the reason and later pieces are compared with the wording |
 | 004-2. Never invent customers, results, guarantees | **Done as rules** | Checked by code on every plan and every piece; a model is not asked. The rules catch wording, not every possible lie: the owner still reads before approving |
@@ -111,8 +111,8 @@ leads** (`/objectives`).
 | 004-9. Autopilot settings and three modes | **Done** | Objectives, platforms, countries, languages, pieces per week, preferred and excluded subjects, creative preferences, approved providers, maximum spend, posting hours. Default: approval. Full autopilot needs a recent password and has an emergency stop |
 | 004-9. The weekly loop | **Partial** | Research, plan, write, check, produce, review run. Scheduling an approved piece is built and tested against a stand-in. Performance feeding the next plan works only once metrics exist; none exist yet. **Full autopilot has never published to a real account** |
 | 004-10. Model routing | **Partial** | A model per role can be set; strategy and writing are used. A small local model never approves its own claims. Zero spending is the default and is enforced |
-| 004-11. Quality control before approval | **Done as rules** | Fourteen checks per piece (plus the design fit and the narration check on videos); a critical failure sends the piece back once, then holds it with the reason shown. "Professional Italian", "hook and storytelling" and "visual quality" are marked "for the owner to judge": no rule can decide them |
-| 004-12. Sample week for iGerald | **Run** | Ten pieces, ten different subjects. See the evidence for each piece, what is the model's and what the developer prepared |
+| 004-11. Quality control before approval | **Done as rules** | 17 checks per piece (plus the design fit and the narration check on videos); a critical failure sends the piece back once, then holds it with the reason shown. "Professional Italian", "hook and storytelling" and "visual quality" are marked "for the owner to judge": no rule can decide them |
+| 004-12. Sample week for iGerald | **Run; 7 of 10 pieces ready, 3 held** | Ten subjects planned. Four videos, an image carousel, a PDF carousel and an English LinkedIn post are ready for review. The Italian LinkedIn post, the Facebook post and the X thread are held: every version the model wrote broke a rule. See the evidence |
 | 004-12. A genuine website transformation Reel | **Not possible yet** | There is no "before" recording of a real project. The slot became a showcase of real work and the plan says why |
 | 004-13. Governance | Kept | No production deployment, no live migration, no publication, no spending, Business OS untouched |
 | 005. Objective per platform and account | **Done** | Leads, followers, discovery, subscribers, local leads, authority. The objective changes the agent's brief and its closing lines |
@@ -124,6 +124,17 @@ leads** (`/objectives`).
 | 005. Optimising towards the objective | Partial | The plan is given verified results when they exist. No experiment engine |
 | 005. International targeting | Partial | Countries and English/Italian per piece. No German. No per-country schedule |
 | 005. No purchased followers, fake engagement, spam | Kept | Nothing of the kind exists; engagement bait is a critical fault on LinkedIn |
+
+### Added during the run, from what the model actually wrote
+- Slots get their own recordings, fitting pillars and research before the model plans; only refused pieces are
+  planned again; the owner's words for a slot are the last resort.
+- "Write it again" for a piece (the writer is told why the earlier version was refused; earlier answers are
+  kept) and "Check the week again" (today's rules and knowledge, no model; it can only hold a piece back,
+  re-read an unreadable answer, or restart files that could not be made).
+- Rules for round-the-clock and never-wrong promises, free offers, pricing talk, payback claims, and
+  first-person claims that name something the business does not have.
+- The worker waits for the text model instead of failing; a stalled week is picked up again; a week's videos
+  queue; late files cannot make a held piece ready.
 
 ### Not built in Updates 004 and 005
 Similarity by meaning (pgvector is the candidate); watching or listening to a video; competitor tracking;

@@ -17,15 +17,15 @@ export interface QcInput { platform: AgentPlatform; format: FormatId; language: 
 export interface QcContext { facts: Facts; excluded: string[]; history: Fingerprint[]; rejected: Array<{ reason: string; text: string }> }
 
 const PLACEHOLDER = /\[[^\]\n]{1,40}\]|\{[^}\n]{1,40}\}|<[^>\n]{1,40}>|\b(TODO|TBD|XXX|lorem ipsum|inserire qui|insert here)\b/i;
-const GUARANTEE = /\b(garanti\w+|guarantee\w*|risultat[oi] (assicurat|cert)\w+|senza rischi|risk[- ]free|sicuramente aument\w+|raddoppi\w+ (le|i|il)|double your)\b/i;
+const GUARANTEE = /\b(garanti\w+|guarantee\w*|risultat[oi] (assicurat|cert)\w+|senza (?:costi o |alcun )?rischi\w*|risk[- ]free|no[- ]risk|sicuramente aument\w+|raddoppi\w+ (le|i|il)|double your)\b/i;
 /** Promises without a number: round-the-clock service, never failing, no effort. */
 const ABSOLUTE = /\b(24\s?\/\s?7|h24|24 ore su 24|around the clock|non sbagli\w* mai|mai più (errori|sbagli)|senza (alcun )?error[ei]|zero error[ei]|never (fails?|wrong|miss(es)?)|error[- ]free|always (right|works)|100\s?%)(?![\p{L}\d])/iu;
 /** Something offered for nothing. Allowed only when the approved knowledge offers something free too. */
-const FREE = /\b(gratis|gratuit[oaie]|gratuitamente|omaggio|for free|free (trial|demo|audit|consultation|quote|call))\b/i, FREE_KNOWN = /\b(gratis|gratuit[oaie]|gratuitamente|free)\b/i;
+const FREE = /\b(gratis|gratuit[oaie]|gratuitamente|omaggio|non costa nulla|senza costi|a costo zero|at no cost|for free|free (trial|demo|audit|consultation|quote|call))\b/i, FREE_KNOWN = /\b(gratis|gratuit[oaie]|gratuitamente|free)\b/i;
 /** "I tested…", "we installed…": the business says it did something. What it names must then be in its knowledge or in the writer's sources. */
 const DID = /\b(ho|abbiamo|io ho|noi abbiamo)\s+(?:\p{L}+\s+){0,2}?(testato|provato|caricato|installato|usato|utilizzato|fatto girare|messo|costruito|configurato|misurato)\b|\b(i|we)(?:'ve| have)?\s+(?:just\s+|already\s+)?(tested|tried|ran|run|installed|used|built|loaded|measured|deployed|set up)\b/iu;
 /** Names inside a sentence: capitalised words not at its start, with the digits and words that belong to them ("Raspberry Pi 5"). */
-const NAME = /(?<=[\p{Ll},;:)”"]\s)(\p{Lu}[\p{L}\d]*(?:[ -](?:\p{Lu}[\p{L}\d]*|\d+))*)/gu;
+const NAME = /(?<=[\p{Ll},;:)”"] )(\p{Lu}[\p{L}\d]*(?:[ -](?:\p{Lu}[\p{L}\d]*|\d+))*)/gu;
 const COMMON = new Set(["ai", "ia", "pmi", "pdf", "crm", "pc", "cpu", "gpu", "ram", "llm", "gb", "it", "seo", "api", "sme", "smes", "italia", "italy", "europa", "europe", "italian", "english", "i"]);
 const PRICING = /\b(si pag\w+ (in base|a consumo|al mese|all['’]uso)|in base all['’]uso|a consumo|pay[- ]as[- ]you[- ]go|pay per use|canone mensile|cost\w+ (meno|solo|appena|quanto)|costs? (less|only|as little)|a partire da|starting (at|from))\b/iu;
 /** Sentences that tell of a customer or a finished job. Allowed only when they name an approved project or reference. */
@@ -51,7 +51,10 @@ export function unbacked(text: string, facts?: Pick<Facts, "names" | "text">): s
 
 /** A plan's creative idea with its unbacked parts cut out, clause by clause. What is left still guides the writer. */
 export function backedOnly(text: string, facts?: Pick<Facts, "names" | "text">): string {
-  const kept = text.split(/(?<=[.!?])\s+|[;:]\s+|,\s+|\s+[—–]\s+|\s+(?=(?:using|with|con|usando)\b)/).map((c) => c.trim()).filter((c) => c && !unbacked(c, facts));
+  // Examples in brackets ("e.g. a dentist, a winery") are where a planner invents cases, and a name the business does not have ("a Raspberry Pi") becomes a fact in the writer's hands.
+  const known = (facts?.text ?? "").toLowerCase(), strange = (c: string) => facts !== undefined && [...c.matchAll(NAME)].some((m) => m[1]!.length > 2 && !COMMON.has(m[1]!.toLowerCase()) && !known.includes(m[1]!.toLowerCase()));
+  text = text.replace(/\s*\((?:e\.g\.|eg|ad es\.|per esempio|for example|such as|come)[^)]*\)/gi, "");
+  const kept = text.split(/(?<=[.!?])\s+|[;:]\s+|,\s+|\s+[—–]\s+|\s+(?=(?:using|with|con|usando)\b)/).map((c) => c.trim()).filter((c) => c && !unbacked(c, facts) && !strange(c));
   return kept.join(", ").replace(/[,\s]+$/, "");
 }
 

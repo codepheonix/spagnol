@@ -17,9 +17,13 @@ test("AI Brain: knowledge is a draft until approved, can be edited, and a reject
   await page.locator("#k-title").fill(`risultati sicuri ${tag}`);
   await page.getByLabel("This is true and may be used in my content").uncheck();
   await page.getByRole("button", { name: "Save item" }).click();
-  const row = page.locator("#knowledge div", { has: page.getByText(`risultati sicuri ${tag}`, { exact: true }) }).last();
+  const group = page.locator("#knowledge details", { hasText: "Prohibited claims" });
+  await expect(group.locator("summary")).toContainText("to check");
+  await group.evaluate((d: HTMLDetailsElement) => { d.open = true; });
+  const row = group.locator(":scope > div", { hasText: `risultati sicuri ${tag}` });
   await expect(row.getByText("draft", { exact: true })).toBeVisible();
   await row.getByRole("button", { name: "Approve" }).click();
+  await group.evaluate((d: HTMLDetailsElement) => { d.open = true; });
   await expect(row.getByText("approved", { exact: true })).toBeVisible();
 
   // Editing loads the item back into the form and saves the same item.
@@ -29,7 +33,8 @@ test("AI Brain: knowledge is a draft until approved, can be edited, and a reject
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText(`risultati certi ${tag}`, { exact: true })).toBeVisible();
   await expect(page.getByText(`risultati sicuri ${tag}`, { exact: true })).toHaveCount(0);
-  const edited = page.locator("#knowledge div", { has: page.getByText(`risultati certi ${tag}`, { exact: true }) }).last();
+  await group.evaluate((d: HTMLDetailsElement) => { d.open = true; });
+  const edited = group.locator(":scope > div", { hasText: `risultati certi ${tag}` });
   await edited.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText(`risultati certi ${tag}`, { exact: true })).toHaveCount(0);
 
@@ -85,7 +90,7 @@ test("Objectives: each platform shows its objective, unknown numbers are dashes,
   await expect(page.getByText("Customer acquisition").first()).toBeVisible(); // LinkedIn
   await expect(page.getByText("Follower growth").first()).toBeVisible(); // Instagram
   await expect(page.getByText(/Not checked yet|—/).first()).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Leads" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Leads", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   expect(errors).toEqual([]);
 });

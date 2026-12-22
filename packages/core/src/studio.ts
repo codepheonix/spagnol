@@ -337,7 +337,7 @@ async function ownedBrand(userId: string, brandId: string) {
   return b;
 }
 
-export async function createVideoProject(userId: string, input: z.infer<typeof createProjectSchema>): Promise<VideoProject> {
+export async function createVideoProject(userId: string, input: z.infer<typeof createProjectSchema>, opts: { /** A week's videos wait in line on the owner's computer, so the two-at-a-time limit for hand-made projects does not apply. */ queued?: boolean } = {}): Promise<VideoProject> {
   const brand = await ownedBrand(userId, input.brandId);
   const parsed = parsePrompt(input.prompt, { language: brand.locale === "en" ? "en" : "it" });
   const footage = input.engine === "footage", own = input.storyboard?.trim();
@@ -350,7 +350,7 @@ export async function createVideoProject(userId: string, input: z.infer<typeof c
   const cfg = own ? null : await getAiConfig();
   if (!own && !cfg?.model) throw new AppError("Set up an AI provider and model in Settings → AI drafts first, or paste a storyboard.", 412, "ai_missing");
   const running = await prisma.videoProject.count({ where: { brandId: brand.id, status: { in: ["planning", "rendering"] } } });
-  if (running >= 2) throw new AppError("Two video projects are already being made for this workspace. Wait for one to finish.", 429, "studio_busy");
+  if (!opts.queued && running >= 2) throw new AppError("Two video projects are already being made for this workspace. Wait for one to finish.", 429, "studio_busy");
   const project = await prisma.videoProject.create({
     data: { brandId: brand.id, createdById: userId, prompt: input.prompt, tags: parsed.tags as Prisma.InputJsonValue, options: { ...parsed.options, ...(footage ? { format: "9:16" } : {}), engine: input.engine, mode: input.mode, structure: structure?.text ?? null, referenceId: input.referenceId ?? null, discover: input.discover } as unknown as Prisma.InputJsonValue, status: "planning", aiProvider: cfg?.provider ?? "storyboard", aiModel: cfg?.model ?? "your storyboard" },
   });

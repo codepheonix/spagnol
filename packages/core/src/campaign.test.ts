@@ -86,6 +86,13 @@ describe("diversity", () => {
 });
 
 describe("reading a model's answer", () => {
+  it("cuts running text that is a little long at its last whole sentence, and refuses one long sentence", () => {
+    const long = `${"Una frase di prova che riempie lo spazio. ".repeat(11)}Fine`;
+    const page = (text: string) => camp.CONTENT.carousel.safeParse({ title: "t", cover: { heading: "c", sub: "" }, pages: [1, 2, 3].map(() => ({ heading: "h", text, visual: "none", items: [] })), closing: { heading: "f", text: "", action: "a" }, caption: "c", hashtags: [] });
+    const cut = page(long); expect(cut.success).toBe(true);
+    expect((cut.data as { pages: Array<{ text: string }> }).pages[0]!.text).toMatch(/spazio\.$/); expect((cut.data as { pages: Array<{ text: string }> }).pages[0]!.text.length).toBeLessThanOrEqual(420);
+    expect(page("parola ".repeat(90)).success).toBe(false);
+  });
   it("keeps an answer whose text has real line breaks inside it, as a small model wrote in a real run", () => {
     const raw = '{"hook":"Quanto tempo perdi?","body":"Primo paragrafo.\n\nSecondo paragrafo con \\"virgolette\\".","cta":"Scrivimi."}';
     expect(() => JSON.parse(raw)).toThrow();
@@ -102,6 +109,7 @@ describe("promises without a number, and offers nobody approved", () => {
     expect(failed("Il ristorante che risponde alle recensioni 24/7 mentre tu cucini.")).toContain("Unverified promises");
     expect(failed("La sarta che non sbaglia mai taglia grazie al programma.")).toContain("Unverified promises");
     expect(failed("Un programma ordina le richieste in arrivo e una persona le controlla.")).not.toContain("Unverified promises");
+    expect(failed("Scrivici per parlarne, senza costi o rischi iniziali.")).toContain("Unverified promises");
   });
   it("holds a first-person claim that names something the business does not have", () => {
     const src = "screen recording: the language model Ministral 3 8B answering on a computer with 2 processor cores";
@@ -112,6 +120,8 @@ describe("promises without a number, and offers nobody approved", () => {
     // Outside a first-person claim a name is only listed for the owner, never a reason to hold the piece.
     const listed = said("Molti usano Excel per questo lavoro, e funziona fino a un certo punto.");
     expect(listed.find((c) => c.name === "Claims about what we did")).toMatchObject({ ok: true }); expect(listed.find((c) => c.name === "Names to verify")).toMatchObject({ ok: null, detail: expect.stringContaining("Excel") });
+    // A new line that starts with a capital letter is a new sentence or a label, not a name.
+    expect(said("Tre cose da fare\nPartiamo dalle scadenze\nCerca lo strumento giusto").find((c) => c.name === "Names to verify")).toBeUndefined();
   });
   it("holds talk of how the service is paid for, and of paying for itself, while no price list is approved", () => {
     expect(failed("Gli strumenti si pagano in base all'uso, come una licenza.")).toContain("Prices");
@@ -146,6 +156,9 @@ describe("plans, formats and shapes", () => {
     const cut = camp.checkPlan(P([{ angle: "Show the configurator in action with a slow scroll through real client customization moments." }, { angle: "Explain the trade-offs in simple terms with real-world examples, using diagrams." }]), A, slots);
     expect(cut.map((i) => i.angle)).toEqual(["Show the configurator in action", "Explain the trade-offs in simple terms, using diagrams."]);
     expect(camp.checkPlan(P([{}, { why: "It matters now. It will increase sales by 30%." }]), A, slots)[1]!.why).toBe("It matters now.");
+    // With the workspace's knowledge at hand, bracketed examples and names the business does not have are cut too.
+    const F = { names: [], text: "Test on a small computer with the model Ministral 3 8B." };
+    expect(qc.backedOnly("The recording runs with a voiceover (e.g., email sorting for dentists), then cuts to the Raspberry Pi logo, ending on the measured speed.", F)).toBe("The recording runs, with a voiceover, ending on the measured speed.");
   });
   it("gives every slot its own pillars, recordings and research, so pieces cannot share them", () => {
     const W = camp.autopilotSchema.parse({ pillars: ["AI agents", "web design", "local LLMs", "business automation", "software demonstrations", "technical experiments", "productivity", "design trends"], slots: [
@@ -319,6 +332,9 @@ describe.skipIf(!dbOk)("a week from one instruction", () => {
     const first = (await camp.getCampaign(owner, c.id)).items;
     expect(first[2]!.status).toBe("held"); expect((first[2]!.qc as { checks: Array<{ name: string; ok: boolean | null }> }).checks.find((x) => x.name === "Prohibited claims")).toMatchObject({ ok: false });
     expect(first[1]!.status).toBe("approved"); // a piece the owner already approved is not taken back by this
+    // Files that arrive for a piece that was held change nothing: it stays held, with no files.
+    await camp.designDone(first[2]!.id, ["late-file"]);
+    expect(await prisma.campaignItem.findUniqueOrThrow({ where: { id: first[2]!.id } })).toMatchObject({ status: "held" });
     expect(asked).toHaveLength(0);
     await k.removeKnowledge(owner, banned.id);
   });

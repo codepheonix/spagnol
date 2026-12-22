@@ -55,7 +55,13 @@ PDF for a document carousel). A design whose text does not fit its page is refus
 `IGERALD_WORKER_KINDS` limits what this computer takes, for example `IGERALD_WORKER_KINDS=write` on a machine
 whose memory is full with the text model. Without it the worker takes everything it can do.
 
-Measured on the test machine for one weekly campaign of ten pieces: see `docs/test-evidence/2026-12-22-update-004.md`.
+The worker offers to write only while the model server answers, so a week waits for the model instead of failing.
+Short fields (labels, headings, buttons) carry their length limit in the grammar sent to the model server.
+Limits of a few hundred characters are not sent: llama-cpp-python turns each into one nested rule per character
+and cannot read the result.
+
+Measured on the test machine for one weekly campaign of ten pieces: 46 answers, about four hours of writing,
+most of it on versions the checks refused. See `docs/test-evidence/2026-12-22-update-004.md`.
 
 ## Settings
 `IGERALD_WORKER_KINDS`, `IGERALD_LLM_URL`, `IGERALD_LLM_KEY` (only if your model server asks for one), `CREATIVE_MODEL_DIR`, `CREATIVE_WORK_DIR`, `CREATIVE_PYTHON`, `CREATIVE_CHROME_PATH`, `CREATIVE_WHISPER` (default `small`), `FFMPEG_PATH`.

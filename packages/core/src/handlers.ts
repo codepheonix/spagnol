@@ -86,6 +86,7 @@ export function registerAllHandlers(): void {
     await armWeeklyResearch();
     await (await import("./campaign")).armWeeklyAutopilot();
     await (await import("./campaign")).armDailyResearch();
+    await (await import("./campaign")).nudgeCampaigns();
     const interval = Number((job.payload as { intervalMinutes?: number }).intervalMinutes ?? 60);
     await enqueue("periodic_sync", { intervalMinutes: interval }, { runAt: new Date(Date.now() + interval * 60_000), dedupeKey: `periodic_sync:${hour + 1}`, once: true });
     // Housekeeping: finished job rows and used sign-in states are only history after a week.

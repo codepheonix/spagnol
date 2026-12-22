@@ -143,6 +143,8 @@ const str = { type: "string", minLength: 1 }; // an empty field is a wasted answ
 const obj = (properties: Record<string, object>, required = Object.keys(properties)) => ({ type: "object", properties, required, additionalProperties: false });
 const list = (items: object, min: number, max = min) => ({ type: "array", items, minItems: min, maxItems: max });
 const pick = (values: readonly string[]) => ({ type: "string", enum: [...values] });
+/** Running text that may come back a little long: it is cut at the end of its last whole sentence that fits. A text with no sentence end inside the limit is refused. */
+const fitText = (max: number, min = 1) => z.preprocess((v) => { const x = v == null ? "" : String(plain(String(v))).trim(); if (x.length <= max) return x; const cut = x.slice(0, max), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), /[.!?]$/.test(cut) ? cut.length - 1 : -1); return end >= max * 0.4 ? cut.slice(0, end + 1) : x; }, z.string().min(min).max(max));
 const t = (max: number, min = 1) => z.preprocess((v) => (v == null ? "" : plain(String(v))), z.string().trim().min(min).max(max));
 const tags = z.array(z.unknown()).default([]).catch([]).transform((a) => [...new Set(a.flatMap((h) => String(h).split(/\s*,\s*|\s+(?=#)/)).map((h) => `#${h.replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "")}`).filter((h) => h.length > 2 && h.length <= 31))].slice(0, 10));
 
@@ -157,15 +159,15 @@ export const TREATMENTS: Record<string, { hook: string[]; body: string[]; scenes
 const FILMED = new Set(["hook_footage", "footage", "footage_laptop", "footage_phone"]);
 const PAGE_VISUALS = ["none", "steps", "versus", "checklist", "flow"] as const;
 
-const carouselContent = z.object({ title: t(90), cover: z.object({ heading: t(80), sub: t(140, 0).default("") }), pages: z.array(z.object({ heading: t(70), text: t(260, 0).default(""), visual: z.enum(PAGE_VISUALS).default("none").catch("none"), items: z.array(t(60)).max(4).default([]).catch([]) })).min(3).max(10), closing: z.object({ heading: t(80), text: t(180, 0).default(""), action: t(70) }), caption: t(1800, 0).default(""), hashtags: tags });
+const carouselContent = z.object({ title: t(90), cover: z.object({ heading: t(80), sub: t(140, 0).default("") }), pages: z.array(z.object({ heading: t(70), text: fitText(420, 0).default(""), visual: z.enum(PAGE_VISUALS).default("none").catch("none"), items: z.array(t(60)).max(4).default([]).catch([]) })).min(3).max(10), closing: z.object({ heading: t(80), text: t(180, 0).default(""), action: t(70) }), caption: t(1800, 0).default(""), hashtags: tags });
 const videoContent = z.object({ title: t(100), voice: z.enum(["if_sara", "im_nicola"]).default("im_nicola").catch("im_nicola"), mood: z.enum(["uplift", "tension", "night"]).default("uplift").catch("uplift"),
   hook: z.object({ beat: z.string(), say: t(160), labels: z.array(t(44)).max(3).optional(), clip: z.string().optional() }),
-  body: z.array(z.object({ beat: z.string(), say: t(220), labels: z.array(t(44)).max(4).optional(), clip: z.string().optional() })).min(2).max(6),
+  body: z.array(z.object({ beat: z.string(), say: t(300), labels: z.array(t(44)).max(4).optional(), clip: z.string().optional() })).min(2).max(6),
   end: z.object({ say: t(160), line: t(70), button: t(34, 0).default("") }), caption: t(1800, 0).default(""), hashtags: tags }); // the engine has a default button
 export const CONTENT = {
-  text_post: z.object({ hook: t(240), body: t(2600, 60), cta: t(220, 0).default(""), hashtags: tags }),
+  text_post: z.object({ hook: t(400), body: t(2600, 60), cta: t(220, 0).default(""), hashtags: tags }),
   image_post: z.object({ headline: t(80), sub: t(140, 0).default(""), body: t(2400, 60), cta: t(220, 0).default(""), hashtags: tags }),
-  thread: z.object({ posts: z.array(t(280)).min(2).max(12) }),
+  thread: z.object({ posts: z.array(fitText(280)).min(2).max(12) }),
   article: z.object({ title: t(140), intro: t(700), sections: z.array(z.object({ heading: t(110), text: t(1800) })).min(2).max(8), closing: t(600, 0).default("") }),
   poll: z.object({ question: t(140), options: z.array(t(30)).min(2).max(4), context: t(700, 0).default("") }),
   story: z.object({ slides: z.array(z.object({ heading: t(70), text: t(160, 0).default("") })).min(1).max(3) }),
@@ -180,7 +182,8 @@ interface Clip { id: string; shows: string; wide: boolean }
 /** The shape a model is held to for one piece, and how to describe it in the prompt. */
 export function contentShape(format: FormatId, brief: Brief, clips: Clip[]): { schema: object; shape: string; maxTokens: number } {
   // Short fields carry their limit in the grammar, so a model cannot write a line that will not fit and lose the whole answer for it.
-  const cap = (n: number) => ({ type: "string", minLength: 1, maxLength: n }), hashtags = list(cap(40), 0, 6);
+  // (Only short ones: the model server turns a limit into one nested rule per character, and a limit of a few hundred makes a grammar it cannot read.)
+  const cap = (n: number) => (n <= 160 ? { type: "string", minLength: 1, maxLength: n } : str), hashtags = list(cap(40), 0, 6);
   if (format === "text_post") return { schema: obj({ hook: cap(240), body: str, cta: cap(220), hashtags }), shape: '{"hook":"the opening line","body":"the post: short paragraphs separated by blank lines","cta":"the closing line","hashtags":["#…"]}', maxTokens: 900 };
   if (format === "image_post") return { schema: obj({ headline: cap(80), sub: cap(140), body: str, cta: cap(220), hashtags }), shape: '{"headline":"at most 8 words, printed large on the graphic","sub":"one short line under it","body":"the post text","cta":"the closing line","hashtags":["#…"]}', maxTokens: 800 };
   if (format === "thread") { const n = brief.posts ?? 5; return { schema: obj({ posts: list(cap(270), n) }), shape: `{"posts":[${n} posts, each under 270 characters, each adding a new fact or step; the first states the point, the last sums it up]}`, maxTokens: 800 }; }
@@ -359,7 +362,8 @@ function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
     "Plain text only: no asterisks, no markdown, no emoji.",
   ].filter(Boolean).join("\n");
   const user = [
-    `Subject: <data>${brief.subject}</data>`, `Why it matters: <data>${brief.why}</data>`, `Audience: <data>${brief.audience}</data>`, brief.angle ? `Creative angle (an idea for the form only: never take a fact, a device, a brand or a number from it): <data>${brief.angle}</data>` : "",
+    `Subject: <data>${brief.subject}</data>`, `Why it matters: <data>${brief.why}</data>`, `Audience: <data>${brief.audience}</data>`, // On a second writing the planner's creative idea is left out: in a real run it was what led the writer astray.
+    brief.angle && !brief.redo ? `Creative angle (an idea for the form only: never take a fact, a device, a brand or a number from it): <data>${brief.angle}</data>` : "",
     brief.about ? `The owner's instruction for this piece: <data>${brief.about}</data>` : "",
     brief.redo ? `An earlier version of this piece was refused. Write a different one and do not repeat the fault: <data>${brief.redo}</data>` : "",
     `Business knowledge you may use as fact:\n<data>${knowledge}</data>`,
@@ -502,7 +506,7 @@ async function produce(c: Campaign & { brand: Brand }, item: CampaignItem, conte
   const board = { variants: [{ angle: (item.brief as unknown as Brief).angle.slice(0, 190), title: x.title, voice: x.voice, mood: x.mood, keywords: wordStems((item.brief as unknown as Brief).subject).slice(0, 6), beats: [filmed(x.hook), ...x.body.map(filmed), { beat: "end_card", say: x.end.say, line: x.end.line, button: x.end.button }], captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
   const { createVideoProject } = await import("./studio");
   try {
-    const p = await createVideoProject(c.createdById, { brandId: c.brandId, prompt: `${(item.brief as unknown as Brief).subject} @language:${item.language === "it" ? "italian" : "english"} @variants:1 @platform:${item.platform === "youtube" ? "youtube" : item.platform}`, storyboard: JSON.stringify(board), engine: "footage", mode: "local", discover: false });
+    const p = await createVideoProject(c.createdById, { brandId: c.brandId, prompt: `${(item.brief as unknown as Brief).subject} @language:${item.language === "it" ? "italian" : "english"} @variants:1 @platform:${item.platform === "youtube" ? "youtube" : item.platform}`, storyboard: JSON.stringify(board), engine: "footage", mode: "local", discover: false }, { queued: true });
     await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "producing", projectId: p.id } }); return "producing";
   } catch (e) {
     if (!(e instanceof AppError)) throw e;
@@ -537,13 +541,19 @@ export async function settleCampaign(campaignId: string) {
   if (a.mode === "full" && a.fullSince && !a.paused) await enqueue("campaign_autopublish", { campaignId: c.id }, { dedupeKey: `campaign_autopublish:${c.id}`, brandId: c.brandId, maxAttempts: 2 });
 }
 /** A design job finished: its files belong to the piece. */
+/** Files only count for a piece that is still waiting for them: a design that comes back after its piece was held or written again changes nothing. */
 export async function designDone(itemId: string, mediaIds: string[]) {
-  const i = await prisma.campaignItem.update({ where: { id: itemId }, data: { status: "ready", mediaIds, error: null } });
-  await settleCampaign(i.campaignId);
+  const r = await prisma.campaignItem.updateMany({ where: { id: itemId, status: "producing" }, data: { status: "ready", mediaIds, error: null } });
+  if (r.count) await settleCampaign((await prisma.campaignItem.findUniqueOrThrow({ where: { id: itemId }, select: { campaignId: true } })).campaignId);
 }
 export async function designFailed(itemId: string, message: string) {
-  const i = await prisma.campaignItem.update({ where: { id: itemId }, data: { status: "held", error: `The files could not be made: ${message}`.slice(0, 500) } });
-  await settleCampaign(i.campaignId);
+  const r = await prisma.campaignItem.updateMany({ where: { id: itemId, status: "producing" }, data: { status: "held", error: `The files could not be made: ${message}`.slice(0, 500) } });
+  if (r.count) await settleCampaign((await prisma.campaignItem.findUniqueOrThrow({ where: { id: itemId }, select: { campaignId: true } })).campaignId);
+}
+/** Work under way for a piece that is being held or written again is stopped: its design job, and the filming of its video. */
+async function dropWork(item: Pick<CampaignItem, "id" | "projectId">) {
+  const variants = item.projectId ? (await prisma.videoVariant.findMany({ where: { projectId: item.projectId }, select: { id: true } })).map((v) => v.id) : [];
+  await prisma.creativeJob.updateMany({ where: { OR: [{ itemId: item.id }, ...(variants.length ? [{ variantId: { in: variants } }] : [])], kind: { in: ["design", "render"] }, status: { in: ["queued", "running"] } }, data: { status: "cancelled", finishedAt: new Date() } });
 }
 /** A video project of a campaign settled: the piece is ready when its video passed the checks. */
 export async function videoSettled(projectId: string) {
@@ -580,14 +590,16 @@ async function ownedItem(userId: string, id: string) { const i = await prisma.ca
 export async function recheckCampaign(userId: string, campaignId: string): Promise<{ checked: number; held: number; reread: number }> {
   const c = await prisma.campaign.findFirst({ where: { id: campaignId, brand: { ownerId: userId, archivedAt: null } }, include: { brand: true, items: { orderBy: { index: "asc" } } } });
   if (!c) throw new AppError("Campaign not found.", 404, "not_found");
-  const w = await world(c), done = c.items.filter((i) => i.content !== null); let held = 0;
+  const w = await world(c), done = c.items.filter((i) => i.content !== null); let held = 0, restarted = 0;
   for (const item of done) {
     const brief = item.brief as unknown as Brief, p = pieceOf(item.format as FormatId, item.content);
     const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n");
     const qc = reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources, ...p }, { facts: w.facts, excluded: w.a.excluded, history: [...done.filter((o) => o.id !== item.id).map(fingerprint), ...w.history], rejected: w.rejected });
     const hold = !qc.ok && ["ready", "producing"].includes(item.status);
     await prisma.campaignItem.update({ where: { id: item.id }, data: { qc: J(qc), ...(hold ? { status: "held", error: "Held back by quality control when the week was checked again." } : {}) } });
-    if (hold) held++;
+    if (hold) { held++; await dropWork(item); }
+    // A piece that passed its checks but whose files could not be started (not a fault of its text) is started again.
+    if (qc.ok && item.status === "held" && !item.projectId && !item.mediaIds.length && /^The (video|design) could not be started|^The files could not be made/.test(item.error ?? "")) { await prisma.campaignItem.update({ where: { id: item.id }, data: { error: null } }); await produce(c, item, item.content, w); restarted++; }
   }
   await audit({ actorUserId: userId, brandId: c.brandId, action: "campaign.recheck", targetType: "Campaign", targetId: c.id, details: { checked: done.length, held } });
   // A held piece with no text is one whose answer could not be read. Its stored answers are read again by today's reader; no new answer is asked for.
@@ -595,7 +607,7 @@ export async function recheckCampaign(userId: string, campaignId: string): Promi
   if (unread.length && ["review", "producing", "writing"].includes(c.status) && !w.a.paused) {
     await prisma.$transaction([prisma.campaignItem.updateMany({ where: { id: { in: unread.map((i) => i.id) } }, data: { status: "planned", error: null } }), prisma.campaign.update({ where: { id: c.id }, data: { status: "writing" } })]);
     await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:reread:${Date.now()}`, brandId: c.brandId, maxAttempts: 2 });
-  } else if (held) await settleCampaign(c.id);
+  } else if (held || restarted) { if (restarted) await prisma.campaign.updateMany({ where: { id: c.id, status: "review" }, data: { status: "producing" } }); await settleCampaign(c.id); }
   return { checked: done.length, held, reread: unread.length };
 }
 
@@ -606,12 +618,13 @@ export async function recheckCampaign(userId: string, campaignId: string): Promi
 export async function rewriteItem(userId: string, itemId: string): Promise<{ id: string; version: number }> {
   const item = await ownedItem(userId, itemId), c = await prisma.campaign.findUniqueOrThrow({ where: { id: item.campaignId }, include: { brand: true } });
   if (!["held", "rejected", "ready"].includes(item.status)) throw new AppError("This piece cannot be written again now.", 409, "item_state");
-  if (!["review", "producing", "writing"].includes(c.status)) throw new AppError("This week is closed. Start a new one.", 409, "campaign_state");
+  if (!["review", "producing", "writing", "failed"].includes(c.status)) throw new AppError("This week is closed. Start a new one.", 409, "campaign_state"); // a week that failed half way can be picked up from its pieces
   if (autopilotOf(c.brand).paused) throw new AppError("Autopilot is stopped. Resume it before writing a piece again.", 409, "autopilot_stopped");
   const answers = { ...(c.answers as unknown as Answers) }, key = `item${item.index + 1}`, version = Object.keys(answers).filter((k) => new RegExp(`^${key}\\.v\\d+$`).test(k)).length + 1;
   for (const [from, to] of [[key, `${key}.v${version}`], [`${key}.fix`, `${key}.v${version}.fix`]] as const) if (answers[from]) { answers[to] = answers[from]!; delete answers[from]; }
   const failed = ((item.qc as { checks?: Check[] } | null)?.checks ?? []).filter((k) => k.level === "critical" && k.ok === false).map((k) => `${k.name}: ${k.detail}`);
   const redo = [item.rejectReason ? `The owner rejected it: ${item.rejectReason}.` : "", ...failed].filter(Boolean).join(" ").slice(0, 700) || "The owner asked for a different version.";
+  await dropWork(item);
   await prisma.$transaction([
     prisma.campaign.update({ where: { id: c.id }, data: { answers: J(answers), status: "writing", error: null } }),
     prisma.campaignItem.update({ where: { id: item.id }, data: { status: "planned", brief: J({ ...(item.brief as object), redo }), mediaIds: [], projectId: null, postId: null, scheduledFor: null, rejectReason: null, decidedAt: null, error: null } }),
@@ -677,6 +690,15 @@ export async function armWeeklyAutopilot(now = new Date()): Promise<number> {
     const a = autopilotOf(b);
     if (a.mode === "manual" || a.paused || !a.slots.length || a.instruction.length < 10) continue;
     await enqueue("campaign_weekly", { brandId: b.id }, { dedupeKey: `campaign_weekly:${b.id}:${isoWeekKey(now)}`, once: true, brandId: b.id, maxAttempts: 1 }); n++;
+  }
+  return n;
+}
+/** A week that is waiting for nothing (its request was cancelled, or the server restarted between two steps) is picked up again. */
+export async function nudgeCampaigns(now = Date.now()): Promise<number> {
+  let n = 0;
+  for (const c of await prisma.campaign.findMany({ where: { status: { in: ["planning", "writing"] }, updatedAt: { lt: new Date(now - 10 * 60_000) } }, select: { id: true, brandId: true } })) {
+    if (await prisma.creativeJob.count({ where: { campaignId: c.id, kind: "write", status: { in: ["queued", "running"] } } })) continue;
+    await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:nudge:${Math.floor(now / 600_000)}`, brandId: c.brandId, maxAttempts: 2 }); n++;
   }
   return n;
 }

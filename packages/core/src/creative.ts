@@ -146,7 +146,7 @@ export async function reportProgress(w: CreativeWorker, id: string, input: { pro
   return { stop: r.count === 0 };
 }
 
-export const uploadSchema = z.object({ filename: z.string().min(1).max(120), mimeType: z.enum(["video/mp4", "image/jpeg"]), sizeBytes: z.number().int().positive().max(300_000_000) });
+export const uploadSchema = z.object({ filename: z.string().min(1).max(120), mimeType: z.enum(["video/mp4", "image/jpeg", "image/png", "application/pdf"]), sizeBytes: z.number().int().positive().max(300_000_000) });
 export async function startWorkerUpload(w: CreativeWorker, id: string, input: z.infer<typeof uploadSchema>) {
   const j = await held(w, id);
   const { asset, uploadUrl } = await presignMediaUpload({ brandId: j.brandId, ...input });

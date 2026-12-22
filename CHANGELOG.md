@@ -25,6 +25,10 @@
   from approved knowledge only. Nothing is sent by the app.
 - **Autopilot modes**: manual, approval then automatic publishing (default), full autopilot (recent password,
   pause, limits, stop everything).
+- **Write it again** for one piece (the writer is told why the earlier version was refused) and **Check the week
+  again** (today's rules and approved knowledge, no model; it can only hold a piece back).
+- A week waits for the text model instead of failing, is picked up again if it stalls, and can be resumed from
+  its pieces after a failure. A week's videos queue instead of hitting the two-at-a-time limit.
 - The video end card shows the workspace's own name. A video can be rejected with a reason.
 - A worker can be limited to some kinds of job (`IGERALD_WORKER_KINDS`).
 - Not built: similarity by meaning, watching videos, realistic AI scenes, presenter and UGC video, German,

@@ -38,7 +38,7 @@ export type BeatName = keyof typeof BEATS;
 const names = Object.keys(BEATS) as [BeatName, ...BeatName[]];
 
 /** Models sometimes decorate words with Markdown; it would be read aloud and shown, so it is removed. */
-export const plain = (v: unknown) => (typeof v === "string" ? v.replace(/\*\*|__|`/g, "").replace(/(^|\s)[*_](\S[^*_]*\S)[*_](?=\s|[.,;:!?]|$)/g, "$1$2") : v);
+export const plain = (v: unknown) => (typeof v === "string" ? v.replace(/<\/?(?:b|i|u|em|strong|br)\s*\/?>/gi, "").replace(/\*\*|__|`/g, "").replace(/(^|\s)[*_](\S[^*_]*\S)[*_](?=\s|[.,;:!?]|$)/g, "$1$2") : v);
 const s = (max: number, min = 0) => z.preprocess(plain, z.string().trim().min(min).max(max));
 export const beatSchema = z.object({
   beat: z.enum(names),

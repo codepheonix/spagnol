@@ -2,12 +2,12 @@
 %% Publishing and learning: One post from trigger to verified publication and metrics, with the retry and partial-publication branches. Open a real post to see its path.
 flowchart TD
   trigger["Scheduled or manual trigger"]:::implemented
-  knowledge["Load brand knowledge<br/><i>planned</i>"]:::planned
+  knowledge["Load approved business knowledge"]:::implemented
   history["Read historical analytics<br/><i>partial</i>"]:::partial
-  ai["OpenRouter: plan and create content<br/><i>partial</i>"]:::partial
+  ai["AI Brain: plan the week, write each piece"]:::implemented
   creative["Creative engine: image or video<br/><i>partial</i>"]:::partial
-  validate["Validate brand and platform rules"]:::implemented
-  policy{"Within approved automation policy?<br/><i>partial</i>"}:::partial
+  validate["Quality control, then platform rules"]:::implemented
+  policy{"Within the Autopilot mode?<br/><i>partial</i>"}:::partial
   approval["Request human approval<br/><i>partial</i>"]:::partial
   pqueue["Publishing queue"]:::implemented
   publish["Publish to authorized channels"]:::implemented
@@ -15,7 +15,7 @@ flowchart TD
   retry["Record failure and retry safely"]:::implemented
   partial["Partial publication"]:::implemented
   collect["Collect actual performance<br/><i>partial</i>"]:::partial
-  learn["Compare, experiment, improve memory<br/><i>planned</i>"]:::planned
+  learn["Remember rejections, compare with results<br/><i>partial</i>"]:::partial
   trigger --> knowledge
   trigger --> history
   knowledge --> ai

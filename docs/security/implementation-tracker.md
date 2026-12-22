@@ -143,4 +143,6 @@ security architecture diagrams.
 - A model never approves its own claims: placeholders, promises, customers, prices, figures and prohibited claims are checked by code against the approved knowledge.
 - Leads: a suggested reply is built from approved knowledge and approved prices only, and is never sent by the app.
 - Rejection reasons and the rejected wording are stored per workspace and never shown to another owner (owner → brand checks on every route).
-
+- Files that arrive for a piece that is no longer waiting for them (held, or being written again) change nothing, and work under way for such a piece is cancelled. Tested.
+- "Check the week again" can only hold a piece back; it never releases one. Tested. An approved piece is not taken back by it.
+- The worker may upload PNG and PDF as well as MP4 and JPEG; every upload is still checked by its content before it is stored.
