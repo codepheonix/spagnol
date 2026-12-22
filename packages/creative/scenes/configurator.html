@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>3D configurator: an original demo chair</title>
+<meta name="claude:search" content="An interactive 3D product configurator showing an original lounge chair built in code. Drag to turn the chair, then change its fabric, legs, armrests, footstool and lighting and watch the 3D model update live. Light studio look with a control sheet under the product. A WebGL product viewer or customiser demo.">
 <style>
   :root { --ink: #17191c; --soft: #6d6f73; --sheet: #fbfaf7; --chip: #eceae4; --accent: #ff7a1a; }
   * { box-sizing: border-box; margin: 0; }
@@ -11,7 +12,7 @@
   body.evening { background: #1b1820; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; display: block; }
   canvas:active { cursor: grabbing; }
-  .note { position: fixed; left: 16px; top: 16px; background: rgba(255,255,255,.72); padding: 8px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; max-width: calc(100% - 32px); }
+  .note { position: fixed; left: 16px; top: max(16px, env(safe-area-inset-top)); background: rgba(255,255,255,.72); padding: 8px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; max-width: calc(100% - 32px); }
   body.evening .note { background: rgba(0,0,0,.45); color: #f3efe8; }
   .sheet { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); margin: 0 auto; max-width: 520px; background: var(--sheet); border-radius: 24px; padding: 18px 20px 20px; box-shadow: 0 18px 50px rgba(30,28,24,.22); }
   fieldset { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
