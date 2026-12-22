@@ -105,11 +105,11 @@ def build(direction, material="fabric", layout="straight", legs="metal", pillows
 
 SHOTS = {  # where the camera stands, what it looks at, the lens, and for close-ups the aperture
     "hero": ((3.3, -4.5, 1.1), (0.05, -0.5, 0.86), 40, None),
-    "evening": ((3.15, -4.3, 1.05), (0.2, -0.3, 0.9), 30, None),
+    "evening": ((3.0, -4.1, 1.0), (0.1, -0.4, 0.8), 40, None),
     "low": ((3.3, -3.7, 0.62), (0.05, -0.2, 0.66), 37, None),
     "macro": ((-0.52, -1.3, 0.80), (-0.78, -0.47, 0.475), 85, 4.0),
     "weave": ((-0.62, -0.92, 0.70), (-0.8, -0.47, 0.475), 85, 5.6),
-    "high": ((-2.7, -4.7, 2.35), (0.55, -0.6, 0.62), 30, None),
+    "high": ((-2.75, -4.9, 2.4), (0.3, -0.55, 0.55), 24, None),
 }
 
 def setup(s, res, samples):
