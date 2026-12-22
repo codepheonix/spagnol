@@ -9,7 +9,7 @@ const day = (d: Date | string | null) => (d ? new Date(d).toISOString().slice(0,
 const WHAT: Record<Kind, string> = {
   news: "Official announcements and articles. An article is not proof that anything is trending.",
   social: `Published in the last ${RECENT_DAYS} days, with a public figure from the source. This is the only list a “trending” claim may rest on.`,
-  evergreen: "Did well in the past. Useful to learn from; never described as a current trend.",
+  evergreen: `Published more than ${RECENT_DAYS} days ago, with the figures they have today. Useful to learn from; never described as a current trend.`,
   competitor: "What creators you follow published, with the figures their own channel shows.",
   question: "What people are asking. Each one is a tutorial waiting to be made.",
   experiment: "Tests we can run ourselves. A result is written only after the test was run.",

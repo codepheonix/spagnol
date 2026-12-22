@@ -56,3 +56,18 @@
 ## 2026-12-19
 - Video for Content brain ideas through OpenRouter (price confirmed first), joined with FFmpeg.
 - BrightBean token renewal fixed for one-connection pools; Claude Opus 5.5 temperature/thinking fixes; Content brain reads answers leniently.
+
+## 22 Dec 2026 — Update 006: research by kind, creative briefs, new formats, cloud-first routing (branch feature/ai-content-growth-engine, not in production)
+- **Cloud-first**: one model per job with fallbacks, a monthly limit, estimates from a public price list and a cost
+  record per answer. Screens speak of workers, not of the owner's computer; the render worker has a container file.
+- **Research board**: references from Hacker News, GitHub, Hugging Face, YouTube channel feeds and pasted links,
+  filed as news, getting attention now, older references, creators, questions or experiments. Figures keep their
+  source and the day they were read.
+- **Creative briefs** checked by rules before any script: references, trend claims, experiments that were run,
+  NEEDS FOOTAGE, English and Italian editions.
+- **New ways to film**: a real 3D product with a configurator, recorded terminal runs side by side, charts of
+  measurements, a whiteboard. English narration. Time per stage in every render report.
+- **Checks**: carousel title against its pages; call to action against the format.
+- Migrations `20261222210000_discovery`, `20261222220000_ai_usage`, `20261222230000_creative_brief`: local test
+  database only.
+

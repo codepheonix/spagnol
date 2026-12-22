@@ -27,6 +27,7 @@
   .tg button[aria-pressed="true"]::before { background: var(--accent); box-shadow: none; }
   button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   .fail { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+  @media (min-width: 900px) { .sheet { left: auto; right: 28px; bottom: auto; top: 50%; transform: translateY(-50%); width: 380px; margin: 0; } }
   @media (max-height: 620px) { .sheet { padding: 12px 16px 14px; } fieldset { margin-bottom: 10px; } .sw button { width: 38px; height: 38px; } }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
@@ -49,8 +50,8 @@ try { cfg = createConfigurator(canvas, { width: innerWidth, height: innerHeight,
 catch { document.getElementById("fail").style.display = "flex"; document.getElementById("sheet").hidden = true; throw new Error("no 3D"); }
 const state = { ...START }, shown = Object.fromEntries(Object.keys(START).map((k) => [k, [START[k], START[k], 1]]));
 const controls = new OrbitControls(cfg.camera, canvas);
-Object.assign(controls, { enablePan: false, enableDamping: !calm, minDistance: 1.4, maxDistance: 7, maxPolarAngle: Math.PI / 2 - 0.05 });
-const frame = () => { const tall = innerHeight > innerWidth; controls.target.set(0, tall ? 0.15 : 0.42, 0.2); cfg.camera.position.set(2.6, tall ? 1.5 : 1.7, tall ? 4.4 : 3.6); cfg.resize(innerWidth, innerHeight); controls.update(); };
+Object.assign(controls, { enablePan: false, enableDamping: !calm, minDistance: 1.4, maxDistance: 9, maxPolarAngle: Math.PI / 2 - 0.05 });
+const frame = () => { const tall = innerHeight > innerWidth; controls.target.set(tall ? 0 : 0.5, tall ? 0.0 : 0.42, 0.3); cfg.camera.position.set(tall ? 3.2 : 2.6, tall ? 1.9 : 1.7, tall ? 6.0 : 3.6); cfg.resize(innerWidth, innerHeight); controls.update(); };
 frame(); addEventListener("resize", frame);
 const off = { arms: "off", stool: "off", light: "day" }, on = { arms: "on", stool: "on", light: "evening" };
 function paint() {

@@ -2,7 +2,7 @@
  * Discovery: where ideas come from, kept apart by what they prove.
  *   news        an official announcement or an article (a feed, a project's releases)
  *   social      something people are reacting to now, with the public figure that shows it
- *   evergreen   something that did well in the past and still teaches
+ *   evergreen   something older that still teaches (its figures are today's, its moment has passed)
  *   competitor  what a creator the owner follows has published
  *   question    something the audience is asking
  *   experiment  an idea for a test we can run ourselves
@@ -25,7 +25,7 @@ import { pillarOf } from "./trends";
 
 export const KINDS = ["news", "social", "evergreen", "competitor", "question", "experiment"] as const;
 export type Kind = (typeof KINDS)[number];
-export const KIND_LABEL: Record<Kind, string> = { news: "Technology news", social: "Getting attention now", evergreen: "Did well in the past", competitor: "Creators you follow", question: "Questions people ask", experiment: "Experiments to run" };
+export const KIND_LABEL: Record<Kind, string> = { news: "Technology news", social: "Getting attention now", evergreen: "Older references", competitor: "Creators you follow", question: "Questions people ask", experiment: "Experiments to run" };
 export const RECENT_DAYS = 30;
 export const MIN_POINTS = 10;
 export interface Figure { name: string; value: number; source: string; observedAt: string }

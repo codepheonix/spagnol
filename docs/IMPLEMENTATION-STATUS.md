@@ -141,3 +141,29 @@ Similarity by meaning (pgvector is the candidate); watching or listening to a vi
 realistic AI scenes, presenter and UGC video; polls and articles; German; publishing LinkedIn documents, X,
 YouTube and TikTok directly; counting the LinkedIn mix; linking a lead to a post; experiments.
 
+## Update 006 — viral research, creative intelligence, bilingual content (22 Dec 2026)
+
+Evidence: `docs/test-evidence/2026-12-22-update-006.md`. Gap analysis: `docs/audit/update-006-gap-analysis.md`.
+Nothing deployed, no hosted database changed, nothing published, nothing spent, no cloud model called.
+
+| Asked | State | Notes |
+| --- | --- | --- |
+| Cloud-first: no dependence on a personal computer | **Done in code and wording** | Cloud providers already answer from the server. The render worker has a container file. **The image was not built or deployed** (hosting costs money). |
+| A model per job, fallback, limits, cost estimates | **Done, tested with a stand-in** | 12 jobs. Estimates from OpenRouter's public price list. Every answer recorded with tokens and cost. **No paid provider was called.** |
+| Several provider keys at once | **Route only** | `POST /api/settings/ai/keys` verifies and stores a key per provider. No screen for it yet. |
+| 20 pillars, editorial mix, series, automation levels | **Settings and defaults** | Stored and editable in Autopilot. **The planner does not yet steer the week by the mix or the level.** |
+| Discovery kept apart by kind | **Done and run** | Hacker News, GitHub search, Hugging Face, YouTube channel feeds, pasted links. GitHub releases built, failed in the run (403). |
+| LinkedIn, Instagram, TikTok discovery | **Pasted links only** | No permitted search exists for other people's posts. |
+| YouTube Data API | **As in Update 003** | Built, never run with a real key. |
+| Video understanding | **As in Update 003** | Works for footage the owner uploads as owned or licensed. Nothing was uploaded, so nothing was analysed. |
+| Reference Analysis screen | **Done** | Research board: kinds, figures with source and day, rights, "Details only" unless a file was analysed. |
+| Creative brief before the script | **Done as rules and storage** | References, trend claims, experiments, NEEDS FOOTAGE, both editions. **The planner does not write briefs yet**: the three in the package were written by the developer. |
+| Production formats | **9 of 16 can be filmed** | New: 3D showcase and product animation, split-screen recorded runs, software comparison, chart of measurements, whiteboard, annotated recording. Existing: device demo, website transformation, motion typography. Documentary is not built; workspace, hardware, presenter and app-tutorial formats need footage. |
+| Original 3D configurator | **Done** | An original chair built in code; the same module runs as a page (`scenes/configurator.html`). Filmed without a graphics card. |
+| English and Italian editions | **Engine done; app stores both hooks and scripts** | English voice and listening check added. The clash rule exists and is tested; **it is not yet wired to scheduling.** |
+| LinkedIn checks | **Done** | Title against pages, call to action against format. LinkedIn pieces now use the dark theme. |
+| Picture similarity | **Done as a measure** | Used in the evidence. **Not yet an automatic hold in the campaign.** |
+| Time per stage, cost per job | **Done** | In each render report; `costOf` per campaign. No estimate of time remaining yet. |
+| Learning from analytics | **As in Update 005** | Nothing new until accounts publish. |
+| Hermes Agent tutorial | **Not shown** | Hermes ran but made no tool call with the local models. The tutorial uses a verified small agent instead and says so. |
+

@@ -71,3 +71,14 @@ The points that need the owner's attention:
 | Bricolage Grotesque, Hanken Grotesk | — | SIL Open Font License 1.1 (`packages/creative/scenes/fonts`) | Text in the moving scenes |
 | kokoro-onnx 0.6.1, faster-whisper 1.2.1, scenedetect 0.6.7.1, OpenCV | see `packages/creative/python/requirements.txt` | MIT, MIT, BSD-3, Apache-2.0 | Local worker only; never in the hosted app |
 | ffprobe-static | 3.x | MIT (binary GPL) | Independent file validation in local evidence runs only (not shipped) |
+
+## Added in Update 006 (22 Dec 2026)
+
+| Software | Licence | Use | Decision |
+|---|---|---|---|
+| three.js 0.187.0 (`three.module.js`, `three.core.js`, RoundedBoxGeometry, RoomEnvironment, OrbitControls) | MIT | The 3D product in videos and its interactive page | **Bundled** in `packages/creative/scenes/vendor/` with its licence file. The same version the web app already uses. |
+| Hermes Agent 0.19.0 (Nous Research) | MIT | Tried for the agent tutorial | **Not bundled, not a dependency.** Installed in a throwaway environment from the Python package index after reading its metadata; see the evidence file for what it did. |
+| Qwen2.5 0.5B and 1.5B Instruct GGUF (Qwen) | Apache-2.0 | Measured in the experiment | **Not bundled.** Downloaded for the test only. |
+| llama-cpp-python 0.3.38 | MIT | Runs the measured models | Test tool only, as in Update 003. |
+| The chair in the 3D scenes | Original work of this project | Demonstration product | No third-party model, texture or photograph: geometry and cloth pattern are generated in code. |
+

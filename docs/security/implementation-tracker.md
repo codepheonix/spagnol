@@ -146,3 +146,12 @@ security architecture diagrams.
 - Files that arrive for a piece that is no longer waiting for them (held, or being written again) change nothing, and work under way for such a piece is cancelled. Tested.
 - "Check the week again" can only hold a piece back; it never releases one. Tested. An approved piece is not taken back by it.
 - The worker may upload PNG and PDF as well as MP4 and JPEG; every upload is still checked by its content before it is stored.
+
+## Update 006 (22 Dec 2026)
+- New table `AiUsage`: row level security on, the platform's public roles hold nothing (its own migration). `ResearchItem` and `ContentIdea` gained columns only.
+- `POST /api/settings/ai/keys` stores a provider key encrypted in `SystemSetting ai.key.<provider>` after checking it with the provider; needs a recent password; the key is never returned (the GET says only whether one is stored). Each change is written to the audit log without the key.
+- Discovery reads public interfaces only, through `readPublicPage` (public https addresses, no redirects off the list, capped size). It never signs in anywhere. A pasted link is asked only for what the platform publishes about any link.
+- A paid model is refused unless its provider is approved, the monthly limit is above $0 and the estimate fits; a free-to-paid fallback is off unless the owner allows it. Tested with a stand-in; not tested against a paid provider.
+- The render worker's container runs as a non-root user and opens no port. Written, not built.
+- Not tested: the key route in a browser; the container.
+
