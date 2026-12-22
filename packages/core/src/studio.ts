@@ -474,6 +474,7 @@ export async function studioRenderJob(variantId: string) {
 export async function settleProject(projectId: string) {
   const vs = await prisma.videoVariant.findMany({ where: { projectId } });
   if (vs.some((x) => ["queued", "rendering", "quality_check"].includes(x.status))) return { pending: true };
+  await (await import("./campaign")).videoSettled(projectId); // a video made for a weekly campaign reports back to it
   const ok = vs.filter((x) => x.status === "awaiting_approval").length, need = vs.filter((x) => x.status === "needs_footage").length;
   if (need) {
     const q = await prisma.videoProject.update({ where: { id: projectId }, data: { status: "needs_footage", finishedAt: new Date(), error: null } });

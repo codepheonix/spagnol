@@ -53,7 +53,7 @@ export const beatSchema = z.object({
   button: s(34).optional(),
 });
 /** A figure followed by what it promises: "in 24 ore", "+30%", "10 clienti", "da 99 euro". */
-const PROMISE = /\d+\s*(ore|ora|giorni|giorno|settimane|minuti|mesi|%|per cento|€|euro|clienti|contatti|vendite|hours?|days?|weeks?|customers|leads|percent)(?![\p{L}])/iu;
+export const PROMISE = /\d+\s*(ore|ora|giorni|giorno|settimane|minuti|mesi|%|per cento|€|euro|clienti|contatti|vendite|hours?|days?|weeks?|customers|leads|percent)(?![\p{L}])/iu;
 export const footagePlanSchema = z.object({
   title: s(140).default(""),
   voice: z.enum(["if_sara", "im_nicola"]).default("im_nicola"),

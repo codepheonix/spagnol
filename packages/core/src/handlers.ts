@@ -84,6 +84,7 @@ export function registerAllHandlers(): void {
     if (await prisma.automationRule.count({ where: { enabled: true } })) await ensurePollingArmed();
     // Content brain: one research run per workspace per week, for workspaces that switched it on.
     await armWeeklyResearch();
+    await (await import("./campaign")).armWeeklyAutopilot();
     const interval = Number((job.payload as { intervalMinutes?: number }).intervalMinutes ?? 60);
     await enqueue("periodic_sync", { intervalMinutes: interval }, { runAt: new Date(Date.now() + interval * 60_000), dedupeKey: `periodic_sync:${hour + 1}`, once: true });
     // Housekeeping: finished job rows and used sign-in states are only history after a week.
@@ -94,6 +95,9 @@ export function registerAllHandlers(): void {
     return { accounts: accounts.length, stuck: stuck.length, prunedJobs: pruned.count };
   });
 
+  registerJobHandler("campaign_run", async (job) => (await import("./campaign")).campaignRunJob(String((job.payload as { campaignId: string }).campaignId)));
+  registerJobHandler("campaign_weekly", async (job) => (await import("./campaign")).weeklyCampaignJob(String((job.payload as { brandId: string }).brandId)));
+  registerJobHandler("campaign_autopublish", async (job) => (await import("./campaign")).autopublishJob(String((job.payload as { campaignId: string }).campaignId)));
   registerJobHandler("generation_run", async (job) => generationRunJob(String((job.payload as { id: string }).id)));
 
   registerJobHandler("noop_permanent_fail", async () => {

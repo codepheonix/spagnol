@@ -46,8 +46,8 @@ export async function updateWorker(userId: string, id: string, action: "pause" |
 // Jobs (owner side)
 // ---------------------------------------------------------------------------------------------
 
-export async function enqueueCreative(input: { ownerId: string; brandId: string; kind: "render" | "analyse" | "write"; payload: unknown; variantId?: string; referenceId?: string; projectId?: string }): Promise<CreativeJob> {
-  return prisma.creativeJob.create({ data: { ownerId: input.ownerId, brandId: input.brandId, kind: input.kind, payload: J(input.payload), variantId: input.variantId, referenceId: input.referenceId, projectId: input.projectId } });
+export async function enqueueCreative(input: { ownerId: string; brandId: string; kind: "render" | "analyse" | "write" | "design"; payload: unknown; variantId?: string; referenceId?: string; projectId?: string; campaignId?: string; itemId?: string }): Promise<CreativeJob> {
+  return prisma.creativeJob.create({ data: { ownerId: input.ownerId, brandId: input.brandId, kind: input.kind, payload: J(input.payload), variantId: input.variantId, referenceId: input.referenceId, projectId: input.projectId, campaignId: input.campaignId, itemId: input.itemId } });
 }
 
 export async function listCreativeJobs(userId: string, brandId?: string) {
@@ -83,6 +83,8 @@ async function reflect(j: CreativeJob, state: "failed" | "cancelled", message: s
     if (v) await settleProject(v.projectId);
   }
   if (j.projectId) { const { failLocalAnswer } = await import("./studio"); await failLocalAnswer(j.projectId, message); }
+  if (j.itemId) { const { designFailed } = await import("./campaign"); await designFailed(j.itemId, message); }
+  else if (j.campaignId) { const { failCampaign } = await import("./campaign"); await failCampaign(j.campaignId, message); }
   if (j.referenceId) await prisma.videoReference.updateMany({ where: { id: j.referenceId }, data: { status: state === "cancelled" ? "saved" : "failed", error: message.slice(0, 500) } });
 }
 
@@ -177,6 +179,8 @@ export const completeSchema = z.object({
   model: z.string().max(200).optional(),
   videoMediaId: z.string().optional(),
   imageMediaId: z.string().optional(),
+  /** A design job: the pictures in order, then the PDF when there is one. */
+  mediaIds: z.array(z.string()).max(24).optional(),
   ms: z.number().int().nonnegative().optional(),
   report: z.record(z.string(), z.unknown()).optional(),
   analysis: z.record(z.string(), z.unknown()).optional(),
@@ -211,6 +215,22 @@ export async function completeCreativeJob(w: CreativeWorker, id: string, input: 
     const { settleProject } = await import("./studio");
     await settleProject(v.projectId);
     return { status: v.status };
+  }
+  if (j.kind === "design") {
+    if (!input.mediaIds?.length || !j.itemId) throw new AppError("The designed files are missing.", 400, "creative_no_design");
+    const files = [];
+    for (const id of input.mediaIds) { const m = await finalizeMediaUpload(j.brandId, id); if (m.status !== "ready") throw new AppError(m.error ?? "A designed file could not be stored.", 422, "creative_bad_design"); files.push(m.id); }
+    await prisma.creativeJob.update({ where: { id: j.id }, data: { status: "succeeded", progress: 100, stage: null, finishedAt: new Date(), result: J({ files: files.length, ms: input.ms ?? null }) } });
+    const { designDone } = await import("./campaign");
+    await designDone(j.itemId, files);
+    return { status: "designed" };
+  }
+  if (j.kind === "write" && j.campaignId) {
+    if (!input.text?.trim()) throw new AppError("The answer is missing.", 400, "creative_no_text");
+    await prisma.creativeJob.update({ where: { id: j.id }, data: { status: "succeeded", progress: 100, stage: null, finishedAt: new Date(), result: J({ model: input.model ?? null, ms: input.ms ?? null, characters: input.text.length }) } });
+    const { saveCampaignAnswer } = await import("./campaign");
+    await saveCampaignAnswer(j.campaignId, String((j.payload as { step?: string }).step ?? "plan"), input.text, input.model ?? "local model", input.ms ?? 0);
+    return { status: "written" };
   }
   if (j.kind === "write") {
     if (!input.text?.trim() || !j.projectId) throw new AppError("The answer is missing.", 400, "creative_no_text");

@@ -17,32 +17,32 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  name         String?
-  passwordHash String
-  timezone     String    @default("Europe/Rome")
-  locale       String    @default("it")
-  totpSecretEnc String?
+  id                 String               @id @default(cuid())
+  email              String               @unique
+  name               String?
+  passwordHash       String
+  timezone           String               @default("Europe/Rome")
+  locale             String               @default("it")
+  totpSecretEnc      String?
   /// Secret of an enrolment that has been started but not yet confirmed with a code.
-  totpPendingEnc String?
-  totpEnabledAt  DateTime?
+  totpPendingEnc     String?
+  totpEnabledAt      DateTime?
   /// Last accepted time step: a code can be used once.
-  totpLastStep   Int?
+  totpLastStep       Int?
   passwordChangedAt  DateTime?
   /// Set when the password is known to be exposed: every page and API call is refused until it is changed.
-  mustChangePassword Boolean   @default(false)
+  mustChangePassword Boolean              @default(false)
   /// Until this moment the account may be used without two-factor sign-in; afterwards enrolment is mandatory.
   mfaGraceUntil      DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  sessions     Session[]
-  passwordHistory PasswordHistory[]
-  recoveryCodes   RecoveryCode[]
-  resetTokens     PasswordResetToken[]
-  brands       Brand[]
-  creativeWorkers CreativeWorker[]
-  auditLogs    AuditLog[]
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  sessions           Session[]
+  passwordHistory    PasswordHistory[]
+  recoveryCodes      RecoveryCode[]
+  resetTokens        PasswordResetToken[]
+  brands             Brand[]
+  creativeWorkers    CreativeWorker[]
+  auditLogs          AuditLog[]
 }
 
 /// Failed sign-in counters shared by every server instance (a counter kept in one server's memory
@@ -59,15 +59,15 @@ model AuthThrottle {
 }
 
 model Session {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash String   @unique
-  userAgent String?
-  ip        String?
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  lastSeenAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  userAgent  String?
+  ip         String?
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
   /// When the password (and second factor, if enabled) was last entered in this session: sensitive actions need it to be recent.
   reauthAt   DateTime?
   /// When the second factor was verified for this session.
@@ -116,58 +116,64 @@ model PasswordResetToken {
 }
 
 model Brand {
-  id          String    @id @default(cuid())
-  ownerId     String
-  owner       User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  name        String
-  slug        String
-  websiteUrl  String?
+  id             String    @id @default(cuid())
+  ownerId        String
+  owner          User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name           String
+  slug           String
+  websiteUrl     String?
   // Workspace profile. `kind`: personal (someone's own accounts) | business (the owner's company)
   // | client (a company managed on behalf of a customer — the agency case).
-  kind           String  @default("business")
+  kind           String    @default("business")
   industry       String?
   country        String?
   description    String?
   brandVoice     String?
   targetAudience String?
   logoUrl        String?
-  timezone    String    @default("Europe/Rome")
-  locale      String    @default("it")
-  color       String?
-  settings    Json      @default("{}")
-  archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  timezone       String    @default("Europe/Rome")
+  locale         String    @default("it")
+  color          String?
+  settings       Json      @default("{}")
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  socialAccounts SocialAccount[]
-  mediaAssets    MediaAsset[]
-  posts          Post[]
-  scheduleSlots  ScheduleSlot[]
-  oauthStates    OAuthState[]
-  brightBean     BrightBeanConnection?
-  inboxThreads   InboxThread[]
-  comments       Comment[]
-  reviews        Review[]
-  analytics      AnalyticsMetric[]
-  adAccounts     AdAccount[]
-  adDrafts       AdCampaignDraft[]
-  automations    AutomationRule[]
-  privateReplies PrivateReply[]
-  contacts       ContactRecord[]
-  notifications  Notification[]
-  researchRuns   ResearchRun[]
-  contentIdeas   ContentIdea[]
-  jobs           Job[]
-  auditLogs      AuditLog[]
+  socialAccounts   SocialAccount[]
+  mediaAssets      MediaAsset[]
+  posts            Post[]
+  scheduleSlots    ScheduleSlot[]
+  oauthStates      OAuthState[]
+  brightBean       BrightBeanConnection?
+  inboxThreads     InboxThread[]
+  comments         Comment[]
+  reviews          Review[]
+  analytics        AnalyticsMetric[]
+  adAccounts       AdAccount[]
+  adDrafts         AdCampaignDraft[]
+  automations      AutomationRule[]
+  privateReplies   PrivateReply[]
+  contacts         ContactRecord[]
+  notifications    Notification[]
+  researchRuns     ResearchRun[]
+  contentIdeas     ContentIdea[]
+  jobs             Job[]
+  auditLogs        AuditLog[]
+  videoRenders     VideoRender[]
+  videoProjects    VideoProject[]
+  videoReferences  VideoReference[]
+  creativeJobs     CreativeJob[]
+  footageClips     FootageClip[]
+  videoGenerations VideoGeneration[]
+  videoVariants    VideoVariant[]
+  knowledgeItems   KnowledgeItem[]
+  brainMemories    BrainMemory[]
+  researchItems    ResearchItem[]
+  campaigns        Campaign[]
+  campaignItems    CampaignItem[]
+  leads            Lead[]
 
   @@unique([ownerId, slug])
-  videoRenders   VideoRender[]
-  videoProjects  VideoProject[]
-  videoReferences VideoReference[]
-  creativeJobs    CreativeJob[]
-  footageClips    FootageClip[]
-  videoGenerations VideoGeneration[]
-  videoVariants  VideoVariant[]
 }
 
 // ---------------------------------------------------------------------------
@@ -211,13 +217,13 @@ model SocialAccount {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  token        SocialAccountToken?
-  postTargets  PostTarget[]
-  scheduleSlots ScheduleSlot[]
-  inboxThreads InboxThread[]
-  comments     Comment[]
-  reviews      Review[]
-  analytics    AnalyticsMetric[]
+  token          SocialAccountToken?
+  postTargets    PostTarget[]
+  scheduleSlots  ScheduleSlot[]
+  inboxThreads   InboxThread[]
+  comments       Comment[]
+  reviews        Review[]
+  analytics      AnalyticsMetric[]
   privateReplies PrivateReply[]
 
   @@unique([brandId, provider, externalAccountId, backend])
@@ -239,18 +245,18 @@ model SocialAccountToken {
 }
 
 model OAuthState {
-  id           String    @id @default(cuid())
-  state        String    @unique
+  id           String         @id @default(cuid())
+  state        String         @unique
   brandId      String
-  brand        Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  brand        Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
   provider     String
   backend      AdapterBackend @default(native)
   codeVerifier String?
   redirectUri  String
-  payload      Json      @default("{}")
+  payload      Json           @default("{}")
   expiresAt    DateTime
   consumedAt   DateTime?
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime       @default(now())
 }
 
 // One BrightBean Platform connection per workspace (BrightBean workspace ↔ iGerald workspace).
@@ -590,21 +596,21 @@ model Review {
 // ---------------------------------------------------------------------------
 
 model AnalyticsMetric {
-  id              String        @id @default(cuid())
-  brandId         String
-  brand           Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  socialAccountId String
-  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
-  provider        String
-  scope           String // account | post
-  subjectId       String // external post id, or account external id
-  metric          String // impressions | reach | likes | followers | ...
-  granularity     String // lifetime | day | week | month
-  bucketTime      DateTime
-  breakdown       String        @default("")
-  value           Float?
-  source          String // native:<endpoint> | zernio:/v1/analytics
-  fetchedAt       DateTime      @default(now())
+  id                String        @id @default(cuid())
+  brandId           String
+  brand             Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  socialAccountId   String
+  socialAccount     SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  provider          String
+  scope             String // account | post
+  subjectId         String // external post id, or account external id
+  metric            String // impressions | reach | likes | followers | ...
+  granularity       String // lifetime | day | week | month
+  bucketTime        DateTime
+  breakdown         String        @default("")
+  value             Float?
+  source            String // native:<endpoint> | zernio:/v1/analytics
+  fetchedAt         DateTime      @default(now())
   providerUpdatedAt DateTime?
 
   @@unique([socialAccountId, scope, subjectId, metric, granularity, bucketTime, breakdown])
@@ -616,26 +622,26 @@ model AnalyticsMetric {
 // ---------------------------------------------------------------------------
 
 model AdAccount {
-  id          String         @id @default(cuid())
-  brandId     String
-  brand       Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  provider    String // metaads | googleads | ...
-  backend     AdapterBackend @default(native)
-  externalId  String
-  name        String
-  currency    String?
-  timezone    String?
-  status      String         @default("connected")
-  readOnly    Boolean        @default(true)
-  spendCapMinor Int? // explicit ceiling in minor units, enforced before any activation
+  id               String         @id @default(cuid())
+  brandId          String
+  brand            Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  provider         String // metaads | googleads | ...
+  backend          AdapterBackend @default(native)
+  externalId       String
+  name             String
+  currency         String?
+  timezone         String?
+  status           String         @default("connected")
+  readOnly         Boolean        @default(true)
+  spendCapMinor    Int? // explicit ceiling in minor units, enforced before any activation
   gatewayAccountId String?
-  metadata    Json           @default("{}")
-  syncedAt    DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  metadata         Json           @default("{}")
+  syncedAt         DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
-  campaigns AdCampaign[]
-  drafts    AdCampaignDraft[]
+  campaigns       AdCampaign[]
+  drafts          AdCampaignDraft[]
   tokenCiphertext String?
   tokenIv         String?
   tokenAuthTag    String?
@@ -644,42 +650,42 @@ model AdAccount {
 }
 
 model AdCampaign {
-  id              String    @id @default(cuid())
-  adAccountId     String
-  adAccount       AdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
-  externalId      String
-  name            String
-  objective       String?
-  status          String
+  id                  String    @id @default(cuid())
+  adAccountId         String
+  adAccount           AdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
+  externalId          String
+  name                String
+  objective           String?
+  status              String
   dailyBudgetMinor    Int?
   lifetimeBudgetMinor Int?
-  currency        String?
-  startAt         DateTime?
-  endAt           DateTime?
-  metrics         Json      @default("{}")
-  raw             Json      @default("{}")
-  syncedAt        DateTime  @default(now())
+  currency            String?
+  startAt             DateTime?
+  endAt               DateTime?
+  metrics             Json      @default("{}")
+  raw                 Json      @default("{}")
+  syncedAt            DateTime  @default(now())
 
   @@unique([adAccountId, externalId])
 }
 
 model AdCampaignDraft {
-  id                String     @id @default(cuid())
-  brandId           String
-  brand             Brand      @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  adAccountId       String
-  adAccount         AdAccount  @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
-  name              String
-  spec              Json // provider-specific campaign spec
-  status            String     @default("draft") // draft | validated | activating | active | failed
-  validation        Json?
-  confirmationToken String?
+  id                    String    @id @default(cuid())
+  brandId               String
+  brand                 Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  adAccountId           String
+  adAccount             AdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
+  name                  String
+  spec                  Json // provider-specific campaign spec
+  status                String    @default("draft") // draft | validated | activating | active | failed
+  validation            Json?
+  confirmationToken     String?
   confirmationExpiresAt DateTime?
-  confirmedAt       DateTime?
-  remoteCampaignId  String?
-  lastError         String?
-  createdAt         DateTime   @default(now())
-  updatedAt         DateTime   @updatedAt
+  confirmedAt           DateTime?
+  remoteCampaignId      String?
+  lastError             String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 }
 
 // ---------------------------------------------------------------------------
@@ -687,20 +693,20 @@ model AdCampaignDraft {
 // ---------------------------------------------------------------------------
 
 model AutomationRule {
-  id          String   @id @default(cuid())
-  brandId     String
-  brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  name        String
-  trigger     Json // { type, filters }
-  actions     Json // [{ type, params }]
-  enabled     Boolean  @default(false)
-  cooldownMinutes Int  @default(60)
-  perContactCap   Int  @default(3)
-  lastRunAt   DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String    @id @default(cuid())
+  brandId         String
+  brand           Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  name            String
+  trigger         Json // { type, filters }
+  actions         Json // [{ type, params }]
+  enabled         Boolean   @default(false)
+  cooldownMinutes Int       @default(60)
+  perContactCap   Int       @default(3)
+  lastRunAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  runs AutomationRun[]
+  runs           AutomationRun[]
   privateReplies PrivateReply[]
 }
 
@@ -723,32 +729,32 @@ model AutomationRun {
  * `skipped` = watched post but no keyword match (so "unrelated comment, no DM" is visible).
  */
 model PrivateReply {
-  id                String         @id @default(cuid())
-  brandId           String
-  brand             Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  socialAccountId   String
-  socialAccount     SocialAccount  @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
-  ruleId            String?
-  rule              AutomationRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
-  provider          String // instagram | facebook
-  externalPostId    String
-  externalCommentId String
-  commentText       String?
-  authorId          String?
-  authorName        String?
-  source            String         @default("webhook") // webhook | poll | manual
-  keyword           String?
-  replyText         String?
-  status            String         @default("matched") // matched | skipped | queued | sending | sent | failed | uncertain
-  error             String?
-  errorCategory     String?
-  providerMessageId String?
+  id                  String          @id @default(cuid())
+  brandId             String
+  brand               Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  socialAccountId     String
+  socialAccount       SocialAccount   @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  ruleId              String?
+  rule                AutomationRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  provider            String // instagram | facebook
+  externalPostId      String
+  externalCommentId   String
+  commentText         String?
+  authorId            String?
+  authorName          String?
+  source              String          @default("webhook") // webhook | poll | manual
+  keyword             String?
+  replyText           String?
+  status              String          @default("matched") // matched | skipped | queued | sending | sent | failed | uncertain
+  error               String?
+  errorCategory       String?
+  providerMessageId   String?
   providerRecipientId String?
-  attempts          Int            @default(0)
-  commentCreatedAt  DateTime?
-  sentAt            DateTime?
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+  attempts            Int             @default(0)
+  commentCreatedAt    DateTime?
+  sentAt              DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
 
   @@unique([socialAccountId, externalCommentId])
   @@index([brandId, createdAt])
@@ -756,37 +762,37 @@ model PrivateReply {
 }
 
 model ContactRecord {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   brandId     String
-  brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
   provider    String?
   externalId  String?
   name        String?
   email       String?
   phone       String?
   source      String?
-  optInStatus String   @default("unknown") // unknown | opted_in | opted_out
+  optInStatus String    @default("unknown") // unknown | opted_in | opted_out
   optInAt     DateTime?
-  tags        String[] @default([])
+  tags        String[]  @default([])
   notes       String?
-  lifecycle   String   @default("lead")
-  metadata    Json     @default("{}")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  lifecycle   String    @default("lead")
+  metadata    Json      @default("{}")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@index([brandId, email])
 }
 
 model Notification {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   brandId   String?
-  brand     Brand?   @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  level     String   @default("info") // info | warning | error
+  brand     Brand?    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  level     String    @default("info") // info | warning | error
   title     String
   body      String?
   link      String?
   readAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([readAt, createdAt])
 }
@@ -822,26 +828,26 @@ model SystemSetting {
 
 /// One research pass for a workspace: what the AI looked at, what it concluded, what it cost.
 model ResearchRun {
-  id           String    @id @default(cuid())
+  id           String        @id @default(cuid())
   brandId      String
-  brand        Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  trigger      String    @default("manual") // manual | schedule
-  status       String    @default("queued") // queued | running | done | failed
+  brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  trigger      String        @default("manual") // manual | schedule
+  status       String        @default("queued") // queued | running | done | failed
   provider     String?
   model        String?
   /// What the run asked about (niche, platforms, language), for the record.
-  brief        Json      @default("{}")
+  brief        Json          @default("{}")
   /// Patterns the AI drew from the sources: hooks, structure, length, captions, times.
-  findings     Json      @default("{}")
+  findings     Json          @default("{}")
   /// Every source it used: { title, url, kind: web | youtube | own_post, metric? }.
-  sources      Json      @default("[]")
-  webSearches  Int       @default(0)
-  inputTokens  Int       @default(0)
-  outputTokens Int       @default(0)
+  sources      Json          @default("[]")
+  webSearches  Int           @default(0)
+  inputTokens  Int           @default(0)
+  outputTokens Int           @default(0)
   error        String?
   startedAt    DateTime?
   finishedAt   DateTime?
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime      @default(now())
   ideas        ContentIdea[]
 
   @@index([brandId, createdAt])
@@ -849,34 +855,34 @@ model ResearchRun {
 
 /// A post the brain proposes. Nothing is published until the owner approves it.
 model ContentIdea {
-  id          String       @id @default(cuid())
-  brandId     String
-  brand       Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  runId       String?
-  run         ResearchRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+  id         String       @id @default(cuid())
+  brandId    String
+  brand      Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  runId      String?
+  run        ResearchRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
   /// proposed | approved | rejected | scheduled | posted
-  status      String       @default("proposed")
-  title       String
-  hook        String       @default("")
+  status     String       @default("proposed")
+  title      String
+  hook       String       @default("")
   /// Voice-over / on-screen script, and scenes [{ seconds, visual, onScreenText, voiceover }].
-  script      String       @default("")
-  scenes      Json         @default("[]")
-  caption     String       @default("")
-  hashtags    String[]     @default([])
+  script     String       @default("")
+  scenes     Json         @default("[]")
+  caption    String       @default("")
+  hashtags   String[]     @default([])
   /// linkedin | instagram | tiktok
-  platforms   String[]     @default([])
+  platforms  String[]     @default([])
   /// When to post, per platform: [{ platform, at (UTC ISO) }]. Times are chosen in the workspace's zone.
-  slots       Json         @default("[]")
-  reasoning   String       @default("")
-  sourceUrls  String[]     @default([])
+  slots      Json         @default("[]")
+  reasoning  String       @default("")
+  sourceUrls String[]     @default([])
   /// The finished video (or image), once made or attached.
-  mediaId     String?
+  mediaId    String?
   /// The post created on approval (LinkedIn / Instagram).
-  postId      String?
-  note        String?
-  decidedAt   DateTime?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  postId     String?
+  note       String?
+  decidedAt  DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
 
   @@index([brandId, status, createdAt])
 }
@@ -984,30 +990,30 @@ model VideoVariant {
 
 /// A video saved as a reference (link, or a file the owner may analyse).
 model VideoReference {
-  id          String    @id @default(cuid())
-  brandId     String
-  brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  createdById String
-  platform    String
-  url         String?
-  externalId  String?
-  title       String    @default("")
-  author      String?
+  id            String    @id @default(cuid())
+  brandId       String
+  brand         Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  createdById   String
+  platform      String
+  url           String?
+  externalId    String?
+  title         String    @default("")
+  author        String?
   /// reference_only (link and public details) | owned | licensed (a file may be analysed)
-  rights      String    @default("reference_only")
-  mediaId     String?
+  rights        String    @default("reference_only")
+  mediaId       String?
   /// Figures with their source and date; absent figures stay absent.
-  metrics     Json?
+  metrics       Json?
   metricsSource String?
-  metricsAt   DateTime?
-  inspiration Boolean   @default(false)
+  metricsAt     DateTime?
+  inspiration   Boolean   @default(false)
   /// saved | queued | analysing | analysed | failed
-  status      String    @default("saved")
-  analysis    Json?
-  sheetMediaId String?
-  error       String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  status        String    @default("saved")
+  analysis      Json?
+  sheetMediaId  String?
+  error         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@unique([brandId, url])
   @@index([brandId, createdAt])
@@ -1031,31 +1037,34 @@ model CreativeWorker {
 
 /// Work for a local creative worker. Separate from Job, so the hosted runner never claims it.
 model CreativeJob {
-  id          String    @id @default(cuid())
-  ownerId     String
-  brandId     String
-  brand       Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  id           String    @id @default(cuid())
+  ownerId      String
+  brandId      String
+  brand        Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
   /// render | analyse | write | generate
-  kind        String
-  payload     Json      @default("{}")
-  variantId   String?
-  referenceId String?
-  projectId   String?
+  kind         String
+  payload      Json      @default("{}")
+  variantId    String?
+  referenceId  String?
+  projectId    String?
   generationId String?
+  /// A campaign of the AI Brain: the answer or the designed files go back to it.
+  campaignId   String?
+  itemId       String?
   /// queued | running | succeeded | failed | cancelled
-  status      String    @default("queued")
-  progress    Int       @default(0)
-  stage       String?
-  attempts    Int       @default(0)
-  maxAttempts Int       @default(3)
-  workerId    String?
-  heartbeatAt DateTime?
-  result      Json?
-  error       String?
-  startedAt   DateTime?
-  finishedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  status       String    @default("queued")
+  progress     Int       @default(0)
+  stage        String?
+  attempts     Int       @default(0)
+  maxAttempts  Int       @default(3)
+  workerId     String?
+  heartbeatAt  DateTime?
+  result       Json?
+  error        String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([ownerId, status, createdAt])
   @@index([brandId, createdAt])
@@ -1063,27 +1072,27 @@ model CreativeJob {
 
 /// Real footage the workspace may use, with where it came from and the licence that allows it.
 model FootageClip {
-  id          String   @id @default(cuid())
-  brandId     String
-  brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  mediaId     String
+  id             String   @id @default(cuid())
+  brandId        String
+  brand          Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  mediaId        String
   /// upload | pexels | pixabay | commons | generated
-  source      String
-  externalId  String?
-  sourceUrl   String?
-  author      String?
-  authorUrl   String?
-  licence     String
-  licenceUrl  String?
+  source         String
+  externalId     String?
+  sourceUrl      String?
+  author         String?
+  authorUrl      String?
+  licence        String
+  licenceUrl     String?
   /// The licence requires the author to be named where the video is published.
-  creditRequired Boolean @default(false)
+  creditRequired Boolean  @default(false)
   /// What the pictures show, in plain words. Used to match a clip to the script.
-  shows       String   @default("")
-  seconds     Float?
-  width       Int?
-  height      Int?
-  createdById String
-  createdAt   DateTime @default(now())
+  shows          String   @default("")
+  seconds        Float?
+  width          Int?
+  height         Int?
+  createdById    String
+  createdAt      DateTime @default(now())
 
   @@unique([brandId, source, externalId])
   @@index([brandId, createdAt])
@@ -1117,4 +1126,159 @@ model VideoGeneration {
 
   @@index([brandId, createdAt])
   @@index([status, updatedAt])
+}
+
+/// What the AI Brain may state as fact about a workspace. Only approved items are used as facts.
+model KnowledgeItem {
+  id         String    @id @default(cuid())
+  brandId    String
+  brand      Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  /// service | portfolio | reference | capability | brand_colour | identity | founder | positioning | industry | offer | pricing | contact | prohibited
+  category   String
+  title      String
+  body       String    @default("")
+  /// Structured details, e.g. { price, currency, unit } for pricing or { hex } for a colour.
+  data       Json      @default("{}")
+  sourceUrl  String?
+  /// owner | website
+  origin     String    @default("owner")
+  /// draft | approved
+  status     String    @default("draft")
+  approvedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([brandId, category, status])
+}
+
+/// What the AI Brain remembers: business | creative | campaign | performance | audience | rejected.
+model BrainMemory {
+  id        String   @id @default(cuid())
+  brandId   String
+  brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  kind      String
+  text      String
+  data      Json     @default("{}")
+  refType   String?
+  refId     String?
+  createdAt DateTime @default(now())
+
+  @@index([brandId, kind, createdAt])
+}
+
+/// One thing the daily research found. Engagement is null when the source gives none.
+model ResearchItem {
+  id           String    @id @default(cuid())
+  brandId      String
+  brand        Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  url          String
+  title        String
+  summary      String    @default("")
+  source       String
+  /// web | hackernews | youtube | reference
+  platform     String    @default("web")
+  publishedAt  DateTime?
+  discoveredAt DateTime  @default(now())
+  subject      String?
+  engagement   Json?
+  structure    String?
+  relevance    String?
+  /// official | publication | community
+  reliability  String    @default("publication")
+  adaptation   String?
+  /// metadata: only the title and description were read. watched: the video itself was analysed.
+  analysis     String    @default("metadata")
+
+  @@unique([brandId, url])
+  @@index([brandId, discoveredAt])
+}
+
+/// One week of content planned and produced by the AI Brain.
+model Campaign {
+  id          String         @id @default(cuid())
+  brandId     String
+  brand       Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  createdById String
+  instruction String
+  /// manual | schedule
+  trigger     String         @default("manual")
+  weekOf      DateTime
+  /// planning | writing | producing | review | failed | stopped
+  status      String         @default("planning")
+  /// The Autopilot settings and the slots this week was planned with.
+  config      Json           @default("{}")
+  plan        Json?
+  /// Every answer a model gave for this campaign: { step: { text, model, at, ms } }.
+  answers     Json           @default("{}")
+  diversity   Json?
+  aiProvider  String?
+  aiModel     String?
+  error       String?
+  finishedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  items       CampaignItem[]
+
+  @@index([brandId, createdAt])
+}
+
+model CampaignItem {
+  id           String    @id @default(cuid())
+  campaignId   String
+  campaign     Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  brandId      String
+  brand        Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  index        Int
+  platform     String
+  format       String
+  language     String    @default("it")
+  pillar       String?
+  objective    String?
+  /// What the strategist decided: subject, why, audience, angle, treatment, assets.
+  brief        Json      @default("{}")
+  /// What the platform agent wrote.
+  content      Json?
+  /// planned | writing | producing | held | ready | approved | rejected | scheduled
+  status       String    @default("planned")
+  qc           Json?
+  mediaIds     String[]  @default([])
+  /// The video project, for video formats.
+  projectId    String?
+  postId       String?
+  scheduledFor DateTime?
+  rejectReason String?
+  aiModel      String?
+  attempts     Int       @default(0)
+  error        String?
+  decidedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([campaignId, index])
+  @@index([brandId, status])
+}
+
+/// A message that asks about buying: found in the inbox, followed to quotation and customer by the owner.
+model Lead {
+  id              String   @id @default(cuid())
+  brandId         String
+  brand           Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  socialAccountId String?
+  platform        String
+  threadId        String?
+  messageId       String?
+  /// pricing | quotation | consultation | service | partnership
+  intent          String
+  excerpt         String
+  /// enquiry | quotation | customer | lost
+  stage           String   @default("enquiry")
+  sourcePostId    String?
+  suggestedReply  String?
+  valueCents      Int?
+  currency        String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([brandId, messageId])
+  @@index([brandId, platform, stage])
 }
