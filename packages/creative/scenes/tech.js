@@ -7,7 +7,7 @@
 // No text is smaller than 34 px on the 1080-wide frame (about 12 px on a phone held upright).
 
 export const TECH = { tech_network: "tech", tech_moe: "tech", tech_flow: "tech", tech_memory: "tech", tech_bars: "tech", tech_tokens: "tech", tech_lanes: "tech", tech_timeline: "tech", tech_vectors: "tech", tech_card: "tech" };
-const X0 = 70, X1 = 950, W = X1 - X0, Y0 = 440, Y1 = 1250, NS = "http://www.w3.org/2000/svg";
+const X0 = 70, X1 = 950, W = X1 - X0, Y0 = 440, Y1 = 1250, FIT_Y = 1300, NS = "http://www.w3.org/2000/svg";
 const UV = "#9d8cff", TEAL = "#3fd6c8", TITAN = "#c9ccd3", DIM = "#5b6172", AMBER = "#ffb547", BAD = "#ff6b6b";
 export const EVIDENCE = {
   en: { concept: "Conceptual illustration", measured: "Measured by us", published: "Published figures", documented: "From the documentation", registry: "From the registry", source: "Source" },
@@ -20,16 +20,24 @@ export function addTech(SCENES, { $, css, esc, E, P, clamp }) {
   /** The frame every technical scene shares. Returns the layers to draw on and a function that fades the frame in. */
   const frame = (root, p) => {
     const L = EVIDENCE[p.lang === "it" ? "it" : "en"], ev = p.evidence || "concept";
-    const box = $(`<div class="tech"><div class="tech-ev ${esc(ev)}">${esc(L[ev] || L.concept)}</div><h2 class="tech-h">${esc(p.title || "")}</h2><div class="tech-src">${p.source ? `${L.source}: ${esc(p.source)}` : ""}</div></div>`);
+    const box = $(`<div class="tech"><div class="tech-ev ${esc(ev)}">${esc(L[ev] || L.concept)}</div><h2 class="tech-h">${esc(p.title || "")}</h2><div class="tech-src">${p.source ? `${L.source}: ${esc(p.source)}` : ""}</div><div class="tech-body"></div></div>`);
     root.appendChild(box);
-    const svg = S("svg", { viewBox: "0 0 1080 1920", width: 1080, height: 1920, class: "tech-svg" }); box.appendChild(svg);
-    const html = $('<div class="tech-html"></div>'); box.appendChild(html);
-    const [evEl, h, src] = box.children;
-    return { svg, html, intro: (t) => { css(evEl, { opacity: `${P(t, 0.05, 0.3)}` }); css(h, { opacity: `${P(t, 0.1, 0.45)}`, transform: `translateY(${(1 - E.out(P(t, 0.1, 0.55))) * 26}px)` }); css(src, { opacity: `${P(t, 0.6, 0.9)}` }); } };
+    const [evEl, h, src, body] = box.children;
+    const svg = S("svg", { viewBox: "0 0 1080 1920", width: 1080, height: 1920, class: "tech-svg" }); body.appendChild(svg);
+    const html = $('<div class="tech-html"></div>'); body.appendChild(html);
+    // The diagram is drawn at its natural size, then enlarged once to fill the room it has: nothing stays small with half the frame empty.
+    let fitted = false;
+    const fit = () => { const b = svg.getBBox(); let x0 = b.width ? b.x : 1e9, y0 = b.height ? b.y : 1e9, x1 = b.width ? b.x + b.width : -1e9, y1 = b.height ? b.y + b.height : -1e9;
+      for (const el of html.children) { const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue; x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom); }
+      if (x1 <= x0 || y1 <= y0) return; const k = clamp(Math.min(W / (x1 - x0), (FIT_Y - Y0) / (y1 - y0)), 1, 1.45), bottom = Y0 + (y1 - y0) * k + 30;
+      css(body, { transformOrigin: "0 0", transform: `translate(${X0 - x0 * k}px, ${Y0 - y0 * k}px) scale(${k})` }); css(src, { top: `${bottom}px` });
+      // What is left over is shared above and below, so the block sits in the middle of the room a phone leaves free instead of hanging from the top.
+      css(box, { transform: `translateY(${clamp((1420 - (bottom + (p.source ? 50 : 0))) / 2, 0, 250)}px)` }); };
+    return { svg, html, intro: (t) => { if (!fitted) { fitted = true; fit(); } css(evEl, { opacity: `${P(t, 0.05, 0.3)}` }); css(h, { opacity: `${P(t, 0.1, 0.45)}`, transform: `translateY(${(1 - E.out(P(t, 0.1, 0.55))) * 26}px)` }); css(src, { opacity: `${P(t, 0.6, 0.9)}` }); } };
   };
   const label = (html, x, y, w, text, cls = "") => { const d = $(`<div class="tech-l ${cls}" style="left:${x}px;top:${y}px;width:${w}px">${esc(text)}</div>`); html.appendChild(d); return d; };
   const line = (svg, x1, y1, x2, y2, c = DIM, w = 3) => { const l = S("line", { x1, y1, x2, y2, stroke: c, "stroke-width": w, "stroke-linecap": "round" }); svg.appendChild(l); return l; };
-  const dot = (svg, r = 12, c = UV) => { const g = S("circle", { r, fill: c }); g.style.filter = "drop-shadow(0 0 10px rgba(157,140,255,.9))"; svg.appendChild(g); return g; };
+  const dot = (svg, r = 12, c = UV) => { const g = S("circle", { r, fill: c, cx: X0 + W / 2, cy: Y0 + 20 }); g.style.filter = "drop-shadow(0 0 10px rgba(157,140,255,.9))"; svg.appendChild(g); return g; };
   const rect = (svg, x, y, w, h, a = {}) => { const r = S("rect", { x, y, width: w, height: h, rx: 18, fill: "rgba(255,255,255,.05)", stroke: DIM, "stroke-width": 3, ...a }); svg.appendChild(r); return r; };
   const lerp = (a, b, k) => a + (b - a) * k;
 
@@ -85,7 +93,7 @@ export function addTech(SCENES, { $, css, esc, E, P, clamp }) {
     const pk = dot(f.svg, 14), tag = p.packet && layout === "loop" ? label(f.html, 0, 0, 0, p.packet, "tag") : null, hop = Math.max(0.7, (dur - 1.4) / order.length);
     order.forEach((_, i) => cue(1 + i * hop + hop * 0.85, "pop"));
     return (t) => { f.intro(t); const tt = t - 1, i = clamp(Math.floor(tt / hop), 0, order.length - 1), k = E.inOut(clamp((tt - i * hop) / (hop * 0.8))), [a, b] = order[i], x = lerp(pos[a].x, pos[b].x, k), y = lerp(pos[a].y, pos[b].y, k), cur = tt < 0 ? -1 : k > 0.95 ? b : a;
-      css(pk, { opacity: tt < 0 ? "0" : "1" }); pk.setAttribute("cx", x); pk.setAttribute("cy", y); if (tag) { const raw = clamp((tt - i * hop) / (hop * 0.8)), mid = Math.sin(Math.PI * raw); css(tag, { left: `${clamp(x - tag.offsetWidth / 2, X0, X1 - tag.offsetWidth)}px`, top: `${y - 30}px`, opacity: tt < 0 ? "0" : `${clamp((mid - 0.8) * 8)}` }); css(pk, { opacity: tt < 0 ? "0" : `${1 - clamp((mid - 0.8) * 8)}` }); }
+      { const raw0 = clamp((tt - i * hop) / (hop * 0.8)); css(pk, { opacity: tt < 0 ? "0" : `${clamp((Math.sin(Math.PI * raw0) - 0.35) * 4)}` }); } pk.setAttribute("cx", x); pk.setAttribute("cy", y); if (tag) { const raw = clamp((tt - i * hop) / (hop * 0.8)), mid = Math.sin(Math.PI * raw); css(tag, { left: `${clamp(x - tag.offsetWidth / 2, X0, X1 - tag.offsetWidth)}px`, top: `${y - 30}px`, opacity: tt < 0 ? "0" : `${clamp((mid - 0.8) * 8)}` }); css(pk, { opacity: tt < 0 ? "0" : `${1 - clamp((mid - 0.8) * 8)}` }); }
       els.forEach((e, j) => { const visited = tt >= 0 && order.slice(0, i + (k > 0.95 ? 1 : 0)).some(([q, r]) => q === j || r === j), on = j === cur; css(e.r, { stroke: on ? UV : visited ? TITAN : DIM, fill: on ? "rgba(157,140,255,.16)" : "#12141c", opacity: `${P(t, 0.25 + j * 0.08, 0.55 + j * 0.08)}` }); css(e.t, { opacity: `${P(t, 0.3 + j * 0.08, 0.6 + j * 0.08) * (on || visited || tt < 0 ? 1 : 0.6)}` }); }); };
   };
 
@@ -151,7 +159,7 @@ export function addTech(SCENES, { $, css, esc, E, P, clamp }) {
   SCENES.tech_vectors = (root, p, dur, cue) => {
     const f = frame(root, p), cx = X0 + W / 2, cy = 800, near = (p.near || []).slice(0, 4), far = (p.far || []).slice(0, 5), RR = 215;
     rect(f.svg, X0, Y0, W, 720, { rx: 26, fill: "rgba(255,255,255,.02)" });
-    const NA = [-0.5, 2.5, 0.9, 3.9], FA = [-2.3, -0.75, 0.35, 2.1, 3.3];
+    const NA = [-0.5, 2.5, 0.9, 3.9], FA = [-2.3, -0.75, 0.8, 2.1, 3.3];
     const pts = [...near.map((x, i) => ({ x, n: true, px: cx + Math.cos(NA[i]) * (95 + i * 22), py: cy + Math.sin(NA[i]) * (105 + i * 18) })), ...far.map((x, i) => ({ x, n: false, px: cx + Math.cos(FA[i]) * 345, py: cy + Math.sin(FA[i]) * 300 }))];
     const els = pts.map((q) => { const ln = q.n ? line(f.svg, cx, cy, q.px, q.py, UV, 3) : null, c = S("circle", { cx: q.px, cy: q.py, r: 13, fill: q.n ? TEAL : DIM }); f.svg.appendChild(c); const right = q.px > cx, l = right ? label(f.html, q.px + 22, q.py - 22, X1 - 20 - (q.px + 22), q.x, "s") : label(f.html, X0 + 14, q.py - 22, q.px - 24 - (X0 + 14), q.x, "s r"); return { ...q, c, l, ln }; });
     const ring = S("circle", { cx, cy, r: 0, fill: "rgba(157,140,255,.08)", stroke: UV, "stroke-width": 3, "stroke-dasharray": "10 12" }); f.svg.appendChild(ring); const qd = dot(f.svg, 18); qd.setAttribute("cx", cx); qd.setAttribute("cy", cy);

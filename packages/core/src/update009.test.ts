@@ -140,7 +140,8 @@ describe("the storyboard of a tutorial comes from the log", () => {
     const v = tutorialBoard(SCRIPT, LOG, { clipId: "clip1", language: "en", series: "Local AI Academy", brandUrl: "https://igerald.it/" }).variants[0]!, plan = footagePlanSchema.parse(v);
     expect(plan.lesson).toBe(true); expect(plan.beats.map((b) => b.beat)).toEqual(["demo", "demo", "demo", "demo", "demo", "demo", "card", "lesson_end"]);
     expect(plan.beats[0]).toMatchObject({ title: SCRIPT.title, focus: null, from: 196.8, to: 200.15 });                 // the last seconds of the result
-    expect(plan.beats[2]).toMatchObject({ chip: "Click “Let's start”", n: "1", from: 3.75, to: 8.65, focus: [184, 896, 656, 90], clicks: [{ at: 6.6, x: 512, y: 941 }] });
+    // Update 011: a click is shown from a second before it to a second and a half after, with the exact words to press set large.
+    expect(plan.beats[2]).toMatchObject({ chip: "Click “Let's start”", n: "1", from: 5.6, to: 8.2, focus: [184, 896, 656, 90], clicks: [{ at: 6.6, x: 512, y: 941 }], action: "click", read: { label: "Press", text: "Let's start" } });
     expect(plan.beats.at(-1)).toMatchObject({ line: "Choosing a suitable model", url: "igerald.it" }); expect(plan.voice).toBe("am_michael"); expect(plan.lang).toBe("en");
     expect(tutorialBoard(SCRIPT, LOG, { clipId: "c", language: "it" }).variants[0]!.voice).toBe("im_nicola");
     expect(() => tutorialBoard({ ...SCRIPT, steps: [{ step: 9, say: "x", chip: "y" }, ...SCRIPT.steps] }, LOG, { clipId: "c", language: "en" })).toThrow(/step 9, which is not on the recording/);

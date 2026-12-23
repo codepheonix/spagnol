@@ -70,6 +70,7 @@ const REAL = new Set([...TECH_BEATS, "demo", "card", "check", "lesson_end", "hoo
 export const labelFor = (plan, footage = {}) => [plan.beats.some((b) => !REAL.has(b.beat)) && "Scene dimostrative", Object.values(footage).some((f) => f.generated) && "Immagini generate con AI"].filter(Boolean).join(" · ");
 
 const LESSON = new Set(["demo", "card", "check", "lesson_end"]);
+/** A technical explanation opens with one spoken line over its title, not with a staged scene. */
 export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null, brandName = "" } = {}) {
   label ??= labelFor(plan, footage);
   const scenes = plan.beats.map((b, i) => {
@@ -86,7 +87,7 @@ export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null,
       if (b.beat === "demo") {
         if (!footage[i]?.file) throw new Error(`Beat ${i + 1} shows a recording, and none was given.`);
         if (!Array.isArray(b.size)) throw new Error(`Beat ${i + 1} needs the size of its recording.`);
-        s.params = { file: footage[i].file, from: b.from ?? 0, to: b.to ?? null, size: b.size, focus: b.focus || null, box: b.box, clicks: b.clicks || [], chip: b.chip || "", n: b.n || "", title: b.title || "", steady: Boolean(b.steady), maxZoom: b.maxZoom, zoomOut: b.zoomOut, fastLabel: b.fastLabel };
+        s.params = { file: footage[i].file, from: b.from ?? 0, to: b.to ?? null, size: b.size, focus: b.focus || null, box: b.box, clicks: b.clicks || [], chip: b.chip || "", n: b.n || "", title: b.title || "", steady: Boolean(b.steady), maxZoom: b.maxZoom, zoomOut: b.zoomOut, fastLabel: b.fastLabel, view: b.view || null, action: b.action || null, read: b.read || null };
         if (b.minSeconds) s.dur = b.minSeconds;
       } else if (b.beat === "card") s.params = { kind: b.kind || "limit", kicker: b.kicker || "", heading: b.heading || "", lines: b.lines || [], source: b.source || null };
       else if (b.beat === "check") s.params = { kicker: b.kicker || "", heading: b.heading || "", cols: b.cols || [], rows: b.rows || [], foot: b.foot || "" };

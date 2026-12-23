@@ -398,3 +398,17 @@ body[data-look="tech"] #bg::after { content: ""; position: absolute; inset: 0; b
 .tech-card div { display: grid; grid-template-columns: 300px 1fr; gap: 20px; padding: 20px 0; border-top: 2px solid #d9dce4; font: 500 38px/1.15 "Hanken"; opacity: 0; } .tech-card div span { color: #5a6072; } .tech-card div b { font-weight: 700; }
 .tech-q { position: absolute; text-align: center; opacity: 0; } .tech-q span { display: inline-block; padding: 8px 20px 10px; border-radius: 14px; background: var(--uv); color: #14102e; font: 700 38px/1.1 "Hanken"; }
 .tech-l.tag { width: auto !important; }
+
+/* Recordings framed for a phone (Update 011 §4) */
+.learn-head { top: 136px; }
+.learn-win.v2 { border-radius: 26px; background: #0e1017; }
+.learn-box.v2 { border: 5px solid var(--uv); border-radius: 12px; box-shadow: 0 0 0 9999px rgba(8,9,14,.42), 0 0 22px rgba(124,92,255,.8); }
+.learn-ptr { position: absolute; width: 0; height: 0; z-index: 4; transform-origin: 0 0; opacity: 0; filter: drop-shadow(0 4px 10px rgba(0,0,0,.5)); }
+.learn-ptr svg { position: absolute; left: -10px; top: -6px; }
+.learn-fast.v2 { top: 270px; right: 60px; font-size: 34px; padding: 10px 20px; }
+.learn-title.v2 { top: 330px; font-size: 72px; }
+.learn-read { position: absolute; left: 40px; width: 900px; z-index: 5; opacity: 0; }
+.learn-read small { display: block; font: 600 34px/1.1 "Hanken"; color: #cfc7ff; margin-bottom: 12px; }
+.learn-read p { margin: 0; font: 800 54px/1.12 "Bricolage"; letter-spacing: -.015em; color: #fff; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.learn-read.code p { font: 600 44px/1.2 "DejaVu Sans Mono", monospace; letter-spacing: 0; padding: 18px 24px; border-radius: 18px; background: rgba(157,140,255,.14); border: 2px solid var(--uv); }
+.tech-body { position: absolute; inset: 0; }

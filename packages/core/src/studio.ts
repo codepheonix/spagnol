@@ -153,7 +153,7 @@ export function footageJsonSchema(count: number, o: { footage: boolean; hasWebsi
   const obj = (properties: object, required: string[]) => ({ type: "object", properties, required, additionalProperties: false });
   const film = (names: string[], extra: object = {}) => obj({ beat: { type: "string", enum: names }, say: str, visual: str, ...ids, ...extra }, ["beat", "say", "visual", ...(o.only && o.clipIds?.length ? ["clip"] : [])]);
   const site = obj({ beat: { type: "string", enum: SITE }, say: str, labels }, ["beat", "say"]);
-  const demo = obj({ beat: { type: "string", enum: Object.keys(BEATS).filter((n) => !n.startsWith("hook_") && n !== "end_card" && !isFilmed(n) && !SITE.includes(n) && !LESSON_BEATS.has(n)) }, say: str, labels, chat: { type: "array", items: str, maxItems: 6 } }, ["beat", "say"]);
+  const demo = obj({ beat: { type: "string", enum: Object.keys(BEATS).filter((n) => !n.startsWith("hook_") && n !== "end_card" && !isFilmed(n) && !SITE.includes(n) && !LESSON_BEATS.has(n) && !n.startsWith("tech_")) }, say: str, labels, chat: { type: "array", items: str, maxItems: 6 } }, ["beat", "say"]);
   const real = { anyOf: [film(FILMED, { labels }), ...(o.hasWebsite ? [site] : [])] }, any = { anyOf: [...real.anyOf, demo] }, n = (o.seconds ?? 30) <= 20 ? 3 : (o.seconds ?? 30) <= 40 ? 5 : 6;
   const emphasis = { type: "array", items: str, maxItems: 1 }, staged = obj({ beat: { type: "string", enum: Object.keys(BEATS).filter((x) => x.startsWith("hook_") && !isFilmed(x)) }, say: str, emphasis }, ["beat", "say"]);
   const hook = o.footage ? { anyOf: [film(["hook_footage"], { emphasis }), staged] } : staged;

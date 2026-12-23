@@ -25,6 +25,13 @@ function run(cmd, args, { input, cwd, env } = {}) {
     if (input) p.stdin.end(input); else p.stdin.end();
   });
 }
+const clicks0 = (p) => (p.clicks || [])[0] || null;
+/** Asks demo/focus.py where to look in one stretch. A machine without OpenCV answers null and the scene uses the recorder's own area. */
+async function lookAt(file, job) {
+  const r = await run(process.env.CREATIVE_PYTHON || "python3", [path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "demo", "focus.py"), file], { input: JSON.stringify([job]) });
+  const o = JSON.parse(r.out); if (o.error) throw new Error(o.error);
+  return { changed: o.scenes[0]?.changed ?? null, control: o.scenes[0]?.control ?? null, wordPx: o.wordPx ?? null };
+}
 const py = (script, job) => run(process.env.CREATIVE_PYTHON || "python3", [path.join(PY, script)], { input: JSON.stringify(job), env: { FFMPEG_PATH: ffmpegPath() } }).then((r) => JSON.parse(r.out));
 
 const sha = (x) => createHash("sha256").update(x).digest("hex");
@@ -107,7 +114,9 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
         // clicks are given in the recording's own seconds; the scene needs them on its own clock
         const dir = `frames${x.i + 1}`, still = params.to == null || params.to <= params.from, key = sha(JSON.stringify([sha(await readFile(params.file)), params.from, params.to, x.dur, "demo"]));
         const { value: got } = await cached(path.join(outDir, `${dir}.json`), key, (v) => [path.join(outDir, dir, `${String(v.count).padStart(4, "0")}.jpg`)], () => demoFrames(params.file, path.join(outDir, dir), { from: params.from, to: params.to, dur: x.dur, fps, still }));
-        const { file: _f, from: _a, to: _b, clicks = [], ...rest } = params;
+        // Where to look: found in the recording itself (what changed, the outline of what was pressed, how tall its words are).
+        const c0 = clicks0(params), auto = await cached(path.join(outDir, `${dir}.focus.json`), sha(JSON.stringify([key, "focus2"])), () => [], () => lookAt(params.file, { i: 0, from: params.from, to: params.to ?? params.from + 0.2, ...(c0 ? { at: c0.at, x: c0.x, y: c0.y } : {}) })).then((r) => r.value).catch(() => null);
+        const { file: _f, from: _a, to: _b, clicks = [], ...rest } = params; if (auto) rest.auto = auto;
         params = { ...rest, dir, count: got.count, speed: got.speed, clicks: clicks.map((c) => ({ x: c.x, y: c.y, t: (c.at - 0.25 - params.from) / got.speed })).filter((c) => c.t >= 0 && c.t < x.dur - 0.2), source: key };
       }
       const spec = { type: x.s.type, dur: x.dur, params, overlay, camera: x.s.camera, t0: x.start, bg: x.s.bg };

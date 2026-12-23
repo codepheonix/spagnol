@@ -74,7 +74,7 @@ describe.skipIf(!dbOk)("a tutorial from a recording, through the campaign", () =
     expect(projects).toHaveLength(2);
     const plan = projects[0]!.variants[0]!.storyboard as unknown as { lesson: boolean; lang: string; beats: Array<{ beat: string; from?: number; chip?: string; clip?: string }> };
     expect(plan.lesson).toBe(true); expect(plan.lang).toBe("en"); expect(plan.beats.map((b) => b.beat)).toEqual(["demo", "demo", "demo", "demo", "demo", "demo", "card", "lesson_end"]);
-    expect(plan.beats[2]).toMatchObject({ chip: "Click “Let's start”", from: 0.75 });
+    expect(plan.beats[2]).toMatchObject({ chip: "Click “Let's start”", from: 1.2, to: 3.8 });   // Update 011: a second before the click to a second and a half after
     expect((projects[1]!.variants[0]!.storyboard as unknown as { lang: string; voice: string })).toMatchObject({ lang: "it", voice: "im_nicola" });
     // The record of the run names every step, including the lesson plan.
     const h = await camp.campaignHistory(owner, c.id); expect(h.steps.map((s) => s.step)).toEqual(expect.arrayContaining(["lineup", "plan", "lesson1", "item1", "item2"]));

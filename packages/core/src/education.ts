@@ -39,7 +39,7 @@ export type EduSeries = z.infer<typeof eduSeriesSchema>;
 
 // ---------- the recording's own log ----------
 const stepSchema = z.object({ n: z.number().int().min(1).max(200), t0: z.number().min(0), t1: z.number().min(0), action: z.enum(["click", "type", "key", "scroll", "show", "check", "system"]), label: txt(200),
-  at: z.number().optional(), x: z.number().optional(), y: z.number().optional(), rect: z.array(z.number()).length(4).nullable().optional(), note: txt(300, 0).optional(), text: txt(400, 0).optional(), read: txt(1200, 0).optional(), result: txt(400, 0).optional(), code: z.number().optional(),
+  at: z.number().optional(), x: z.number().optional(), y: z.number().optional(), rect: z.array(z.number()).length(4).nullable().optional(), note: txt(300, 0).optional(), text: txt(400, 0).optional(), read: txt(1200, 0).optional(), result: txt(400, 0).optional(), code: z.number().optional(), key: txt(40, 0).optional(),
   /** Set by whoever made the recording on a step where nothing is pressed but something must be explained (the document, the text of a law). */ teach: z.boolean().optional() });
 export const demoLogSchema = z.object({ program: txt(80, 0).optional(), version: txt(40, 0).optional(), system: txt(200, 0).optional(), screen: z.tuple([z.number().int().min(64).max(8000), z.number().int().min(64).max(8000)]), recordedAt: z.string().max(40).optional(),
   synthetic: txt(300, 0).optional(), notes: z.array(txt(300)).max(8).default([]), steps: z.array(stepSchema).min(1).max(60),
@@ -259,7 +259,17 @@ export function tutorialText(x: Tutorial): { text: string; opening: string; cta:
     opening: x.opening.say, cta: x.closing.say, caption: x.caption, scenes: ["demo", "demo", ...x.steps.map(() => "demo"), "demo", ...(x.verify ? ["check"] : []), "card", "lesson_end"] };
 }
 
-const WORDS = { en: { step: "Step", know: "Good to know", checked: "Checked", cols: ["Expected", "Found"], faster: "faster", next: "Next lesson", source: "Source" }, it: { step: "Passo", know: "Da sapere", checked: "Controllato", cols: ["Atteso", "Trovato"], faster: "più veloce", next: "Prossima lezione", source: "Fonte" } } as const;
+const WORDS = { en: { step: "Step", know: "Good to know", checked: "Checked", cols: ["Expected", "Found"], faster: "faster", next: "Next lesson", source: "Source", type: "Type this", press: "Press", result: "Result" }, it: { step: "Passo", know: "Da sapere", checked: "Controllato", cols: ["Atteso", "Trovato"], faster: "più veloce", next: "Prossima lezione", source: "Fonte", type: "Scrivi questo", press: "Premi", result: "Risultato" } } as const;
+const KEY_NAMES: Record<string, string> = { Return: "Enter", KP_Enter: "Enter", Escape: "Esc", BackSpace: "Backspace", Tab: "Tab", space: "Space" };
+/** The exact words that matter in a step, to set large under the recording: what to type, what to press, what a check found. Taken from the log, never from a reading of the picture. */
+export function stepWords(s: DemoStep, language: "en" | "it"): { label: string; text: string; code?: boolean } | null {
+  const W = WORDS[language], quoted = /[“"]([^”"]{1,80})[”"]/.exec(s.label)?.[1];
+  if (s.action === "type" && s.text) return { label: W.type, text: s.text.slice(0, 160), code: true };
+  if (s.action === "key" && s.key) return { label: W.press, text: KEY_NAMES[s.key] ?? s.key, code: true };
+  if (s.action === "click" && quoted) return { label: W.press, text: quoted };
+  if (s.action === "check" && s.result) return { label: W.result, text: s.result.slice(0, 120) };
+  return null;
+}
 const sentences = (t: string) => t.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
 
 /**
@@ -268,7 +278,9 @@ const sentences = (t: string) => t.split(/(?<=[.!?])\s+/).map((x) => x.trim()).f
  */
 export function tutorialBoard(x: Tutorial, log: DemoLog, o: { clipId: string; language: "en" | "it"; series?: string; brandUrl?: string | null; angle?: string; keywords?: string[]; voice?: string; legalSource?: { title: string; ref?: string; url?: string; date?: string } | null }) {
   const W = WORDS[o.language], by = new Map(log.steps.map((s) => [s.n, s])), size = log.screen, need = (n: number) => { const s = by.get(n); if (!s) throw new Error(`The script names step ${n}, which is not on the recording.`); return s; };
-  const demo = (s: DemoStep, say: string, more: Record<string, unknown> = {}) => ({ beat: "demo", say, visual: s.label.slice(0, 155), clip: o.clipId, size, from: Math.max(0, +(s.t0 - 0.25).toFixed(2)), to: +(s.t1 + 0.15).toFixed(2), focus: s.rect ?? null,
+  // A click is shown from a second before it to a second and a half after: the wait around it teaches nothing (Update 011 §4).
+  const span = (s: DemoStep) => (s.action === "click" && s.at != null ? { from: Math.max(0, s.t0 - 0.25, +(s.at - 1.0).toFixed(2)), to: +Math.min(s.t1 + 0.15, s.at + 1.6).toFixed(2) } : { from: Math.max(0, +(s.t0 - 0.25).toFixed(2)), to: +(s.t1 + 0.15).toFixed(2) });
+  const demo = (s: DemoStep, say: string, more: Record<string, unknown> = {}) => ({ beat: "demo", say, visual: s.label.slice(0, 155), clip: o.clipId, size, ...span(s), focus: s.rect ?? null, view: s.rect ?? null, action: s.action, read: stepWords(s, o.language),
     clicks: s.action === "click" && s.at != null && s.x != null && s.y != null ? [{ at: s.at, x: s.x, y: s.y }] : [], fastLabel: W.faster, ...more });
   const shown = need(x.opening.step), first = need(x.steps[0]!.step), res = need(x.result.step);
   const beats = [
@@ -284,7 +296,7 @@ export function tutorialBoard(x: Tutorial, log: DemoLog, o: { clipId: string; la
     { beat: "lesson_end", say: x.closing.say, line: x.closing.next, sub: `${W.next}${o.series ? ` · ${o.series}` : ""}`.slice(0, 120), url: (o.brandUrl ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").slice(0, 120) },
   ];
   return { variants: [{ angle: (o.angle ?? x.title).slice(0, 190), title: x.title, voice: o.voice ?? (o.language === "en" ? "am_michael" : "im_nicola"), mood: "night", speed: 1.0, keywords: (o.keywords ?? []).slice(0, 6), lesson: true, lang: o.language, grade: "clean", thumbAt: 1.6,
-    subs: { subBottom: 1884, size: 60, maxChars: 30 }, beats, captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
+    subs: { subBottom: 1540, size: 78, maxChars: 21 }, beats, captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
 }
 
 // ---------- the educational review, out of 100 ----------

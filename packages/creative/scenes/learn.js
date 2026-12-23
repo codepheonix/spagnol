@@ -3,7 +3,7 @@
 // does not look like the animated-text videos. Each is a pure function of its clock.
 
 export const LEARN = { demo: "learn", card: "learn", check: "learn" };
-const WIN = { x: 40, y: 196, w: 1000 };     // where the recording sits in the 1080×1920 frame
+const WIN = { x: 40, y: 250, w: 1000 };     // where the recording sits in the 1080×1920 frame, below the networks' own top bar
 
 export function addLearn(SCENES, { $, css, esc, E, P, clamp }) {
   const head = (root, p) => {
@@ -12,35 +12,52 @@ export function addLearn(SCENES, { $, css, esc, E, P, clamp }) {
   };
 
   /**
-   * A stretch of a real recording (or one still picture). params: dir, count (pictures), size [w, h] of the
-   * recording, focus [x, y, w, h] in the recording's own pixels (the camera moves there), box (draw an outline
-   * round the focus), clicks [{ t, x, y }] in scene seconds, speed (how much faster than real time it plays),
-   * chip (the action in words), n (its number), title (large words over the picture, for an opening).
+   * A stretch of a real recording, framed so a phone can read it (Update 011 §4). The window no longer shows the
+   * whole desktop: the camera comes close enough for the program's own words to be read, goes to what was pressed,
+   * then to what changed. The exact words that matter are set large under the window.
+   * params: dir, count, size [w, h] of the recording, action, focus / view [x, y, w, h] (the area the recorder wrote
+   * down), auto { changed, control, wordPx } (found in the recording by demo/focus.py), clicks [{ t, x, y }],
+   * read { label, text, code }, speed, chip, n, title.
    */
   SCENES.demo = (root, p, dur, cue) => {
-    const [sw, sh] = p.size, k0 = WIN.w / sw, wh = Math.min(1500, Math.round(sh * k0));
-    const win = $(`<div class="learn-win" style="left:${WIN.x}px;top:${WIN.y}px;width:${WIN.w}px;height:${wh}px"></div>`); root.appendChild(win);
+    const [sw, sh] = p.size, A = p.auto || {}, read = p.read && p.read.text ? p.read : null, WH = read ? 720 : 900;
+    // close enough to read: the program's words must stand about 44 px tall on the 1080-wide frame
+    const zr = clamp(44 / (A.wordPx || 18), Math.max(1.3, WIN.w / sw), 3.4);
+    const win = $(`<div class="learn-win v2" style="left:${WIN.x}px;top:${WIN.y}px;width:${WIN.w}px;height:${WH}px"></div>`); root.appendChild(win);
     const mov = $('<div class="learn-mov"></div>'); win.appendChild(mov); css(mov, { width: `${sw}px`, height: `${sh}px` });
     const img = document.createElement("img"); css(img, { width: "100%", height: "100%", display: "block" }); mov.appendChild(img);
-    const box = p.focus && p.box !== false ? $('<div class="learn-box"></div>') : null; if (box) mov.appendChild(box);
+    const click = (p.clicks || [])[0], big = (r) => (r && (r[2] >= 60 || r[3] >= 60) ? r : null), ch = big(A.changed), base = p.view || p.focus || [0, 0, sw, sh];
+    const lim = (ox, oy, z) => [clamp(ox, 0, Math.max(0, sw - WIN.w / z)), clamp(oy, 0, Math.max(0, sh - WH / z)), z];
+    const around = (cx, cy, z) => lim(cx - WIN.w / z / 2, cy - WH / z / 2, z), corner = (r, z) => lim(r[0] - 28, r[1] - 28, z);
+    const pan = 110;   // recording pixels a second, at most: a slow read, not a scroll
+    const down = (r, z, secs) => { const [ox, oy] = corner(r, z); return lim(ox, Math.min(r[1] + r[3] + 28 - WH / z, oy + pan * secs), z); };
+    let keys, mark = null;
+    if (click) {
+      const a = around(click.x, click.y, zr); keys = [[0, around(click.x, click.y, zr * 0.78)], [Math.min(0.7, Math.max(0.3, click.t - 0.3)), a], [click.t + 0.45, a]];
+      if (ch && (Math.abs(ch[0] + ch[2] / 2 - click.x) > WIN.w / zr / 2 || Math.abs(ch[1] + ch[3] / 2 - click.y) > WH / zr / 2)) keys.push([Math.min(dur, click.t + 1.3), corner(ch, zr)], [dur, down(ch, zr, Math.max(0, dur - click.t - 1.3))]);
+      mark = A.control || [click.x - 150, click.y - 46, 300, 92];
+    } else if (ch && (p.action === "type" || p.action === "key")) { keys = [[0, corner(ch, zr * 0.8)], [0.6, corner(ch, zr)], [dur, lim(Math.min(ch[0] + ch[2] - WIN.w / zr + 28, corner(ch, zr)[0] + pan * dur), corner(ch, zr)[1], zr)]]; mark = ch; }
+    else { const r = ch || base, z = p.title ? Math.min(zr, 1.7) : zr; keys = [[0, corner(r, z * 0.85)], [0.7, corner(r, z)], [dur, down(r, z, Math.max(0, dur - 0.7))]]; }
+    const box = mark && !p.title ? $('<div class="learn-box v2"></div>') : null; if (box) { mov.appendChild(box); css(box, { left: `${mark[0] - 6}px`, top: `${mark[1] - 6}px`, width: `${mark[2] + 12}px`, height: `${mark[3] + 12}px` }); }
     const rings = (p.clicks || []).map((c) => { const r = $('<div class="learn-ring"><i></i><i></i><u></u></div>'); mov.appendChild(r); css(r, { left: `${c.x}px`, top: `${c.y}px` }); cue(c.t, "pop"); return { r, t: c.t }; });
-    const h = head(root, p), fast = p.speed >= 1.4 ? $(`<div class="learn-fast">${esc(p.fastLabel || "faster")} ×${p.speed >= 10 ? Math.round(p.speed) : p.speed.toFixed(1)}</div>`) : null; if (fast) root.appendChild(fast);
-    const title = p.title ? $(`<div class="learn-title">${esc(p.title)}</div>`) : null; if (title) root.appendChild(title);
-    // the camera: from the whole window to the focus, never past the picture's edges
-    const f = p.focus, zs = f ? clamp(Math.min(sw / (f[2] + 150), sh * (WIN.w / sw) / k0 / (f[3] + 260)), 1, p.maxZoom ?? 2.1) : 1;
-    const at = (z) => { const vw = WIN.w / (k0 * z), vh = wh / (k0 * z); const cx = f ? f[0] + f[2] / 2 : sw / 2, cy = f ? f[1] + f[3] / 2 : sh / 2; return [clamp(cx - vw / 2, 0, Math.max(0, sw - vw)), clamp(cy - vh / 2, 0, Math.max(0, sh - vh))]; };
-    if (f) css(box, { left: `${f[0]}px`, top: `${f[1]}px`, width: `${f[2]}px`, height: `${f[3]}px` });
-    // A click changes the screen, so the camera lets go of the button just after it is pressed; otherwise it lets go near the end.
-    const firstClick = (p.clicks || []).reduce((m, c) => Math.min(m, c.t), 9e9);
-    let shown = -1; const a0 = p.zoomAt ?? 0.25, a1 = Math.min(a0 + (p.zoomFor ?? 0.9), Math.max(a0 + 0.3, firstClick - 0.35)), out = firstClick < 9e9 ? firstClick + 0.45 : p.zoomOut === false ? 9e9 : dur - 0.55;
+    const ptr = click ? $('<div class="learn-ptr"><svg viewBox="0 0 24 24" width="64" height="64"><path d="M4 2l14 9-6.2 1.6L15.6 20l-3 1.4-3.6-7.4L4 18z" fill="#fff" stroke="#14102e" stroke-width="1.6" stroke-linejoin="round"/></svg></div>') : null; if (ptr) mov.appendChild(ptr);
+    const h = head(root, p), fast = p.speed >= 1.4 ? $(`<div class="learn-fast v2">${esc(p.fastLabel || "faster")} ×${p.speed >= 10 ? Math.round(p.speed) : p.speed.toFixed(1)}</div>`) : null; if (fast) root.appendChild(fast);
+    const title = p.title ? $(`<div class="learn-title v2">${esc(p.title)}</div>`) : null; if (title) root.appendChild(title);
+    const panel = read ? $(`<div class="learn-read${read.code ? " code" : ""}" style="top:${WIN.y + WH + 26}px"><small>${esc(read.label || "")}</small><p>${esc(read.text)}</p></div>`) : null;
+    if (panel) { root.appendChild(panel); const n = read.text.length; panel.lastElementChild.style.fontSize = `${n <= 28 ? 68 : n <= 60 ? 54 : n <= 110 ? 44 : 38}px`; }
+    const K = keys.filter((k, i) => i === 0 || k[0] > keys[i - 1][0] + 0.01);
+    let shown = -1;
     return async (t) => {
       const n = Math.min(p.count, Math.max(1, Math.floor(t * 30 + 1e-6) + 1));
       if (n !== shown) { shown = n; img.src = `/f/${p.dir}/${String(n).padStart(4, "0")}.jpg`; await img.decode(); }
-      const k = p.steady ? 1 : E.inOut(P(t, a0, a1)) * (1 - E.inOut(P(t, out, out + 0.5))), z = 1 + (zs - 1) * k, [ox, oy] = at(z), s = k0 * z;
-      mov.style.transform = `scale(${s}) translate(${-ox}px, ${-oy}px)`;
-      if (box) css(box, { opacity: `${P(t, a1 - 0.2, a1 + 0.15) * (1 - P(t, out, out + 0.3))}`, borderWidth: `${4 / z}px` });
+      let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++;
+      const [t0, a] = K[i], [t1, b] = K[Math.min(i + 1, K.length - 1)], k = E.inOut(clamp((t - t0) / Math.max(0.001, t1 - t0))), ox = a[0] + (b[0] - a[0]) * k, oy = a[1] + (b[1] - a[1]) * k, z = a[2] + (b[2] - a[2]) * k;
+      mov.style.transform = `scale(${z}) translate(${-ox}px, ${-oy}px)`;
+      if (box) { const end = click ? click.t + 0.5 : dur - 0.3; css(box, { opacity: `${P(t, 0.45, 0.75) * (1 - P(t, end, end + 0.3))}`, borderWidth: `${5 / z}px` }); }
+      if (ptr) { const q = E.out(P(t, Math.max(0, click.t - 0.8), click.t - 0.05)); css(ptr, { left: `${click.x + (1 - q) * 150}px`, top: `${click.y + (1 - q) * 110}px`, opacity: `${P(t, Math.max(0, click.t - 0.8), click.t - 0.6) * (1 - P(t, click.t + 0.5, click.t + 0.8))}`, transform: `scale(${1 / z})` }); }
       rings.forEach(({ r, t: ct }) => { const q = P(t, ct, ct + 0.75); r.style.opacity = t < ct - 0.02 || q >= 1 ? "0" : "1"; r.style.transform = `translate(-50%,-50%) scale(${1 / z})`; const [i1, i2, u] = r.children; css(i1, { transform: `scale(${0.3 + 1.5 * E.out(q)})`, opacity: `${1 - q}` }); css(i2, { transform: `scale(${0.2 + 1.0 * E.out(P(t, ct + 0.12, ct + 0.75))})`, opacity: `${1 - P(t, ct + 0.12, ct + 0.75)}` }); u.style.transform = `scale(${1 - 0.35 * Math.sin(Math.PI * clamp(q * 2.5))})`; });
       if (h) css(h, { opacity: `${P(t, 0.05, 0.3)}`, transform: `translateY(${(1 - E.out(P(t, 0.05, 0.4))) * -24}px)` });
+      if (panel) css(panel, { opacity: `${P(t, 0.35, 0.7)}`, transform: `translateY(${(1 - E.out(P(t, 0.35, 0.8))) * 30}px)` });
       if (title) css(title, { opacity: `${P(t, 0.1, 0.4) * (1 - P(t, dur - 0.5, dur - 0.15))}`, transform: `translateY(${(1 - E.out(P(t, 0.1, 0.6))) * 40}px)` });
     };
   };

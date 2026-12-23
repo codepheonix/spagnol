@@ -38,6 +38,10 @@ export const BEATS = {
   card: "One limit, one reason or one source, in words.",
   check: "A result checked line by line against what was expected.",
   lesson_end: "Closing card of a lesson: the next lesson and the brand.",
+  // Technical scenes (Update 011): diagrams drawn by the engine from the data the storyboard gives; see technical.ts
+  tech_card: "What a source says about one thing, set large.", tech_moe: "Dense model against a mixture of experts.", tech_network: "A signal crossing a small neural network.", tech_flow: "Boxes and the path between them: pipeline, hub or loop.",
+  tech_memory: "A bar of memory filled part by part.", tech_bars: "Bars for figures that have a source.", tech_tokens: "Words in and out one piece at a time; a context window.", tech_lanes: "Two lanes side by side: local and cloud, CPU and GPU.",
+  tech_timeline: "Dated points on a line.", tech_vectors: "Meanings as places: search by meaning.",
 } as const;
 export type BeatName = keyof typeof BEATS;
 const names = Object.keys(BEATS) as [BeatName, ...BeatName[]];
@@ -63,12 +67,18 @@ export const beatSchema = z.object({
   from: z.number().min(0).max(36_000).optional(), to: z.number().min(0).max(36_000).nullable().optional(), size: z.tuple([z.number().int().min(64).max(8000), z.number().int().min(64).max(8000)]).optional(),
   focus: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable().optional(), box: z.boolean().optional(), steady: z.boolean().optional(), maxZoom: z.number().min(1).max(4).optional(), zoomOut: z.boolean().optional(), minSeconds: z.number().min(1).max(30).optional(),
   clicks: z.array(z.object({ at: z.number(), x: z.number(), y: z.number() })).max(12).optional(),
+  /** Update 011: the area the recorder wrote down (camera, no outline), what the step does, and the exact words to set large under the recording. */
+  view: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable().optional(), action: z.enum(["click", "type", "key", "scroll", "show", "check", "system"]).optional(),
+  read: z.object({ label: s(40), text: s(160), code: z.boolean().optional() }).nullable().optional(),
+  /** The data of a technical scene, checked against the scene's own shape in technical.ts. */
+  data: z.record(z.string(), z.unknown()).optional(),
   chip: s(90).optional(), n: s(6).optional(), title: s(90).optional(), fastLabel: s(20).optional(), subtitles: z.boolean().optional(),
   kind: z.enum(["limit", "source", "why"]).optional(), kicker: s(40).optional(), heading: s(90).optional(), lines: z.array(s(160)).max(4).optional(), sub: s(120).optional(), url: s(120).optional(),
   source: z.object({ title: s(160), ref: s(120).optional(), url: s(300).optional(), date: s(80).optional() }).nullable().optional(),
   cols: z.array(s(40)).max(2).optional(), rows: z.array(z.object({ label: s(40), want: s(60), got: s(60), ok: z.boolean() })).max(8).optional(), foot: s(160).optional(),
 });
 export const LESSON_BEATS: ReadonlySet<string> = new Set(["demo", "card", "check", "lesson_end"]);
+export const TECH_BEATS: ReadonlySet<string> = new Set(["tech_card", "tech_moe", "tech_network", "tech_flow", "tech_memory", "tech_bars", "tech_tokens", "tech_lanes", "tech_timeline", "tech_vectors"]);
 /** A figure followed by what it promises: "in 24 ore", "+30%", "10 clienti", "da 99 euro". */
 export const PROMISE = /\d+\s*(ore|ora|giorni|giorno|settimane|minuti|mesi|%|per cento|€|euro|clienti|contatti|vendite|hours?|days?|weeks?|customers|leads|percent)(?![\p{L}])/iu;
 export const footagePlanSchema = z.object({
@@ -80,11 +90,16 @@ export const footagePlanSchema = z.object({
   keywords: z.array(s(30)).max(12).default([]),
   beats: z.array(beatSchema).min(3).max(18),
   /** A lesson is built by the app from a recording's log: its scenes are demo, card, check and lesson_end only. */
-  lesson: z.boolean().optional(), lang: z.enum(["en", "it"]).optional(), grade: z.enum(["film", "clean"]).optional(), thumbAt: z.number().min(0).max(600).optional(),
+  lesson: z.boolean().optional(), /** A technical explanation: an opening line, diagrams from the catalogue, one limit, a closing card. */ technical: z.boolean().optional(), lang: z.enum(["en", "it"]).optional(), grade: z.enum(["film", "clean"]).optional(), thumbAt: z.number().min(0).max(600).optional(),
   subs: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(), lexicon: z.record(z.string(), z.string()).optional(),
 }).superRefine((p, ctx) => {
+  if (p.technical) {
+    p.beats.forEach((b, i) => { if (!TECH_BEATS.has(b.beat) && !["hook_kinetic", "card", "check", "lesson_end", "demo"].includes(b.beat)) ctx.addIssue({ code: "custom", path: ["beats", i], message: "A technical explanation uses its opening line, technical scenes, cards and its closing card only." }); if (TECH_BEATS.has(b.beat) && !b.data) ctx.addIssue({ code: "custom", path: ["beats", i], message: "A technical scene needs its data." }); });
+    if (p.beats.filter((b) => TECH_BEATS.has(b.beat)).length < 2) ctx.addIssue({ code: "custom", message: "A technical explanation shows at least two technical scenes." });
+    return;
+  }
   if (p.lesson) {
-    p.beats.forEach((b, i) => { if (!LESSON_BEATS.has(b.beat)) ctx.addIssue({ code: "custom", path: ["beats", i], message: "A lesson uses demo, card, check and lesson_end scenes only." }); if (b.beat === "demo" && (!b.clip || !b.size)) ctx.addIssue({ code: "custom", path: ["beats", i], message: "A demo scene names its recording and the recording's size." }); });
+    p.beats.forEach((b, i) => { if (!LESSON_BEATS.has(b.beat) && !TECH_BEATS.has(b.beat)) ctx.addIssue({ code: "custom", path: ["beats", i], message: "A lesson uses demo, card, check and lesson_end scenes only." }); if (b.beat === "demo" && (!b.clip || !b.size)) ctx.addIssue({ code: "custom", path: ["beats", i], message: "A demo scene names its recording and the recording's size." }); });
     if (p.beats.filter((b) => b.beat === "demo").length < 2) ctx.addIssue({ code: "custom", message: "A lesson shows its recording in at least two scenes." });
     if (p.beats[p.beats.length - 1]!.beat !== "lesson_end") ctx.addIssue({ code: "custom", message: "A lesson ends with lesson_end." });
     p.beats.forEach((b, i) => { if (/\[[^\]]{1,40}\]|\{[^}]{1,40}\}|<[^>]{1,40}>/.test(b.say)) ctx.addIssue({ code: "custom", path: ["beats", i, "say"], message: "A placeholder was left in the text. Write the real words." }); });
