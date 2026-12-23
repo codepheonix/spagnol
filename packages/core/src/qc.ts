@@ -11,7 +11,7 @@ import { AGENTS, OBJECTIVES, type AgentPlatform, type FormatId, type ObjectiveId
 import { REPEAT_AT, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
 
 export interface Check { name: string; level: "critical" | "advice"; ok: boolean | null; detail: string }
-export interface QcInput { platform: AgentPlatform; format: FormatId; language: "it" | "en"; objective: ObjectiveId; subject: string;
+export interface QcInput { platform: AgentPlatform; format: FormatId; language: "it" | "en"; objective: ObjectiveId; subject: string; /** Descriptions of the recordings this piece shows, when it shows any. */ recordings?: string;
   /** Every word the piece shows or says, in reading order. */ text: string; opening: string; cta: string; hashtags: string[]; posts?: string[];
   /** Text of the sources the writer was given: figures may come only from here or from the approved knowledge. */ sources: string;
   /** For carousels and documents: the title, and how many pages lie between the cover and the closing page. */ title?: string; bodyPages?: number }
@@ -64,6 +64,9 @@ export function detectLanguage(text: string): "it" | "en" | null {
   for (const x of w) { if (IT.has(x)) it++; if (EN.has(x)) en++; }
   return it + en < 4 ? null : it >= en * 1.3 ? "it" : en >= it * 1.3 ? "en" : null;
 }
+const AI_WORD = /\b(ai|a\.i\.|artificial intelligence|agents?|language model|llm|ia|intelligenza artificiale|agent[ei]|modello linguistico)\b/i;
+/** "an AI designs your sofa", "built by our agent", "progettato dall'intelligenza artificiale": the maker is an AI. */
+const AI_MADE = /\b(ai|a\.i\.|artificial intelligence|agents?|ia|intelligenza artificiale|agent[ei])\b[^.!?\n]{0,32}\b(design|build|built|creat|generat|mak|made|draw|progett|costru|crea|gener|disegn|realizz)\w*|\b(design|buil[dt]|creat|generat|made|drawn|progett|costru|creat[oaie]|generat[oaie]|disegnat|realizzat)\w*\b[^.!?\n]{0,24}\b(by|with|da|dall[ae']?|con)\b[^.!?\n]{0,16}\b(ai|a\.i\.|artificial intelligence|agents?|ia|intelligenza artificiale|agent[ei])\b/i;
 const sentences = (t: string) => t.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
 
 export function reviewPiece(p: QcInput, ctx: QcContext): { ok: boolean; checks: Check[] } {
@@ -76,6 +79,10 @@ export function reviewPiece(p: QcInput, ctx: QcContext): { ok: boolean; checks: 
   // A figure the writer was given (a measured time in a source, say) is a fact, not a promise.
   const prom = sentences(p.text).find((s) => { const m = PROMISE.exec(s); return GUARANTEE.test(s) || ABSOLUTE.test(s) || RESULT.test(s) || (m !== null && !known.includes(m[0].toLowerCase())); });
   add("Unverified promises", "critical", !prom, prom ? `"${prom.slice(0, 140)}" promises a result, a time, a number or something absolute (always, never, round the clock).` : "None.");
+  // A piece that shows a recording may not say an AI made what is seen, unless the recording's own description says so.
+  const made = p.recordings && !AI_WORD.test(p.recordings) ? sentences(`${p.subject}. ${p.text}`).find((x) => AI_MADE.test(x)) : undefined;
+  if (p.recordings) add("Who made what is shown", "critical", !made, made ? `"${made.slice(0, 140)}" says an AI or an agent made or designs what the recording shows. The recording's description does not say that.` : "The text does not credit an AI with what the recording shows.");
+
   const free = FREE.test(p.text) && !FREE_KNOWN.test(ctx.facts.text) ? FREE.exec(p.text)![0] : null;
   add("Approved offers", "critical", !free, free ? `"${free}" offers something for nothing, and no approved knowledge says the business does.` : "No offer beyond the approved knowledge.");
 

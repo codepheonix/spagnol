@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { chooseMethod, METHOD_IDS, proposals, type Available } from "./production.js";
 import { describeAnalysis, footageBrief } from "./understanding.js";
 import { allowed } from "./routing.js";
+import { reviewPiece } from "./qc.js";
 import { allot, autopilotSchema, readLineup } from "./campaign.js";
 
 const NONE: Available = { clips: 0, stockKey: false, generators: [], limitUsd: 0, model3d: false, gpuWorker: false };
@@ -86,5 +87,21 @@ describe("pieces named only by kind", () => {
   it("puts the pillars today's research speaks about first", () => {
     const hot = allot(a, [], [{ subject: "Web development" }], []);
     expect(hot[0]!.pillars[0]).toBe("Web development"); expect(hot[2]!.pillars[0]).toBe("Web development");
+  });
+});
+
+describe("who made what a recording shows", () => {
+  const ctx = { facts: { names: [], prices: [], prohibited: [], contact: [], colours: [], text: "" }, excluded: [], history: [], rejected: [] };
+  const piece = (text: string, recordings?: string) => reviewPiece({ platform: "instagram", format: "video_demo", language: "en", objective: "followers", subject: "A modular sofa that changes", sources: recordings ?? "", recordings, text, opening: text.split(".")[0]!, cta: "Follow for more.", hashtags: ["#3d"] } as never, ctx as never).checks.find((c) => c.name === "Who made what is shown");
+  const sofa = "our own 3D render of a modular sofa being configured. A Blender preview, not a product for sale";
+  it("holds a text that credits an AI with what the recording shows, in English and Italian", () => {
+    expect(piece("Watch an AI design your sofa in real time.", sofa)!.ok).toBe(false);
+    expect(piece("Build a custom sofa in 3D with us. It was built by our AI agent.", sofa)!.ok).toBe(false);
+    expect(piece("Un divano progettato dall'intelligenza artificiale.", sofa)!.ok).toBe(false);
+  });
+  it("passes a text that describes the recording, one whose recording is about an AI, and does not run without a recording", () => {
+    expect(piece("This sofa changes from fabric to leather while you watch. We modelled it in Blender.", sofa)!.ok).toBe(true);
+    expect(piece("Watch an AI agent build the answer step by step.", "screen recording of an AI agent reading a file")!.ok).toBe(true);
+    expect(piece("An AI designs your sofa.")).toBeUndefined();
   });
 });

@@ -554,11 +554,11 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
       const req = writeRequest(item, w, await knowledgeBrief(c.brandId, `${brief.subject} ${brief.angle}`, 1800)), key = `item${item.index + 1}`;
       if (first) req.user += `\n\n${editionNote(item.language, first)}`;
       if (item.status === "planned") await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "writing" } });
-      const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n");
+      const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n"); const recordings = w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows).join("\n") || undefined;
       const judge = (text: string) => {
         const content = (CONTENT[item.format as FormatId] as z.ZodType).parse(parseJson(text)), p = pieceOf(item.format as FormatId, content);
         const concept = brief.editionOf ?? item.index, others = c.items.filter((o) => o.id !== item.id && o.content && ((o.brief as unknown as Brief).editionOf ?? o.index) !== concept).map(fingerprint);
-        return { content, qc: reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources, ...p }, { facts: w.facts, excluded: a.excluded, history: [...others, ...w.history], rejected: w.rejected }) };
+        return { content, qc: reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources, recordings, ...p }, { facts: w.facts, excluded: a.excluded, history: [...others, ...w.history], rejected: w.rejected }) };
       };
       const attempt = async (step: string, r: Ask): Promise<{ content: unknown; qc: { ok: boolean; checks: Check[] } } | { error: string } | null> => {
         const text = await ask(c, writer, step, r); if (text === null) return null;
@@ -690,8 +690,8 @@ export async function recheckCampaign(userId: string, campaignId: string): Promi
   const w = await world(c), done = c.items.filter((i) => i.content !== null); let held = 0, restarted = 0;
   for (const item of done) {
     const brief = item.brief as unknown as Brief, p = pieceOf(item.format as FormatId, item.content);
-    const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n");
-    const qc = reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources, ...p }, { facts: w.facts, excluded: w.a.excluded, history: [...done.filter((o) => o.id !== item.id).map(fingerprint), ...w.history], rejected: w.rejected });
+    const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n"); const recordings = w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows).join("\n") || undefined;
+    const qc = reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources, recordings, ...p }, { facts: w.facts, excluded: w.a.excluded, history: [...done.filter((o) => o.id !== item.id && ((o.brief as unknown as Brief).editionOf ?? o.index) !== (brief.editionOf ?? item.index)).map(fingerprint), ...w.history], rejected: w.rejected });
     const hold = !qc.ok && ["ready", "producing"].includes(item.status);
     await prisma.campaignItem.update({ where: { id: item.id }, data: { qc: J(qc), ...(hold ? { status: "held", error: "Held back by quality control when the week was checked again." } : {}) } });
     if (hold) { held++; await dropWork(item); }
