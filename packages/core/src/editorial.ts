@@ -215,7 +215,7 @@ export async function editorialDailyJob(brandId: string, o: { now?: Date; simula
     if (report.followed === undefined) {
       // Pieces that are finished but not yet approved are checked again by today's rules: a rule added yesterday holds back what it would not have let through.
       const { recheckCampaign } = await import("./campaign"); let recheckedHeld = 0;
-      for (const b of await prisma.editorialBrief.findMany({ where: { brandId, status: "prepared", campaignId: { not: null } }, select: { campaignId: true } })) { const camp = await prisma.campaign.findUnique({ where: { id: b.campaignId! }, select: { status: true } }); if (camp?.status === "review") recheckedHeld += (await recheckCampaign(brand.ownerId, b.campaignId!)).held; }
+      for (const b of await prisma.editorialBrief.findMany({ where: { brandId, status: "prepared", campaignId: { not: null } }, select: { campaignId: true } })) { const camp = await prisma.campaign.findUnique({ where: { id: b.campaignId! }, select: { status: true } }); if (camp?.status === "review") recheckedHeld += (await recheckCampaign(brand.ownerId, b.campaignId!, { reread: false })).held; }
       report.recheckedHeld = recheckedHeld; report.followed = await syncBriefs(brandId); report.performanceReviews = await collectPerformance(brandId, now);
     }
     const open = await prisma.editorialBrief.findMany({ where: { brandId, status: { in: ["proposed", "researched", "prepared", "approved"] } } });
@@ -314,7 +314,9 @@ export async function settleBriefs(brandId: string, now: Date): Promise<string[]
 
 /** Puts researched briefs into open places. One brief fills one place per language of its platform on the same day. */
 export async function fillCalendar(brandId: string, now: Date): Promise<number> {
-  const briefs = await prisma.editorialBrief.findMany({ where: { brandId, status: { in: ["researched", "prepared", "approved"] }, entries: { none: {} } }, orderBy: [{ breaking: "desc" }, { createdAt: "asc" }] }); let placed = 0, bumped = false;
+  // A place whose time passed before its piece was approved is kept as history ("not approved in time"); the piece gets the next open place.
+  await prisma.calendarEntry.updateMany({ where: { brandId, at: { lte: now }, status: "filled", brief: { status: { in: ["researched", "prepared", "approved"] } } }, data: { status: "skipped", note: "The time passed before the piece was produced and approved. Nothing was published; the piece was given the next open place." } });
+  const briefs = await prisma.editorialBrief.findMany({ where: { brandId, status: { in: ["researched", "prepared", "approved"] }, entries: { none: { at: { gt: now } } } }, orderBy: [{ breaking: "desc" }, { status: "asc" }, { createdAt: "asc" }] }); let placed = 0, bumped = false;
   for (const b of briefs) {
     // Breaking news may take a filled place, but never one that other breaking news already holds.
     const open = (await prisma.calendarEntry.findMany({ where: { brandId, platform: b.platform, at: { gt: now }, ...(b.breaking ? {} : { status: "open" }) }, orderBy: { at: "asc" }, take: 40, include: { brief: { select: { breaking: true } } } })).filter((e) => !e.brief?.breaking);

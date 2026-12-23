@@ -76,8 +76,8 @@ export async function sentThatDay(socialAccountId: string, at: Date, zone: strin
 
 // ---------- rehearsal ----------
 /** Goes through the calendar and says, for every place with a piece, what would happen and why. Nothing is sent, scheduled or changed. */
-export async function rehearsePublishing(userId: string, brandId: string) {
-  const brand = await owned(userId, brandId), a = autopilotOf(brand), c = continuousOf(brand), { now, simulated } = await clockNow();
+export async function rehearsePublishing(userId: string, brandId: string, o: { now?: Date } = {}) {
+  const brand = await owned(userId, brandId), a = autopilotOf(brand), c = continuousOf(brand), { now, simulated } = o.now ? { now: o.now, simulated: true } : await clockNow();
   const { capabilityMatrix } = await import("./agents"), routes = await capabilityMatrix(brandId), accounts = await prisma.socialAccount.findMany({ where: { brandId } });
   const entries = await prisma.calendarEntry.findMany({ where: { brandId, at: { gt: now }, status: "filled" }, orderBy: { at: "asc" }, take: 120, include: { brief: true } }), rows: Array<Record<string, unknown>> = [], count = new Map<string, number>();
   for (const e of entries) {

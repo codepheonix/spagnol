@@ -195,10 +195,19 @@ describe.skipIf(!dbOk)("the continuous service on a workspace", () => {
   });
 
   it("a rehearsal says what would happen and sends nothing", async () => {
-    const posts = await prisma.post.count({ where: { brandId } }), r = await au.rehearsePublishing(owner, brandId);
+    const posts = await prisma.post.count({ where: { brandId } }), r = await au.rehearsePublishing(owner, brandId, { now });
     expect(r.sent).toBe(0); expect(r.rows.length).toBeGreaterThan(0); expect(r.rows.every((x) => typeof x.why === "string")).toBe(true);
     expect(await prisma.post.count({ where: { brandId } })).toBe(posts);
-    await expect(au.rehearsePublishing("someone-else", brandId)).rejects.toThrow(/not found/i);
+    await expect(au.rehearsePublishing("someone-else", brandId, { now })).rejects.toThrow(/not found/i);
+  });
+
+  it("a place whose time passed without approval is kept as history and the piece moves on", async () => {
+    const b = await prisma.editorialBrief.create({ data: { brandId, title: "A piece nobody approved in time", level: "beginner", audience: "private", platform: "linkedin", form: "explainer", why: "x", status: "prepared", sources: [], dayKey: "2026-12-23" } });
+    await e.fillCalendar(brandId, now); const first = await prisma.calendarEntry.findFirstOrThrow({ where: { brandId, briefId: b.id }, orderBy: { at: "asc" } });
+    const later = new Date(first.at.getTime() + 3600_000); await e.fillCalendar(brandId, later);
+    expect((await prisma.calendarEntry.findUniqueOrThrow({ where: { id: first.id } })).status).toBe("skipped");
+    const next = await prisma.calendarEntry.findFirstOrThrow({ where: { brandId, briefId: b.id, at: { gt: later } } }); expect(next.status).toBe("filled");
+    expect(await prisma.post.count({ where: { brandId } })).toBe(0);
   });
 
   it("test figures are reported and change no setting", async () => {
