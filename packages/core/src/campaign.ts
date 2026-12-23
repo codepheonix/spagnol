@@ -283,29 +283,35 @@ export interface SlotPlan { formats: FormatId[]; note: string | null; pillars: s
  * chooses inside its slot. Matching is by shared wording; ties follow rotation (pillars used least recently come first).
  * A recording goes to one slot only. A pillar may be offered to several slots: checkPlan then gives it to one piece.
  */
-export function allot(a: Autopilot, clips: Clip[], research: Array<{ subject: string | null }>, recentPillars: string[] = []): SlotPlan[] {
+/** usedClips: recordings already shown in an earlier piece. They are not offered again to a slot that names only a kind, so the same footage is not planned twice. */
+export function allot(a: Autopilot, clips: Clip[], research: Array<{ subject: string | null }>, recentPillars: string[] = [], usedClips: Set<string> = new Set()): SlotPlan[] {
   const pair = clips.some((c) => BEFORE.test(c.shows)) && clips.some((c) => AFTER.test(c.shows));
   // What each slot will really be: a before-and-after video with no labelled pair becomes the agent's next kind of video.
   const target = a.slots.map((s) => (s.format === "video_transformation" && !pair ? AGENTS[s.platform].formats.find((f) => FORMATS[f].kind === "video" && FORMATS[f].built && f !== "video_transformation") : s.format));
   const words = (i: number) => `${a.slots[i]!.about ?? ""} ${target[i] ? FORMATS[target[i]!].label : ""}`;
-  const want = target.map((f) => (f && FORMATS[f].kind === "video" && FORMATS[f].built ? TREATMENTS[f]?.minClips ?? 0 : 0)), mine: string[][] = a.slots.map(() => []), left = new Set(clips.map((c) => c.id));
+  // A slot that names only a kind ("a video") is offered one recording, so the planner may choose a format that shows footage.
+  const want = target.map((f, i) => (f && FORMATS[f].kind === "video" && FORMATS[f].built ? TREATMENTS[f]?.minClips ?? 0 : !f && a.slots[i]!.kind === "video" ? 1 : 0)), mine: string[][] = a.slots.map(() => []), left = new Set(clips.map((c) => c.id));
   target.forEach((f, i) => { if (f !== "video_transformation") return; const b = clips.find((c) => left.has(c.id) && BEFORE.test(c.shows))!, g = clips.find((c) => left.has(c.id) && AFTER.test(c.shows))!; mine[i]!.push(b.id, g.id); left.delete(b.id); left.delete(g.id); });
   // Best match first, one recording at a time, so every video gets its first recording before any gets a second.
   for (let round = 0; round < 3; round++) {
-    const pairs = clips.filter((c) => left.has(c.id)).flatMap((c) => a.slots.map((_, i) => ({ c, i, s: similarity(words(i), c.shows) }))).filter((x) => want[x.i]! > mine[x.i]!.length && mine[x.i]!.length === round).sort((x, y) => y.s - x.s);
+    const pairs = clips.filter((c) => left.has(c.id)).flatMap((c) => a.slots.map((_, i) => ({ c, i, s: similarity(words(i), c.shows) }))).filter((x) => want[x.i]! > mine[x.i]!.length && mine[x.i]!.length === round && !(a.slots[x.i]!.kind && usedClips.has(x.c.id))).sort((x, y) => y.s - x.s);
     for (const x of pairs) if (left.has(x.c.id) && mine[x.i]!.length === round) { mine[x.i]!.push(x.c.id); left.delete(x.c.id); }
   }
   // Pillars: up to four that fit the slot, then the rotation, shifted per slot so that slots with nothing to match differ.
   const age = (p: string) => { const k = recentPillars.indexOf(p); return k < 0 ? -1 : recentPillars.length - k; }, rota = [...a.pillars].sort((x, y) => age(x) - age(y)), L = rota.length;
-  const pil = a.slots.map((_, i) => (L ? rota.map((p, k) => ({ p, s: pillarFit(words(i), p) + similarity(words(i), p) / 2, k: (k + L - ((i * 3) % L)) % L })).sort((x, y) => y.s - x.s || x.k - y.k).slice(0, 4).map((x) => x.p) : ["General"]));
+  const hot = new Set(research.map((r) => r.subject).filter(Boolean));   // pillars that today's research speaks about
+  const pil = a.slots.map((sl, i) => (L ? rota.map((p, k) => ({ p, s: pillarFit(words(i), p) + similarity(words(i), p) / 2 + (sl.kind && hot.has(p) ? 0.5 : 0), k: (k + L - ((i * 3) % L)) % L })).sort((x, y) => y.s - x.s || x.k - y.k).slice(0, 4).map((x) => x.p) : ["General"]));
   return a.slots.map((s, i) => {
-    const got = clips.filter((c) => mine[i]!.includes(c.id)), swapped = target[i] !== s.format, made = formatsFor(s.platform, got, target[i]), f0 = swapped && !made.note ? { formats: made.formats, note: NO_PAIR } : made, ofKind = s.kind ? f0.formats.filter((x) => FORMATS[x].kind === s.kind) : [], f = ofKind.length ? { ...f0, formats: ofKind } : f0;
+    const got = clips.filter((c) => mine[i]!.includes(c.id)), swapped = target[i] !== s.format, made = formatsFor(s.platform, got, target[i]), f0 = swapped && !made.note ? { formats: made.formats, note: NO_PAIR } : made, ofKind = s.kind ? f0.formats.filter((x) => FORMATS[x].kind === s.kind) : [];
+    // The owner asked for a kind this platform's own formats cannot be made in today (its videos need recordings): another format of that kind is used, and the piece says so.
+    const spare = s.kind && !ofKind.length ? FORMAT_IDS.filter((x) => FORMATS[x].built && FORMATS[x].kind === s.kind && (TREATMENTS[x]?.minClips ?? 0) <= got.length && x !== "video_transformation") : [];
+    const f = ofKind.length ? { ...f0, formats: ofKind } : spare.length ? { formats: spare, note: `${AGENTS[s.platform].label.replace(" agent", "")}'s own ${s.kind} formats need recordings that fit, and none was free for this piece, so "${FORMATS[spare[0]!].label}" was used instead.` } : f0;
     return { ...f, pillars: pil[i]!, clips: f.formats.some((x) => (TREATMENTS[x]?.minClips ?? 0) > 0) ? mine[i]! : [], sources: research.map((r, k) => (r.subject && pil[i]!.includes(r.subject) ? k + 1 : 0)).filter(Boolean).slice(0, 3) };
   });
 }
 
 function planRequest(c: Campaign & { brand: Brand }, w: World, knowledge: string, performance: string): Ask & { slots: SlotPlan[]; pieces: object[] } {
-  const a = w.a, slots = allot(a, w.clips, w.research, [...new Set(w.history.map((h) => h.pillar).filter((p): p is string => Boolean(p)))]);
+  const a = w.a, slots = allot(a, w.clips, w.research, [...new Set(w.history.map((h) => h.pillar).filter((p): p is string => Boolean(p)))], new Set(w.history.flatMap((h) => h.footage)));
   const line = { type: "string", maxLength: 220 };
   const pieces = a.slots.map((_, i) => obj({ format: pick(slots[i]!.formats), pillar: pick(slots[i]!.pillars), subject: { type: "string", maxLength: 120 }, why: line, audience: { type: "string", maxLength: 120 }, angle: line, source: { type: "integer", enum: [0, ...slots[i]!.sources] } }));
   const schema = obj({ items: { type: "array", prefixItems: pieces, items: false, minItems: pieces.length, maxItems: pieces.length } });
@@ -329,7 +335,7 @@ function planRequest(c: Campaign & { brand: Brand }, w: World, knowledge: string
     `Slots:\n${a.slots.map((s, i) => [
       `${i + 1}. ${AGENTS[s.platform].label} — objective: ${OBJECTIVES[objectiveOf(a.objectives, s.platform)].label}. Format: ${slots[i]!.formats.map((f) => `${f} (${FORMATS[f].label})`).join(" or ")}. Language: ${(s.language ?? a.languages[0]) === "it" ? "Italian" : "English"}. Pillars: ${slots[i]!.pillars.map((p) => `"${p}"`).join(" or ")}.`,
       s.about ? `   Owner's instruction for this slot: <data>${s.about}</data>` : "",
-      slots[i]!.clips.length ? `   Recordings given to this piece (titles and descriptions; build the piece on them):\n${slots[i]!.clips.map((id) => `   - <data>${shows.get(id)}</data>`).join("\n")}` : "",
+      slots[i]!.clips.length ? `   ${s.kind ? "A recording of ours this piece may show (description only). Choose a format that shows footage and build the piece on it, or choose a format without footage and a subject from the research" : "Recordings given to this piece (titles and descriptions; build the piece on them)"}:\n${slots[i]!.clips.map((id) => `   - <data>${shows.get(id)}</data>`).join("\n")}` : "",
       slots[i]!.sources.length ? `   Research that fits (titles only; nothing was watched or read in full):\n${slots[i]!.sources.map((k) => { const r = w.research[k - 1]!; return `   ${k}. <data>${r.title}</data> (${refNote(r)})`; }).join("\n")}` : "",
     ].filter(Boolean).join("\n")).join("\n")}`,
   ].filter(Boolean).join("\n\n");
@@ -478,7 +484,7 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
       const lineup = readLineup(parseJson(first), c.instruction);
       const slots = lineup.pieces.map((p) => ({ platform: p.platform, kind: p.kind, language: lineup.languages[0]!, ...(p.about ? { about: p.about } : {}) }));
       await prisma.campaign.update({ where: { id: c.id }, data: { config: J({ ...cfg, autopilot: { ...a, slots, languages: lineup.languages }, lineup }) } });
-      await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:lineup`, brandId: c.brandId, maxAttempts: 2 });
+      await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:lineup-read`, brandId: c.brandId, maxAttempts: 2 });   // not ":lineup": that key belongs to the job that delivered the answer
       return { lineup: slots.length, languages: lineup.languages };
     }
     // 1. Research: once per campaign, from the feeds and the discovery sources the owner listed.

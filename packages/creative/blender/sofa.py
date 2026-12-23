@@ -6,7 +6,7 @@ import bpy, bmesh, math, os
 from mathutils import Vector
 
 A = os.environ.get("IGERALD_3D_ASSETS", os.path.expanduser("~/.cache/igerald-creative/assets"))
-SEAT_W, SEAT_D, BASE_H, LEG_H = 0.96, 1.02, 0.17, 0.11
+SEAT_W, SEAT_D, BASE_H, LEG_H = 0.96, 1.05, 0.15, 0.09
 
 
 def clean():
@@ -131,11 +131,9 @@ def tex(path, colorspace="sRGB"):
     return img
 
 
-def pbr(name, tid, size=0.6, sheen=0.0, coat=0.0, bump=0.35, tint=None, rough_mul=1.0, recolor=None):
-    """A scanned material projected from six sides, so no object needs unwrapping. size: metres one tile covers."""
-    m = bpy.data.materials.new(name); m.use_nodes = True
+def chain(m, bsdf, tid, size=0.6, sheen=0.0, coat=0.0, bump=0.35, tint=None, rough_mul=1.0, recolor=None):
+    """Wires one scanned material into a shader node. Projected from six sides, so no object needs unwrapping. size: metres one tile covers."""
     nt = m.node_tree; N = nt.nodes; L = nt.links
-    bsdf = N["Principled BSDF"]
     tc = N.new("ShaderNodeTexCoord"); mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / size,) * 3
     L.new(tc.outputs["Object"], mp.inputs["Vector"])
     d = f"{A}/tex/{tid}"
@@ -166,7 +164,39 @@ def pbr(name, tid, size=0.6, sheen=0.0, coat=0.0, bump=0.35, tint=None, rough_mu
         L.new(disp.outputs["Color"], b.inputs["Height"]); L.new(b.outputs["Normal"], bsdf.inputs["Normal"])
     bsdf.inputs["Sheen Weight"].default_value = sheen; bsdf.inputs["Sheen Roughness"].default_value = 0.5
     bsdf.inputs["Coat Weight"].default_value = coat; bsdf.inputs["Coat Roughness"].default_value = 0.35
+    return bsdf
+
+
+def pbr(name, tid, **kw):
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    chain(m, m.node_tree.nodes["Principled BSDF"], tid, **kw)
     return m
+
+
+def dual(name, a, b, sweep=True, soft=0.35):
+    """Two finishes on one object and a control named "change". With sweep, the second finish travels across the product
+    from left to right as "change" goes from -3 to 3 (metres); without it, "change" from 0 to 1 blends the whole piece."""
+    m = bpy.data.materials.new(name); m.use_nodes = True; N = m.node_tree.nodes; L = m.node_tree.links
+    def one(spec, node):
+        if "tid" in spec: chain(m, node, **spec)
+        else:
+            node.inputs["Base Color"].default_value = (*spec["color"], 1); node.inputs["Roughness"].default_value = spec.get("rough", 0.4); node.inputs["Metallic"].default_value = spec.get("metal", 0.0)
+        return node
+    n1 = one(a, N["Principled BSDF"]); n2 = one(b, N.new("ShaderNodeBsdfPrincipled"))
+    v = N.new("ShaderNodeValue"); v.name = "change"; v.outputs[0].default_value = -3.0 if sweep else 0.0
+    if sweep:
+        geo = N.new("ShaderNodeNewGeometry"); sep = N.new("ShaderNodeSeparateXYZ"); L.new(geo.outputs["Position"], sep.inputs["Vector"])
+        sub = N.new("ShaderNodeMath"); sub.operation = "SUBTRACT"; L.new(v.outputs[0], sub.inputs[0]); L.new(sep.outputs["X"], sub.inputs[1])
+        div = N.new("ShaderNodeMath"); div.operation = "DIVIDE"; div.inputs[1].default_value = soft; div.use_clamp = True; L.new(sub.outputs[0], div.inputs[0]); fac = div.outputs[0]
+    else:
+        cl = N.new("ShaderNodeMath"); cl.operation = "MULTIPLY"; cl.inputs[1].default_value = 1.0; cl.use_clamp = True; L.new(v.outputs[0], cl.inputs[0]); fac = cl.outputs[0]
+    mix = N.new("ShaderNodeMixShader"); L.new(fac, mix.inputs["Fac"]); L.new(n1.outputs["BSDF"], mix.inputs[1]); L.new(n2.outputs["BSDF"], mix.inputs[2])
+    L.new(mix.outputs["Shader"], N["Material Output"].inputs["Surface"])
+    return m
+
+
+def set_change(m, value):
+    m.node_tree.nodes["change"].outputs[0].default_value = value
 
 
 def plain(name, color, rough=0.4, metal=0.0):
@@ -188,12 +218,13 @@ def module(name, kind, mats, loc=(0, 0, 0), rot=0.0, back=True, arm=None):
     base = soft_box(name + "_base", SEAT_W, depth, BASE_H, 0.035); base.location = (0, -(depth - SEAT_D) / 2, LEG_H + BASE_H / 2); parts["upholstery"].append(base)
     back_t = 0.2
     sd = depth - (back_t + 0.02 if back and kind != "pouf" else 0.0)
-    seat, tr = cushion(name + "_seat", SEAT_W - 0.012, sd - 0.012, 0.2, pressure=4.2, pin="bottom")
+    vary = 1 + 0.14 * math.sin(sum(map(ord, name)) * 1.7)   # no two cushions are filled quite alike
+    seat, tr = cushion(name + "_seat", SEAT_W - 0.012, sd - 0.012, 0.21, pressure=4.2 * vary, pin="bottom", shrink=-0.035 - 0.012 * vary)
     seat.location = (0, -(depth - SEAT_D) / 2 - (depth - sd) / 2, LEG_H + BASE_H + 0.1 - 0.012); parts["upholstery"].append(seat)
     parts["trim"].append(tr[0]); parts["thread"].append(tr[1])
     if back and kind != "pouf":
         rail = soft_box(name + "_rail", SEAT_W, back_t, 0.44, 0.045); rail.location = (0, SEAT_D / 2 - back_t / 2, LEG_H + BASE_H + 0.22); parts["upholstery"].append(rail)
-        bc, tr = cushion(name + "_back", SEAT_W - 0.05, 0.50, 0.2, pressure=6.5, pin=None, shrink=-0.05, stitch=False)
+        bc, tr = cushion(name + "_back", SEAT_W - 0.05, 0.52, 0.19, pressure=6.5 / vary, pin=None, shrink=-0.05 - 0.01 * vary, stitch=False)
         bc.rotation_euler = (math.radians(78), 0, 0); bc.location = (0, SEAT_D / 2 - back_t - 0.125, LEG_H + BASE_H + 0.2 + 0.235); parts["upholstery"].append(bc); parts["trim"].append(tr[0])
     if kind == "corner":
         rail = soft_box(name + "_rail2", back_t, SEAT_D - back_t, 0.44, 0.045); rail.location = (-(SEAT_W / 2 - back_t / 2), -back_t / 2, LEG_H + BASE_H + 0.22); parts["upholstery"].append(rail)
@@ -211,6 +242,22 @@ def module(name, kind, mats, loc=(0, 0, 0), rot=0.0, back=True, arm=None):
             if o.parent is None: o.parent = root
     root.location = loc; root.rotation_euler = (0, 0, rot)
     return root, parts
+
+
+def arm_unit(name, mats, loc, depth=SEAT_D, side=1):
+    """An end arm that stands on its own feet, so it can leave or arrive when the layout changes."""
+    root = bpy.data.objects.new(name, None); link(root)
+    a, tr = cushion(name + "_arm", 0.17, depth - 0.01, 0.36, pressure=1.1, pin="bottom", shrink=-0.015, stitch=True)
+    a.location = (0, -(depth - SEAT_D) / 2, LEG_H + BASE_H + 0.18 - 0.012)
+    ab = soft_box(name + "_armbase", 0.2, depth, BASE_H, 0.035); ab.location = (0, -(depth - SEAT_D) / 2, LEG_H + BASE_H / 2)
+    legs = []
+    for i, y in enumerate((SEAT_D / 2 - 0.08, SEAT_D / 2 - depth + 0.08)):
+        g = leg(f"{name}_leg{i}", LEG_H); g.location = (side * 0.04, y, LEG_H / 2); legs.append(g)
+    for o, k in ((a, "upholstery"), (ab, "upholstery"), (tr[0], "trim"), (tr[1], "thread"), *((g, "legs") for g in legs)):
+        assign(o, mats[k])
+        if o.parent is None: o.parent = root
+    root.location = loc
+    return root
 
 
 def build_sofa(mats, layout="straight"):

@@ -387,6 +387,9 @@ describe.skipIf(!dbOk)("a week from one instruction", () => {
       const out = /read the owner's instruction/.test(system) ? LINEUP : /marketing director/.test(system) ? { items: [PLAN.items[0], PLAN.items[3]].map((it, i) => ({ ...it, pillar: [...user.matchAll(/Pillars: "([^"]+)"/g)][i]?.[1] ?? it!.pillar })) } : /Format: Written post/.test(system) ? TEXT : VIDEO;
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) } }], usage: { prompt_tokens: 10, completion_tokens: 10 } }), { status: 200, headers: { "content-type": "application/json" } }); }));
     const c = await camp.startCampaign(owner, brandId, "Make one LinkedIn post and one TikTok tutorial, in Italian and English.", "manual", { fromInstruction: true });
+    await camp.campaignRunJob(c.id);
+    // Reading the instruction queues the next step under its own key, so the queue cannot drop it as a duplicate of the job that brought the answer.
+    expect(await prisma.job.findUnique({ where: { dedupeKey: `campaign_run:${c.id}:lineup-read` } })).toMatchObject({ status: "queued" });
     for (let i = 0; i < 6; i++) await camp.campaignRunJob(c.id);
     const got = await camp.getCampaign(owner, c.id), cfg = got.config as unknown as { lineup: { pieces: Array<{ platform: string; kind: string }>; languages: string[] } };
     // The model's list is kept inside what each platform makes (TikTok has no carousel), and the owner's words decide the languages.

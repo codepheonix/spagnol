@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { api } from "./api";
 import { uploadMedia } from "./MediaUploader";
 
-export interface Shot { n: number; start: number; end: number; seconds: number; brightness: number; motion: number; faces: number | null; text: string | null }
+export interface Shot { n: number; start: number; end: number; seconds: number; brightness: number; motion: number; faces: number | null; text: string | null; composition?: { detailTopMiddleBottom: number[]; centreOfDetail: number[]; colours: string[]; colourShares: number[] } | null }
 export interface Analysis {
   observed: {
     format: { width: number; height: number; fps: number; seconds: number };
@@ -14,6 +14,9 @@ export interface Analysis {
     sound: { tempoBpm: number | null; meanDb: number } | null;
     speech: { language: string; wordsPerMinute: number | null; speechShare: number | null; segments: Array<{ start: number; end: number; text: string }> } | null;
     notMeasured: string[]; limits?: string;
+    narrative?: { sentences: Array<{ part: string; start: number; text: string; marks: string[] }>; seconds: Record<string, number>; questions: number; sentencesWithNumbers: number } | null;
+    callsToAction?: Array<{ t: number; where: string; text: string }>;
+    ending?: { lastSpoken: string | null; lastOnScreen: string | null; lastShotSeconds: number };
   };
   hypotheses: Array<{ hypothesis: string; basis: string; confidence: string }>;
 }
@@ -160,6 +163,15 @@ function AnalysisView({ a, sheet }: { a: Analysis; sheet: string | null }) {
       <details><summary className="small">Shot by shot</summary><div className="table-wrap"><table><thead><tr><th>Time</th><th>Length</th><th>Movement</th><th>Text on screen</th><th>Said</th></tr></thead><tbody>
         {o.shots.map((s) => <tr key={s.n}><td>{at(s.start)}</td><td>{s.seconds} s</td><td>{s.motion}</td><td>{s.text ?? "—"}</td><td>{o.speech?.segments.filter((x) => x.start < s.end && x.end > s.start).map((x) => x.text).join(" ") || "—"}</td></tr>)}
       </tbody></table></div></details>
+      {o.shots.some((x) => x.composition) && <details><summary className="small">Composition of each shot</summary><div className="table-wrap"><table><thead><tr><th>Time</th><th>Where the detail is (top / middle / bottom)</th><th>Centre of detail</th><th>Main colours</th></tr></thead><tbody>
+        {o.shots.filter((x) => x.composition).map((x) => { const c = x.composition!; return <tr key={x.n}><td>{at(x.start)}</td><td>{c.detailTopMiddleBottom.map((v) => `${Math.round(v * 100)}%`).join(" / ")}</td><td>{Math.round(c.centreOfDetail[0]! * 100)}% across, {Math.round(c.centreOfDetail[1]! * 100)}% down</td><td>{c.colours.map((h, i) => <span key={h + i} title={`${h}, ${Math.round((c.colourShares[i] ?? 0) * 100)}% of the picture`} style={{ display: "inline-block", width: 16, height: 16, borderRadius: 4, marginRight: 4, background: h, border: "1px solid rgba(128,128,128,.5)" }} />)}</td></tr>; })}
+      </tbody></table></div><p className="small muted">Measured from edges and colours. It says where the picture is busy, not what it shows.</p></details>}
+      {o.narrative && <details><summary className="small">Spoken structure</summary>
+        <p className="small">Opening {o.narrative.seconds.opening ?? 0} s, middle {o.narrative.seconds.middle ?? 0} s, close {o.narrative.seconds.close ?? 0} s of speech. {o.narrative.questions} question{o.narrative.questions === 1 ? "" : "s"}, {o.narrative.sentencesWithNumbers} sentence{o.narrative.sentencesWithNumbers === 1 ? "" : "s"} with a figure.</p>
+        <ul className="small" style={{ paddingLeft: 18 }}>{o.narrative.sentences.map((x, i) => <li key={i}><span className="muted">{at(x.start)} · {x.part}{x.marks.length ? ` · ${x.marks.join(", ")}` : ""}:</span> {x.text}</li>)}</ul>
+        <p className="small muted">Parts are cut by time (first 3 seconds, last 15%); marks are word rules, not understanding.</p></details>}
+      {o.callsToAction && <p className="small"><b>Requests to the viewer.</b> {o.callsToAction.length ? o.callsToAction.map((x) => `${at(x.t)} (${x.where}): “${x.text}”`).join("; ") : "None found by the phrase list."}</p>}
+      {o.ending && <p className="small"><b>Ending.</b> Last words said: {o.ending.lastSpoken ? `“${o.ending.lastSpoken}”` : "none"}. Last shot: {o.ending.lastShotSeconds} s{o.ending.lastOnScreen ? `, on screen “${o.ending.lastOnScreen.slice(0, 140)}”` : ""}.</p>}
       <h4 style={{ margin: "10px 0 4px" }}>Possible reasons it works</h4>
       <p className="small muted" style={{ marginTop: 0 }}>Interpretations of the measurements above, not proof.</p>
       <ul className="small" style={{ paddingLeft: 18 }}>{a.hypotheses.map((h, i) => <li key={i}>{h.hypothesis} <span className="muted">Based on: {h.basis}. Confidence: {h.confidence}.</span></li>)}</ul>

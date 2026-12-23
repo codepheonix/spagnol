@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { chooseMethod, METHOD_IDS, proposals, type Available } from "./production.js";
 import { describeAnalysis, footageBrief } from "./understanding.js";
 import { allowed } from "./routing.js";
-import { readLineup } from "./campaign.js";
+import { allot, autopilotSchema, readLineup } from "./campaign.js";
 
 const NONE: Available = { clips: 0, stockKey: false, generators: [], limitUsd: 0, model3d: false, gpuWorker: false };
 
@@ -67,5 +67,24 @@ describe("reading the pieces an instruction asks for", () => {
     expect(l.languages).toEqual(["en", "it"]);
     expect(readLineup({ pieces: [{ platform: "x", kind: "text", about: "" }], languages: ["it"] }, "A thread about local models.").languages).toEqual(["it"]);
     expect(() => readLineup({ pieces: [], languages: ["it"] }, "x")).toThrow();
+  });
+});
+
+describe("pieces named only by kind", () => {
+  const a = autopilotSchema.parse({ pillars: ["Local LLMs", "Interactive 3D configurators", "Web development"], slots: [{ platform: "instagram", kind: "video" }, { platform: "tiktok", kind: "video" }, { platform: "linkedin", kind: "text" }] });
+  const clip = (id: string, shows: string) => ({ id, shows, wide: false });
+  it("offers a new recording to a video, never one already shown, and says so when a platform's own videos cannot be made", () => {
+    const fresh = allot(a, [clip("new", "our 3D sofa changing from fabric to leather"), clip("old", "screen recording of the calculator")], [], [], new Set(["old"]));
+    expect(fresh[0]!.clips).toEqual(["new"]); expect(fresh[0]!.formats.every((f) => f.startsWith("video_"))).toBe(true); expect(fresh[0]!.formats).toContain("video_demo"); expect(fresh[0]!.note).toBeNull();
+    // TikTok is left with motion graphics: the only other recording was shown before.
+    expect(fresh[1]!.clips).toEqual([]); expect(fresh[1]!.formats).toEqual(["video_explainer"]);
+    expect(fresh[2]!.formats.every((f) => !f.startsWith("video_"))).toBe(true);
+    // With no recording at all, Instagram still gets a video, of a format made without footage, and the piece says why.
+    const none = allot(a, [], [], []);
+    expect(none[0]!.formats).toEqual(["video_explainer"]); expect(none[0]!.note).toMatch(/need recordings/);
+  });
+  it("puts the pillars today's research speaks about first", () => {
+    const hot = allot(a, [], [{ subject: "Web development" }], []);
+    expect(hot[0]!.pillars[0]).toBe("Web development"); expect(hot[2]!.pillars[0]).toBe("Web development");
   });
 });

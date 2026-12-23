@@ -204,7 +204,7 @@ function Spending({ brandId, tier, method, onTier }: { brandId: string; tier: st
   useEffect(() => { api<Money>(`/api/brain/routes?brandId=${brandId}`).then(setM).catch((e) => setErr((e as Error).message)); }, [brandId]);
   if (err) return <p className="small err" role="alert">{err}</p>;
   if (!m) return <p className="small muted">Reading the cost records…</p>;
-  const usd = (n: number | null) => (n === null ? "—" : `$${n.toFixed(n < 1 ? 4 : 2)}`);
+  const usd = (n: number | null) => (n === null ? "—" : `$${n.toFixed(n > 0 && n < 1 ? 4 : 2)}`);
   return (
     <>
       <p className="small" style={{ margin: "14px 0 4px" }}><b>Spent so far</b>: {usd(m.spentUsd)} this month, {usd(m.spentTodayUsd)} today.{m.spentByJob.length === 0 ? " No paid answer has been recorded." : ""}</p>

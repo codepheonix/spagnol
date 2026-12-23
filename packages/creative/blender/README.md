@@ -18,3 +18,22 @@ IGERALD_3D_ASSETS=~/assets python scene.py A hero out.png --samples 48
 No graphics card is required, but it decides the time: see docs/research/premium-3d-visual-production.md.
 The chair in `scenes/config3d.js` is an internal technical test fixture only (Update 007) and is not used for
 marketing.
+
+## A product that changes on camera (`transform.py`)
+
+`transform.py` builds the sofa with two finishes on every material and moves four controls over time:
+`finish` (a sweep from fabric to leather across the product), `layout` (an arm unit slides away and a chaise
+slides in, so the straight sofa becomes an L), `legs` (metal to oak) and `pillows` (two cushions scale in).
+The same four controls serve any product built from parts that have two finishes.
+
+```
+python transform.py B frames/            # studio: segments S1 to S5
+python transform.py C frames/            # evening room: segment S6
+python transform.py B frames/ --only S4  # one segment again
+```
+
+It renders small frames (432×768, 20 samples) for a preview. Measured on the test machine (2 processor
+cores, no graphics card): 12 to 25 seconds a frame in the studio, 21 to 45 in the room, 132 frames in all.
+The frames are joined with FFmpeg (frame blending from 10 to 30 pictures a second, short fades between
+segments). This is a preview: the picture is soft, and in an upright frame the three-seat sofa is cropped
+in some shots. A final render is not started without the Founder's decision.
