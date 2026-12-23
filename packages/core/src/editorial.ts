@@ -130,7 +130,7 @@ export function proposeRequest(o: { mission: string; levels: Level[]; material: 
     "Rules. Every subject must rest on at least one numbered item from the material below: give the numbers in \"sources\". Never propose a subject that has no item behind it. Never repeat a subject already covered. A subject is one specific thing a viewer can learn or decide, not a theme.",
     "\"why\" says why a viewer would care now, in one sentence, without superlatives. \"demonstrations\" says in one sentence which parts of the recording, the measurement or the source will be on screen. \"hook\" is the first sentence of the piece: a concrete result or problem.",
     `form is one of: ${Object.entries(FORMS).map(([k, v]) => `${k} (${v})`).join("; ")}.`,
-    `"shows" says what the viewer will see, and it must exist already: "recording" = one of the lettered recordings below (give its letter in "recording"; a tutorial needs one, and each recording serves one tutorial only); "measured_comparison" = only models that appear in the measurements on file below; "source_text" = the words of a numbered item; "diagram" = a diagram drawn from the numbered items. Never plan a demonstration, a command, a test or a benchmark that is not listed below: nothing can be filmed or measured for you.`,
+    `"shows" says what the viewer will see, and it must exist already: "recording" = one of the lettered recordings below (give its letter in "recording"; a tutorial needs one, and each recording serves one tutorial only); "measured_comparison" = only models that appear in the measurements on file below (a comparison of other models is still welcome when a paper, a registry record or official documentation stands behind it: then choose "source_text" or "diagram" and it will be made from what those sources state); "source_text" = the words of a numbered item; "diagram" = a diagram drawn from the numbered items. Never plan a demonstration, a command, a test or a benchmark that is not listed below: nothing can be filmed or measured for you.`,
     `platform is one of: ${o.platforms.join(", ")}. audience is one of: ${o.audiences.join(", ")}. durationSec: 20 to 45 for a discovery piece, 45 to 90 for a practical lesson, 120 to 300 for a technical explanation, 360 to 900 for a YouTube deep dive.`,
     `series is one of these, or empty: ${o.series.map((s) => `"${s.name}" (next lesson: ${s.next}${s.last ? `, after "${s.last}"` : ""})`).join("; ")}.`,
     "Set \"breaking\" to true only for an item published in the last 48 hours that changes what viewers should know now.",
@@ -160,7 +160,7 @@ export function salvageBriefs(text: string): { briefs: unknown[] } | null {
     if (ch === '"') inStr = true; else if (ch === "{") { if (depth === 0) from = i; depth++; } else if (ch === "}") { depth--; if (depth === 0 && from >= 0) { try { out.push(JSON.parse(text.slice(from, i + 1))); } catch { /* a broken object is left out */ } from = -1; } } else if (ch === "]" && depth === 0) break; }
   return out.length ? { briefs: out } : null;
 }
-export interface Kept { title: string; subject: string; series: string; audience: string; platform: string; form: string; durationSec: number; why: string; demonstrations: string; hook: string; breaking: boolean; shows: string; recordingId: string | null; level: Level; sourcesFull: Array<{ title: string; url: string; kind: string }>; notes: string[] }
+export interface Kept { title: string; subject: string; series: string; audience: string; platform: string; form: string; durationSec: number; why: string; demonstrations: string; hook: string; breaking: boolean; shows: string; recordingId: string | null; evidence: "measured" | "sources" | null; level: Level; sourcesFull: Array<{ title: string; url: string; kind: string }>; notes: string[] }
 /** Which proposals are kept, and what the rules changed in them. A subject needs a real item behind it; a tutorial needs a recording that exists and is not taken; a measured comparison needs measurements on file; a series, an audience, a length and "breaking" are kept only when they fit. */
 export function siftProposals(raw: unknown, levels: Level[], material: Material[], covered: string[], o: { recordings?: Array<{ id: string; shows: string }>; measuredModels?: string[]; now?: Date } = {}): { keep: Kept[]; dropped: string[] } {
   const p = proposalSchema.parse(raw), keep: Kept[] = [], dropped: string[] = [], seen = [...covered], taken = new Set<string>(), now = o.now ?? new Date();
@@ -175,10 +175,14 @@ export function siftProposals(raw: unknown, levels: Level[], material: Material[
       if (!rec || taken.has(rec.id)) { dropped.push(`"${b.title}": a tutorial needs a recording of the real program, and ${rec ? "that recording already serves another tutorial" : "none exists that shows this"}. It is not planned on a demonstration nobody filmed.`); return; }
       taken.add(rec.id); recordingId = rec.id; shows = "recording";
     }
+    // Update 011 §7: a comparison stands on one of three kinds of evidence, and says which. Our own measurements when the models it names are
+    // measured here; otherwise what a paper, a registry or official documentation states. Community posts alone are not evidence for a comparison.
+    let evidence: "measured" | "sources" | null = null;
     if (shows === "measured_comparison" || b.form === "comparison") {
-      const text = `${b.title} ${b.subject} ${b.demonstrations}`.toLowerCase(), have = (o.measuredModels ?? []).filter((m) => text.includes(m.toLowerCase().split(" ")[0]!));
-      if (have.length < 2) { dropped.push(`"${b.title}": a comparison needs measurements of the models it names, and they are not on file. It goes to the list of experiments to run, not to the calendar.`); return; }
-      shows = "measured_comparison";
+      const text = `${b.title} ${b.subject} ${b.demonstrations}`.toLowerCase(), have = (o.measuredModels ?? []).filter((m) => text.includes(m.toLowerCase().split(" ")[0]!)), firm = src.some((m) => m.reliability !== "community");
+      if (have.length >= 2) { shows = "measured_comparison"; evidence = "measured"; }
+      else if (firm) { shows = "source_text"; evidence = "sources"; notes.push("No measurement of ours covers these models: the comparison is made from what the sources publish or document, and says so. It is also on the list of experiments to run."); }
+      else { dropped.push(`"${b.title}": a comparison needs our own measurements, a published benchmark or primary documentation behind it, and only community posts were cited.`); return; }
     }
     let series = b.series; if (series && !seriesFits(series, `${b.title} ${b.subject}`)) { notes.push(`The series "${series}" was removed: the piece is not about it.`); series = ""; }
     let audience = b.audience; if (level === "business" && !BUSINESS_AUDIENCES.test(audience)) { notes.push(`The audience was changed from "${audience}" to "business": the piece is at the business level.`); audience = "business"; }
@@ -187,7 +191,7 @@ export function siftProposals(raw: unknown, levels: Level[], material: Material[
     const fresh = src.some((m) => m.date !== null && m.reliability !== "community" && now.getTime() - new Date(`${m.date}T00:00:00Z`).getTime() < 3 * day), breaking = b.breaking && fresh; if (b.breaking && !breaking) notes.push("Not treated as breaking news: no official source of the last two days stands behind it.");
     // A title may call itself breaking news only when the rule above agrees.
     const title = breaking ? b.title : b.title.replace(/^\s*(breaking|urgent|ultima ora)\s*[:!–—-]\s*/i, ""); if (title !== b.title) notes.push('"Breaking" was taken out of the title.');
-    seen.push(b.title); keep.push({ title, subject: b.subject, series, audience, platform: b.platform, form: b.form, durationSec, why: b.why, demonstrations: b.demonstrations, hook: b.hook, breaking, shows, recordingId, level, sourcesFull: src.map((m) => ({ title: m.title, url: m.url, kind: sourceKind(m) })), notes });
+    seen.push(b.title); keep.push({ title, subject: b.subject, series, audience, platform: b.platform, form: b.form, durationSec, why: b.why, demonstrations: b.demonstrations, hook: b.hook, breaking, shows, recordingId, evidence, level, sourcesFull: src.map((m) => ({ title: m.title, url: m.url, kind: sourceKind(m) })), notes });
   });
   return { keep, dropped };
 }
@@ -266,7 +270,7 @@ export async function editorialDailyJob(brandId: string, o: { now?: Date; simula
         try { if (!raw) throw new AppError("it holds no brief that can be read", 502, "director_unreadable"); kept = siftProposals(raw, levels, material, covered, { recordings: recs, measuredModels, now }); } catch (e) { if (!(e instanceof z.ZodError) && !(e instanceof SyntaxError) && !(e instanceof AppError)) throw e; kept = { keep: [], dropped: [`The director's answer could not be read: ${(e as Error).message.slice(0, 160)}`] }; }
         for (const b of kept.keep) {
           const s = series.find((x) => x.name === b.series), subject = await prisma.techSubject.findFirst({ where: { brandId, OR: [{ name: { equals: b.subject, mode: "insensitive" } }, { aliases: { has: b.subject } }] } });
-          await prisma.editorialBrief.create({ data: { brandId, title: b.title, subject: b.subject || null, subjectSlug: subject?.slug ?? null, series: s?.name ?? null, lessonNumber: s ? s.next++ : null, level: b.level, audience: b.audience, platform: platforms.includes(b.platform) ? b.platform : platforms[0]!, form: b.form, durationSec: b.durationSec, why: b.why, demonstrations: b.demonstrations, hook: b.hook, sources: J(b.sourcesFull), breaking: b.breaking, dayKey, simulated: clock.simulated, research: J({ shows: b.shows, recordingId: b.recordingId, notes: b.notes }) } });
+          await prisma.editorialBrief.create({ data: { brandId, title: b.title, subject: b.subject || null, subjectSlug: subject?.slug ?? null, series: s?.name ?? null, lessonNumber: s ? s.next++ : null, level: b.level, audience: b.audience, platform: platforms.includes(b.platform) ? b.platform : platforms[0]!, form: b.form, durationSec: b.durationSec, why: b.why, demonstrations: b.demonstrations, hook: b.hook, sources: J(b.sourcesFull), breaking: b.breaking, dayKey, simulated: clock.simulated, research: J({ shows: b.shows, recordingId: b.recordingId, evidence: b.evidence, notes: b.notes }) } });
         }
         report.proposed = kept.keep.length; report.dropped = kept.dropped; report.levels = levels;
       }
@@ -314,7 +318,7 @@ export async function settleBriefs(brandId: string, now: Date): Promise<string[]
     const r = (b.research ?? {}) as { recordingId?: string | null; notes?: string[] }, text = `${b.title} ${b.subject ?? ""}`, notes = [...(r.notes ?? [])];
     let drop: string | null = null;
     if (b.form === "tutorial" && !r.recordingId) drop = "A tutorial needs a recording of the real program, and none is tied to this brief. It is not planned on a demonstration nobody filmed.";
-    if (b.form === "comparison" && [...exps].filter((m) => `${text} ${b.demonstrations}`.toLowerCase().includes(m)).length < 2) drop = "A comparison needs measurements of the models it names, and they are not on file.";
+    if (b.form === "comparison" && [...exps].filter((m) => `${text} ${b.demonstrations}`.toLowerCase().includes(m)).length < 2 && !(b.sources as Array<{ kind: string }>).some((x) => x.kind !== "community")) drop = "A comparison needs our own measurements, a published benchmark or primary documentation behind it.";
     if (drop) { await prisma.editorialBrief.update({ where: { id: b.id }, data: { status: "dropped", holdReason: drop } }); await prisma.calendarEntry.updateMany({ where: { brandId, briefId: b.id }, data: { briefId: null, status: "open", note: null } }); out.push(`"${b.title.slice(0, 60)}": ${drop}`); continue; }
     const terms = keyTerms(b.title).map((t) => t.toLowerCase()), all = b.sources as Array<{ title: string; url: string; kind: string }>, kept = all.filter((x) => !/^(Hugging Face model page|arXiv): /.test(x.title) || terms.some((t) => x.title.toLowerCase().includes(t)));
     if (kept.length !== all.length) { const v = verifyBrief(kept); await prisma.editorialBrief.update({ where: { id: b.id }, data: { sources: J(kept), ...(v.ok ? {} : { status: "proposed", holdReason: v.why }) } }); if (!v.ok) await prisma.calendarEntry.updateMany({ where: { brandId, briefId: b.id }, data: { briefId: null, status: "open", note: null } }); out.push(`"${b.title.slice(0, 60)}": ${all.length - kept.length} looked-up source(s) that did not name the subject were taken out${v.ok ? "" : "; it is no longer counted as researched"}`); if (!v.ok) continue; }
@@ -380,12 +384,14 @@ export async function startProduction(brandId: string, ownerId: string, now: Dat
 
 // ---------- production ----------
 /** The instruction a brief gives the content engine. The subject and its sources are the director's; the engine writes, checks and renders. */
-export function briefInstruction(b: Pick<EditorialBrief, "title" | "platform" | "form" | "level" | "audience" | "why" | "demonstrations" | "series" | "lessonNumber" | "durationSec">, languages: string[]): string {
-  const kind = b.form === "business_post" ? "post" : b.form === "tutorial" ? "tutorial video" : "video", plat = b.platform === "youtube" ? "YouTube" : b.platform === "tiktok" ? "TikTok" : b.platform[0]!.toUpperCase() + b.platform.slice(1);
+export function briefInstruction(b: Pick<EditorialBrief, "title" | "platform" | "form" | "level" | "audience" | "why" | "demonstrations" | "series" | "lessonNumber" | "durationSec"> & { research?: unknown }, languages: string[]): string {
+  // An explanation, a comparison or a piece of news is made as a technical video: diagrams drawn from the sources, not animated words.
+  const kind = b.form === "business_post" ? "post" : b.form === "tutorial" ? "tutorial video" : "technical video", plat = b.platform === "youtube" ? "YouTube" : b.platform === "tiktok" ? "TikTok" : b.platform[0]!.toUpperCase() + b.platform.slice(1);
   const short: Record<Level, string> = { beginner: "Explain every term, show the exact steps and one common mistake.", intermediate: "Show a real workflow, one thing that goes wrong and the trade-off.", advanced: "Explain the architecture and the limits, with measured figures and their source.", business: "Explain a practical use, what decides the cost, confidentiality and the limits; only benefits a source supports." };
   // The content engine takes 600 characters: the title, who it is for and the editions always fit; the rest is cut first.
   const head = `Make one ${plat} ${kind}: ${b.title.replace(/[.\s]+$/, "")}.`, tail = `${languages.map((l) => (l === "it" ? "Italian" : "English")).join(" and ")} edition${languages.length > 1 ? "s" : ""}.`;
-  const mid = [`For ${b.audience}, ${b.level} level. ${short[b.level as Level] ?? ""}`, b.series ? `Series: ${b.series}${b.lessonNumber ? `, lesson ${b.lessonNumber}` : ""}.` : "", b.form === "business_post" ? "" : `About ${b.durationSec} seconds.`, b.demonstrations ? `It must show: ${b.demonstrations.replace(/[.\s]+$/, "")}.` : ""].filter(Boolean);
+  const ev = (b.research as { evidence?: string } | null)?.evidence;
+  const mid = [ev === "measured" ? "Evidence: our own measurements on file; show only those figures." : ev === "sources" ? "Evidence: no measurement of ours covers this; use only what the sources publish or document, and never call it our test." : "", `For ${b.audience}, ${b.level} level. ${short[b.level as Level] ?? ""}`, b.series ? `Series: ${b.series}${b.lessonNumber ? `, lesson ${b.lessonNumber}` : ""}.` : "", b.form === "business_post" ? "" : `About ${b.durationSec} seconds.`, b.demonstrations ? `It must show: ${b.demonstrations.replace(/[.\s]+$/, "")}.` : ""].filter(Boolean);
   let out = head; for (const m of mid) if (out.length + m.length + tail.length + 2 <= 600) out += ` ${m}`;
   return `${out} ${tail}`.slice(0, 600);
 }

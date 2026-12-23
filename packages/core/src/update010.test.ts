@@ -52,10 +52,11 @@ describe("what the director may propose", () => {
   it("a tutorial needs a recording that exists, once; a comparison needs measurements on file", () => {
     const recs = [{ id: "rec1", shows: "Jan answering with the network cut" }];
     const r = e.siftProposals({ briefs: [one({ title: "Check that your local assistant works offline", form: "tutorial", shows: "recording", recording: "A" }), one({ title: "Fine-tune a large model on a laptop", form: "tutorial", shows: "recording", recording: "B" }), one({ title: "A second lesson from the same recording", form: "tutorial", shows: "recording", recording: "A" }), one({ title: "Which small model is faster", form: "comparison", shows: "measured_comparison" })] }, ["beginner", "beginner", "beginner", "advanced"], material, [], { recordings: recs, measuredModels: [] });
-    expect(r.keep.map((k) => k.title)).toEqual(["Check that your local assistant works offline"]); expect(r.keep[0]!.recordingId).toBe("rec1");
-    expect(r.dropped.join(" ")).toMatch(/none exists that shows this/); expect(r.dropped.join(" ")).toMatch(/already serves another tutorial/); expect(r.dropped.join(" ")).toMatch(/measurements of the models it names/);
+    expect(r.keep.map((k) => k.title)).toEqual(["Check that your local assistant works offline", "Which small model is faster"]); expect(r.keep[0]!.recordingId).toBe("rec1");
+    expect(r.dropped.join(" ")).toMatch(/none exists that shows this/); expect(r.dropped.join(" ")).toMatch(/already serves another tutorial/); expect(r.keep.find((k) => k.title === "Which small model is faster")).toMatchObject({ evidence: "sources", shows: "source_text" });   // Update 011: made from what the sources publish, and says so
+    expect(e.siftProposals({ briefs: [one({ title: "Which chatbot do people prefer", form: "comparison", sources: [2] })] }, ["advanced"], material, []).dropped.join(" ")).toMatch(/only community posts were cited/);
     const ok = e.siftProposals({ briefs: [one({ title: "Qwen2.5 and Ministral on two CPU cores", subject: "Qwen2.5 Ministral", form: "comparison", shows: "measured_comparison" })] }, ["advanced"], material, [], { measuredModels: ["Qwen2.5 0.5B", "Ministral 3 8B"] });
-    expect(ok.keep).toHaveLength(1); expect(ok.keep[0]!.shows).toBe("measured_comparison");
+    expect(ok.keep).toHaveLength(1); expect(ok.keep[0]!.shows).toBe("measured_comparison"); expect(ok.keep[0]!.evidence).toBe("measured");
   });
   it("keeps a series, an audience, a length and \"breaking\" only when they fit", () => {
     const r = e.siftProposals({ briefs: [one({ title: "What Google published this week", series: "Hermes Weekly", audience: "enthusiasts", durationSec: 360, platform: "linkedin", breaking: true })] }, ["business"], material, [], { now: new Date("2026-12-23T12:00:00Z") });
@@ -88,7 +89,7 @@ describe("what the director may propose", () => {
   });
   it("words the instruction for the content engine from the brief", () => {
     const s = e.briefInstruction({ title: "KV cache explained", platform: "youtube", form: "explainer", level: "advanced", audience: "developers", why: "It decides memory use.", demonstrations: "A measured run.", series: "Local AI Academy", lessonNumber: 4, durationSec: 180 }, ["en", "it"]);
-    expect(s).toMatch(/YouTube video: KV cache explained/); expect(s).toMatch(/lesson 4/); expect(s).toMatch(/English and Italian editions/); expect(s).toMatch(/measured figures/); expect(s.length).toBeLessThanOrEqual(600);
+    expect(s).toMatch(/YouTube technical video: KV cache explained/); expect(s).toMatch(/lesson 4/); expect(s).toMatch(/English and Italian editions/); expect(s).toMatch(/measured figures/); expect(s.length).toBeLessThanOrEqual(600);
   });
 });
 

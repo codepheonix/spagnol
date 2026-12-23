@@ -25,6 +25,7 @@ import { completeRouted, routeFor, type Routed } from "./routing";
 import { runDiscovery, KIND_LABEL, type Figure, type Kind } from "./discovery";
 import { chooseMethod, productionSchema, type Available } from "./production";
 import { footageBrief, footageNotes } from "./understanding";
+import { technicalBoard, technicalChecks, technicalContent, technicalShape, technicalText, type Technical } from "./technical";
 import { AUDIENCES_DEFAULT, EDU_SERIES_DEFAULT, audienceSchema, checkLesson, demoLogSchema, eduReview, eduSeriesSchema, groundLesson, LEGAL_KINDS, legalCheck, legalClaimSchema, lessonRequest, lessonSchema, pruneUnsupported, reviewerAnswer, reviewerRequest, settleTutorial, stepsBrief, teachingVoice, tidyTutorial, tutorialBoard, tutorialContent, tutorialRules, tutorialShape, tutorialText, type DemoLog, type EduReview, type LegalClaim, type Lesson, type LessonSource, type Tutorial } from "./education";
 import { AI_MADE, AI_WORD, backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
 import { diversityReport, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
@@ -182,6 +183,7 @@ export const TREATMENTS: Record<string, { hook: string[]; body: string[]; scenes
   video_experiment: { hook: ["hook_kinetic"], body: ["kinetic", "diagram", "footage", "footage_laptop"], scenes: 4, filmedAt: [1, 2], minClips: 1, brief: "An experiment told in the first person: what you tried, what happened on screen, what surprised you, what it means. The recordings are the proof." },
   video_explainer: { hook: ["hook_kinetic"], body: ["kinetic", "diagram"], scenes: 4, filmedAt: [], minClips: 0, brief: "One concept explained as if to a friend, with animated words and one or two diagrams. No recordings." },
   video_demo: { hook: ["hook_kinetic"], body: ["kinetic", "diagram", "footage_laptop", "footage_phone", "footage"], scenes: 4, filmedAt: [1, 2], minClips: 1, brief: "A demonstration: say what the viewer will learn, show the tool being used step by step, sum it up." },
+  video_technical: { hook: [], body: [], scenes: 0, filmedAt: [], minClips: 0, brief: "A technical explanation: the question, three to five diagrams chosen from the catalogue and drawn from sources, what it means in practice and one thing it costs. It says how it knows: our own measurement, published figures, or the documentation. No recordings, no first-person story." },
   video_tutorial: { hook: [], body: [], scenes: 0, filmedAt: [], minClips: 1, brief: "A lesson built on a real screen recording that comes with its log of actions: the result first, why it matters, the actions one by one exactly as recorded, the result, one limit, the next lesson." },
 };
 const FILMED = new Set(["hook_footage", "footage", "footage_laptop", "footage_phone"]);
@@ -203,7 +205,7 @@ export const CONTENT = {
   story: z.object({ slides: z.array(z.object({ heading: t(70), text: t(160, 0).default("") })).min(1).max(3) }),
   thumbnail: z.object({ headline: t(44), sub: t(70, 0).default("") }),
   carousel: carouselContent, pdf_carousel: carouselContent,
-  video_showcase: videoContent, video_transformation: videoContent, video_experiment: videoContent, video_explainer: videoContent, video_demo: videoContent, video_tutorial: tutorialContent,
+  video_showcase: videoContent, video_transformation: videoContent, video_experiment: videoContent, video_explainer: videoContent, video_demo: videoContent, video_tutorial: tutorialContent, video_technical: technicalContent,
 } as const satisfies Record<FormatId, z.ZodType>;
 
 export interface Brief { subject: string; why: string; audience: string; angle: string; about?: string; clips: string[]; source: { title: string; url: string; summary: string; from: string } | null; pages?: number; posts?: number; /** Why an earlier version of this piece was refused, when it is being written again. */ redo?: string;
@@ -213,7 +215,8 @@ export interface Brief { subject: string; why: string; audience: string; angle: 
 interface Clip { id: string; shows: string; wide: boolean; /** A screen recording's own log of actions, when it has one. */ log?: DemoLog | null }
 
 /** The shape a model is held to for one piece, and how to describe it in the prompt. */
-export function contentShape(format: FormatId, brief: Brief, clips: Clip[]): { schema: object; shape: string; maxTokens: number } {
+export function contentShape(format: FormatId, brief: Brief, clips: Clip[], tech?: { measured: string[]; registry: string[]; sources: Array<{ title: string; url: string }> }): { schema: object; shape: string; maxTokens: number } {
+  if (format === "video_technical") return technicalShape(tech ?? { measured: [], registry: [], sources: [] });
   // Short fields carry their limit in the grammar, so a model cannot write a line that will not fit and lose the whole answer for it.
   // (Only short ones: the model server turns a limit into one nested rule per character, and a limit of a few hundred makes a grammar it cannot read.)
   const cap = (n: number) => (n <= 160 ? { type: "string", minLength: 1, maxLength: n } : str), hashtags = list(cap(40), 0, 6);
@@ -259,6 +262,7 @@ export function pieceOf(format: FormatId, content: unknown): Pick<QcInput, "text
   if (format === "thumbnail") { const x = c as z.infer<typeof CONTENT.thumbnail>; return { ...none, text: `${x.headline}\n${x.sub}`, opening: x.headline, cta: "", hashtags: [] }; }
   if (format === "carousel" || format === "pdf_carousel") { const x = c as z.infer<typeof carouselContent>; return { ...none, text: [x.cover.heading, x.cover.sub, ...x.pages.flatMap((p) => [p.heading, p.text, ...p.items]), x.closing.heading, x.closing.text, x.closing.action, x.caption].join("\n"), opening: x.cover.heading, cta: x.closing.action, hashtags: x.hashtags, caption: x.caption, title: `${x.title} ${x.cover.heading}`, bodyPages: x.pages.length, scenes: x.pages.map((p) => p.visual) }; }
   if (format === "video_tutorial") { const tt = tutorialText(c as Tutorial); return { ...none, ...tt, hashtags: (c as Tutorial).hashtags, title: (c as Tutorial).title }; }
+  if (format === "video_technical") { const x = c as Technical, tt = technicalText(x); return { ...none, text: tt.text, opening: tt.opening, scenes: tt.scenes, cta: "", hashtags: x.hashtags, title: x.title, caption: x.caption }; }
   const x = c as z.infer<typeof videoContent>;
   return { text: [x.hook.say, ...x.body.flatMap((b) => [b.say, ...(b.labels ?? [])]), x.end.say, x.end.line, x.end.button, x.caption].join("\n"), opening: x.hook.say, cta: `${x.end.line} ${x.end.button}`, hashtags: x.hashtags, caption: x.caption, scenes: [x.hook.beat, ...x.body.map((b) => b.beat)], footage: [x.hook.clip, ...x.body.map((b) => b.clip)].filter((v): v is string => Boolean(v) && v !== "none") };
 }
@@ -299,7 +303,9 @@ async function world(c: Campaign & { brand: Brand }) {
   const rejected = (await prisma.brainMemory.findMany({ where: { brandId: c.brandId, kind: "rejected" }, orderBy: { createdAt: "desc" }, take: 40 })).map((m) => ({ reason: m.text, text: String((m.data as { text?: string }).text ?? "") }));
   const legal = (await prisma.knowledgeItem.findMany({ where: { brandId: c.brandId, category: "legal", status: "approved" }, orderBy: { updatedAt: "desc" }, take: 30 })).flatMap((k) => { const r = legalClaimSchema.safeParse(k.data); return r.success ? [r.data] : []; });
   const lessons = (await prisma.campaignItem.findMany({ where: { brandId: c.brandId, format: "video_tutorial", campaign: { createdAt: { lt: c.createdAt } } }, orderBy: { createdAt: "desc" }, take: 30 })).flatMap((i) => { const b = i.brief as unknown as Brief, t = i.content as unknown as Tutorial | null; return t && b.edu && b.editionOf === undefined ? [{ series: b.edu.series, title: t.title, next: t.closing?.next ?? "" }] : []; });
-  return { a, legal, lessons, clips: clips.map((x) => { const log = x.steps ? demoLogSchema.safeParse(x.steps) : null; return { id: x.id, shows: x.shows, wide: (x.width ?? 0) > (x.height ?? 0), log: log?.success ? log.data : null }; }), mem, research, facts: f, routes, history, rejected, footage };
+  const tf = await prisma.techFact.findMany({ where: { brandId: c.brandId, supersededAt: null, kind: { in: ["own_test", "registry"] } }, orderBy: { observedAt: "desc" }, take: 60 });
+  const tech = { measured: tf.filter((f) => f.kind === "own_test").map((f) => f.statement).slice(0, 14), registry: tf.filter((f) => f.kind === "registry").map((f) => f.statement).slice(0, 12) };
+  return { a, tech, legal, lessons, clips: clips.map((x) => { const log = x.steps ? demoLogSchema.safeParse(x.steps) : null; return { id: x.id, shows: x.shows, wide: (x.width ?? 0) > (x.height ?? 0), log: log?.success ? log.data : null }; }), mem, research, facts: f, routes, history, rejected, footage };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -486,7 +492,7 @@ const TEACHER = [
 ].join("\n");
 function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
   const agent = AGENTS[item.platform as AgentPlatform], format = item.format as FormatId, brief = item.brief as unknown as Brief, o = OBJECTIVES[(item.objective ?? agent.objective) as ObjectiveId], lang = item.language as "it" | "en";
-  const { schema, shape, maxTokens } = contentShape(format, brief, w.clips), T = TREATMENTS[format];
+  const { schema, shape, maxTokens } = contentShape(format, brief, w.clips, { ...w.tech, sources: [...(brief.sources ?? []).map((x) => ({ title: x.title, url: x.url })), ...(brief.source ? [{ title: brief.source.title, url: brief.source.url }] : [])] }), T = TREATMENTS[format];
   const tutorialLog = format === "video_tutorial" ? w.clips.find((x) => brief.clips.includes(x.id) && x.log)?.log ?? null : null;
   const law = w.legal.length && (LEGAL_TOPIC.test(`${brief.subject} ${brief.about ?? ""} ${brief.edu?.series ?? ""} ${item.pillar ?? ""}`)) ? w.legal : [];
   const mix = item.platform === "linkedin" && item.objective === "leads" ? Object.entries(w.a.objectives.linkedin?.mix ?? LEADS_MIX).map(([k, v]) => `${v}% ${k}`).join(", ") : "";
@@ -551,7 +557,9 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
     if (cfg.fromInstruction && !cfg.lineup) {
       const first = await ask(c, await modelFor("strategy", a, c.brandId), "lineup", lineupRequest(c.instruction)); if (first === null) return { waiting: "lineup" };
       const lineup = readLineup(parseJson(first), c.instruction);
-      const slots = lineup.pieces.map((p) => ({ platform: p.platform, kind: p.kind, language: lineup.languages[0]!, ...(p.about ? { about: p.about } : {}) }));
+      // "technical video" in the instruction fixes the format: diagrams from the catalogue, not animated words (Update 011).
+      const technical = /\btechnical video\b/i.test(c.instruction);
+      const slots = lineup.pieces.map((p) => ({ platform: p.platform, kind: p.kind, language: lineup.languages[0]!, ...(p.about ? { about: p.about } : {}), ...(technical && p.kind === "video" && AGENTS[p.platform].formats.includes("video_technical") ? { format: "video_technical" as FormatId } : {}) }));
       await prisma.campaign.update({ where: { id: c.id }, data: { config: J({ ...cfg, autopilot: { ...a, slots, languages: lineup.languages }, lineup }) } });
       await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:lineup-read`, brandId: c.brandId, maxAttempts: 2 });   // not ":lineup": that key belongs to the job that delivered the answer
       return { lineup: slots.length, languages: lineup.languages };
@@ -658,6 +666,8 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
         const p = pieceOf(item.format as FormatId, content);
         const concept = brief.editionOf ?? item.index, others = c.items.filter((o) => o.id !== item.id && o.content && ((o.brief as unknown as Brief).editionOf ?? o.index) !== concept).map(fingerprint);
         const base = reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources: tutorial ? `${sources}\n${stepsBrief(log!)}` : sources, recordings, ...p }, { facts: w.facts, excluded: a.excluded, history: [...others, ...w.history], rejected: w.rejected });
+        // Update 011 §7: a technical piece says how it knows, never shows a figure as ours unless it is on file as ours, and names no universal winner.
+        if (item.format === "video_technical") { const tc = technicalChecks(content as Technical, { measured: w.tech.measured.join("\n"), sources: [...(brief.sources ?? []).map((x) => ({ title: x.title, url: x.url })), ...(brief.source ? [{ title: brief.source.title, url: brief.source.url }] : [])] }); base.checks.push(...tc.map((k) => ({ name: k.name, level: "critical" as const, ok: k.ok, detail: k.note }))); if (tc.some((k) => !k.ok)) base.ok = false; }
         if (cut.length) base.checks.push({ name: "Unsupported sentences removed", level: "advice", ok: true, detail: `Taken out by rule, because the recording does not show it or nobody can promise it: ${cut.map((x) => `“${x.slice(0, 120)}”`).join(" ")}` });
         return { content, qc: lessonChecks(base, { text: p.text, legal: w.legal, tutorial: tutorial ? { script: content as Tutorial, log: log!, lesson: brief.edu ?? null, sources: brief.sources ?? [], language: item.language as "it" | "en", writer: `${writer.provider}: ${writer.model}`, reviewer, reviewerExpected: secondReader } : null }) };
       };
@@ -718,6 +728,18 @@ async function produce(c: Campaign & { brand: Brand }, item: CampaignItem, conte
       await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "producing", projectId: p.id } }); return "producing";
     } catch (e) {
       if (!(e instanceof AppError) && !(e instanceof Error && /recording/.test(e.message))) throw e;
+      await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "held", error: `The video could not be started: ${(e as Error).message}`.slice(0, 500) } }); return "held";
+    }
+  }
+  if (format === "video_technical") {
+    const b = item.brief as unknown as Brief;
+    try {
+      const board = technicalBoard(content as Technical, { language: item.language as "en" | "it", series: b.edu?.series ?? null, brandUrl: c.brand.websiteUrl, angle: b.angle, keywords: wordStems(b.subject).slice(0, 6) });
+      const { createVideoProject } = await import("./studio");
+      const p = await createVideoProject(c.createdById, { brandId: c.brandId, prompt: `${b.subject} @language:${item.language === "it" ? "italian" : "english"} @variants:1 @platform:${item.platform === "youtube" ? "youtube" : item.platform}`, storyboard: JSON.stringify(board), engine: "footage", mode: "local", discover: false }, { queued: true });
+      await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "producing", projectId: p.id } }); return "producing";
+    } catch (e) {
+      if (!(e instanceof AppError) && !(e instanceof z.ZodError)) throw e;
       await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "held", error: `The video could not be started: ${(e as Error).message}`.slice(0, 500) } }); return "held";
     }
   }
