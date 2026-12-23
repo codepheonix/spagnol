@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased — `feature/ai-content-growth-engine`
+- **Update 008, one instruction instead of a weekly line-up**: "Make only what this instruction asks for" on
+  Autopilot. The model reads which pieces and languages are asked for; subjects come from the research.
+- **Language editions**: every concept is written once per language, the second as its own edition with the
+  same facts. English narration voices.
+- **Production router**: how each video is made is chosen per piece and written on it with the alternatives;
+  Economy, Balanced, Premium, Custom.
+- **Video understanding**: demonstration sequence, composition, spoken structure, requests to the viewer and
+  the ending are measured and shown; measurements reach the planner.
+- **Cloud models**: keys on the Autopilot screen (test and save), daily and per-piece limits, real spending by job.
+- **Run record**: every question, answer, check, render, cost and action by a person, as a download.
+- **Quality control**: a text that shows a recording may not credit an AI with what is seen; the same rule
+  at planning time.
+- **Blender**: a product that changes on camera (`transform.py`).
 - **Updates 004 and 005, the AI Brain**: one instruction plans a whole week. New screens: AI Brain (knowledge,
   memory, research, agents, what can be published), Autopilot (settings, the week, each piece with its checks,
   approve or reject with a reason), Objectives and leads.

@@ -82,3 +82,8 @@ The points that need the owner's attention:
 | llama-cpp-python 0.3.38 | MIT | Runs the measured models | Test tool only, as in Update 003. |
 | The chair in the 3D scenes | Original work of this project | Demonstration product | No third-party model, texture or photograph: geometry and cloth pattern are generated in code. |
 
+
+## Update 008 (23 Dec 2026)
+No new component was installed. The video analyser uses more of what was already listed (OpenCV for edges
+and colour clustering, Tesseract for text on screen, faster-whisper for speech). Blender (`bpy`, GPL) is still
+used only as a separate program that renders pictures; none of its code is in the application.

@@ -167,3 +167,23 @@ Nothing deployed, no hosted database changed, nothing published, nothing spent, 
 | Learning from analytics | **As in Update 005** | Nothing new until accounts publish. |
 | Hermes Agent tutorial | **Not shown** | Hermes ran but made no tool call with the local models. The tutorial uses a verified small agent instead and says so. |
 
+
+## Update 008 — autonomous creative intelligence and scalable video production (23 Dec 2026)
+
+Directive: `docs/directives/UPDATE-008.md`. Evidence: `docs/test-evidence/2026-12-23-update-008.md`.
+Readiness by area: `docs/audit/update-008-product-readiness.md`.
+
+| Part of the directive | State | What is true today |
+|---|---|---|
+| 1. Sofa preview | PARTIAL | A 10-second preview exists: finish sweep, leather close-up, layout change, legs and cushions, evening room. Small and soft; the sofa is cropped in some upright shots. No final render, nothing rented or bought. |
+| 2. Scalable methods | IMPLEMENTED | Blender is kept as one method among ten. The app chooses per piece. |
+| 3. Production router | IMPLEMENTED, in use | Ten methods with state, quality, time, cost, needs and alternatives; Economy, Balanced, Premium, Custom. The choice is recorded on each video. Only motion graphics and own footage have produced campaign videos. |
+| 4. Renderer optimisation | MEASURED (CPU only) | Samples, denoising, adaptive sampling, threads, two processes at once and resolution were timed on one scene. Eevee and graphics-card workers could not be measured on this machine. |
+| 5. Autonomous AI Brain | VERIFIED END TO END with a small local model | One instruction, no script by a person: read, research, plan, write EN and IT, check, render, present. First pass: 2 of 8 pieces passed; after one "Write again": 6 of 8 written pieces passed, 5 of 8 are ready (one video failed its listening check). The Instagram Reel was refused twice by the factual check. |
+| 6. Video understanding | VERIFIED END TO END on own files | Twelve kinds of measurement on uploaded files. No picture-reading model, no cloud video service, no other people's files. |
+| 7. Cloud AI configuration | IMPLEMENTED, tested with stand-ins | Keys, test, model per job, monthly, daily and per-piece limits, estimates, real spending, fallback switch. No real key was ever entered. |
+| 8. Outstanding Update 007 work | PARTIAL | TikTok, YouTube and LinkedIn pieces now come from the autonomous path, in two languages, with quality control and a diversity report. Their look is the plain motion-graphics template: the improvements the Founder asked for (real apps on screen, animated charts from measurements) are not produced by the autonomous path yet. More product categories: not started. |
+| 9. Acceptance test | DONE, with the limits above | Package delivered. |
+| 10. Readiness report | DONE | Implementation 58%, real-world verification 21% (plain averages of 14 areas). |
+
+Not done: publishing, deployment, any spending, any change to `main`, hosted databases or Business OS.

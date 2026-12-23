@@ -3,7 +3,7 @@ import { chooseMethod, METHOD_IDS, proposals, type Available } from "./productio
 import { describeAnalysis, footageBrief } from "./understanding.js";
 import { allowed } from "./routing.js";
 import { reviewPiece } from "./qc.js";
-import { allot, autopilotSchema, readLineup } from "./campaign.js";
+import { allot, autopilotSchema, judgePlan, readLineup } from "./campaign.js";
 
 const NONE: Available = { clips: 0, stockKey: false, generators: [], limitUsd: 0, model3d: false, gpuWorker: false };
 
@@ -103,5 +103,15 @@ describe("who made what a recording shows", () => {
     expect(piece("This sofa changes from fabric to leather while you watch. We modelled it in Blender.", sofa)!.ok).toBe(true);
     expect(piece("Watch an AI agent build the answer step by step.", "screen recording of an AI agent reading a file")!.ok).toBe(true);
     expect(piece("An AI designs your sofa.")).toBeUndefined();
+  });
+});
+
+describe("planning around a recording", () => {
+  it("refuses a subject that credits an AI with what the recording shows, and accepts one that describes it", () => {
+    const a = autopilotSchema.parse({ pillars: ["Interactive 3D configurators"], slots: [{ platform: "instagram", kind: "video" }] });
+    const slots = allot(a, [{ id: "new", shows: "our own 3D render of a modular sofa being configured. A Blender preview", wide: false }], [], []);
+    const plan = (subject: string, angle: string) => judgePlan({ items: [{ format: "video_demo", pillar: "Interactive 3D configurators", subject, why: "It shows what a configurator does.", audience: "Furniture makers", angle, source: 0, clips: [] }] }, a, slots);
+    expect([...plan("An AI agent builds your 3D sofa here", "Shows the workflow.").bad.values()].join(" ")).toMatch(/says an AI or an agent makes what the recording shows/);
+    expect([...plan("A modular sofa that changes cover and shape on screen", "Follow one sofa through four changes.").bad.values()].join(" ")).not.toMatch(/AI or an agent/);
   });
 });

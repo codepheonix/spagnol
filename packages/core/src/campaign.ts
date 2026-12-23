@@ -25,7 +25,7 @@ import { completeRouted, routeFor, type Routed } from "./routing";
 import { runDiscovery, KIND_LABEL, type Figure, type Kind } from "./discovery";
 import { chooseMethod, productionSchema, type Available } from "./production";
 import { footageBrief, footageNotes } from "./understanding";
-import { backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
+import { AI_MADE, AI_WORD, backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
 import { diversityReport, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
 
 const J = (v: unknown) => v as Prisma.InputJsonValue;
@@ -277,7 +277,7 @@ export function formatsFor(platform: AgentPlatform, clips: Clip[], fixed?: Forma
   return { formats: stand, note: fixed === "video_transformation" ? NO_PAIR : `"${FORMATS[fixed].label}" cannot be made with what the library has, so another format was chosen.` };
 }
 
-export interface SlotPlan { formats: FormatId[]; note: string | null; pillars: string[]; clips: string[]; sources: number[] }
+export interface SlotPlan { formats: FormatId[]; note: string | null; pillars: string[]; clips: string[]; sources: number[]; /** What the slot's recordings show, in the owner's words. */ shows?: string }
 /**
  * Gives every slot its own recordings, and the pillars and research that fit it, before the model is asked. The model
  * chooses inside its slot. Matching is by shared wording; ties follow rotation (pillars used least recently come first).
@@ -306,7 +306,7 @@ export function allot(a: Autopilot, clips: Clip[], research: Array<{ subject: st
     // The owner asked for a kind this platform's own formats cannot be made in today (its videos need recordings): another format of that kind is used, and the piece says so.
     const spare = s.kind && !ofKind.length ? FORMAT_IDS.filter((x) => FORMATS[x].built && FORMATS[x].kind === s.kind && (TREATMENTS[x]?.minClips ?? 0) <= got.length && x !== "video_transformation") : [];
     const f = ofKind.length ? { ...f0, formats: ofKind } : spare.length ? { formats: spare, note: `${AGENTS[s.platform].label.replace(" agent", "")}'s own ${s.kind} formats need recordings that fit, and none was free for this piece, so "${FORMATS[spare[0]!].label}" was used instead.` } : f0;
-    return { ...f, pillars: pil[i]!, clips: f.formats.some((x) => (TREATMENTS[x]?.minClips ?? 0) > 0) ? mine[i]! : [], sources: research.map((r, k) => (r.subject && pil[i]!.includes(r.subject) ? k + 1 : 0)).filter(Boolean).slice(0, 3) };
+    return { ...f, pillars: pil[i]!, shows: got.map((c) => c.shows).join("\n") || undefined, clips: f.formats.some((x) => (TREATMENTS[x]?.minClips ?? 0) > 0) ? mine[i]! : [], sources: research.map((r, k) => (r.subject && pil[i]!.includes(r.subject) ? k + 1 : 0)).filter(Boolean).slice(0, 3) };
   });
 }
 
@@ -409,6 +409,8 @@ export function judgePlan(raw: unknown, a: Autopilot, slots: SlotPlan[], facts?:
     // Recordings come from the slot, never from the answer; a source outside the slot, or one already used, is dropped.
     const need = TREATMENTS[it.format]?.minClips ?? 0; it.clips = need > 0 ? slot.clips.slice(0, 3) : [];
     if (it.clips.length < need) bad.push(i, `Piece ${i + 1}: a ${it.format} needs at least ${need} recording(s) and this slot has ${it.clips.length}. Choose another format for it.`);
+    // A piece built on a recording may not be planned around an AI making what the recording shows, unless its description says so.
+    if (it.clips.length && slot.shows && !AI_WORD.test(slot.shows) && AI_MADE.test(`${it.subject}. ${it.angle}`)) bad.push(i, `Piece ${i + 1}: its subject or idea says an AI or an agent makes what the recording shows, and the recording's description does not say that. Plan it around what the recording really shows.`);
     if (!slot.sources.includes(it.source) || seen.has(it.source)) it.source = 0; else seen.add(it.source);
     const ex = a.excluded.find((e) => { const k = wordStems(e), s = new Set(wordStems(it.subject)); return k.length > 0 && k.every((x) => s.has(x)); });
     if (ex) bad.push(i, `Piece ${i + 1}: its subject is about "${ex}", which is excluded.`);
@@ -827,14 +829,17 @@ export async function weeklyCampaignJob(brandId: string) {
  */
 export async function campaignHistory(userId: string, id: string) {
   const c = await getCampaign(userId, id), answers = c.answers as unknown as Answers, cfg = c.config as unknown as { fromInstruction?: boolean; lineup?: Lineup; autopilot: Autopilot };
+  const projects = c.items.flatMap((i) => (i.projectId ? [i.projectId] : [])), variants = await prisma.videoVariant.findMany({ where: { projectId: { in: projects } }, select: { id: true, projectId: true, status: true, qc: true, error: true } });
   const [jobs, usage, people, videos] = await Promise.all([
-    prisma.creativeJob.findMany({ where: { campaignId: c.id }, orderBy: { createdAt: "asc" } }),
+    prisma.creativeJob.findMany({ where: { OR: [{ campaignId: c.id }, { variantId: { in: variants.map((v) => v.id) } }] }, orderBy: { createdAt: "asc" } }),
     prisma.aiUsage.findMany({ where: { brandId: c.brandId, ref: c.id }, orderBy: { createdAt: "asc" } }),
     prisma.auditLog.findMany({ where: { brandId: c.brandId, action: { startsWith: "campaign." }, createdAt: { gte: c.createdAt } }, orderBy: { createdAt: "asc" } }),
     prisma.videoProject.findMany({ where: { id: { in: c.items.flatMap((i) => (i.projectId ? [i.projectId] : [])) } }, select: { id: true, status: true, createdAt: true, updatedAt: true } }),
   ]);
-  const asked = new Map(jobs.filter((j) => j.kind === "write").map((j) => [(j.payload as { step?: string }).step ?? "", j]));
-  const steps = Object.entries(answers).map(([step, a]) => { const j = asked.get(step), p = (j?.payload ?? {}) as { system?: string; user?: string; maxTokens?: number };
+  // A piece written again keeps its earlier answers as "item1.v1", "item1.v2": the first job for "item1" asked for v1, and so on; the last one asked for the current answer.
+  const asked = new Map<string, typeof jobs>(); for (const j of jobs.filter((x) => x.kind === "write" && x.status === "succeeded")) { const k = (j.payload as { step?: string }).step ?? ""; asked.set(k, [...(asked.get(k) ?? []), j]); }
+  const jobFor = (step: string) => { const m = /^(item\d+)\.v(\d+)(\.fix)?$/.exec(step); if (m) return asked.get(`${m[1]}${m[3] ?? ""}`)?.[Number(m[2]) - 1]; const all = asked.get(step); return all?.[all.length - 1]; };
+  const steps = Object.entries(answers).map(([step, a]) => { const j = jobFor(step), p = (j?.payload ?? {}) as { system?: string; user?: string; maxTokens?: number };
     return { step, by: a.model, at: a.at, seconds: a.ms != null ? Math.round(a.ms / 1000) : null, asked: j ? { system: p.system ?? "", user: p.user ?? "", maxTokens: p.maxTokens ?? null, queuedAt: j.createdAt, startedAt: j.startedAt, finishedAt: j.finishedAt, attempts: j.attempts } : null, answer: a.text }; })
     .sort((x, y) => x.at.localeCompare(y.at));
   const mine = people.filter((p) => p.targetId === c.id || c.items.some((i) => i.id === p.targetId) || (p.details as { campaignId?: string }).campaignId === c.id);
@@ -842,7 +847,7 @@ export async function campaignHistory(userId: string, id: string) {
     instruction: c.instruction, startedBy: c.trigger, fromInstructionOnly: Boolean(cfg.fromInstruction), status: c.status, startedAt: c.createdAt, finishedAt: c.finishedAt, model: `${c.aiProvider}: ${c.aiModel}`,
     piecesReadFromInstruction: cfg.lineup ?? null, plan: c.plan, diversity: c.diversity, steps,
     pieces: c.items.map((i) => ({ number: i.index + 1, platform: i.platform, format: i.format, language: i.language, status: i.status, attempts: i.attempts, writtenBy: i.aiModel, brief: i.brief, content: i.content, checks: i.qc, rejectReason: i.rejectReason, scheduledFor: i.scheduledFor, decidedAt: i.decidedAt, error: i.error, videoProjectId: i.projectId, mediaIds: i.mediaIds })),
-    production: jobs.filter((j) => j.kind !== "write").map((j) => ({ kind: j.kind, item: j.itemId, project: j.projectId, status: j.status, queuedAt: j.createdAt, startedAt: j.startedAt, finishedAt: j.finishedAt, seconds: j.startedAt && j.finishedAt ? Math.round((j.finishedAt.getTime() - j.startedAt.getTime()) / 1000) : null, error: j.error })),
+    production: jobs.filter((j) => j.kind !== "write").map((j) => ({ kind: j.kind, piece: (c.items.find((i) => i.id === j.itemId || (i.projectId && i.projectId === variants.find((v) => v.id === j.variantId)?.projectId))?.index ?? -1) + 1 || null, technicalChecks: variants.find((v) => v.id === j.variantId)?.qc ?? null, status: j.status, queuedAt: j.createdAt, startedAt: j.startedAt, finishedAt: j.finishedAt, seconds: j.startedAt && j.finishedAt ? Math.round((j.finishedAt.getTime() - j.startedAt.getTime()) / 1000) : null, error: j.error })),
     videos,
     spending: { totalUsd: usage.reduce((t, u) => t + (u.costUsd ?? 0), 0), answersPaidFor: usage.length, rows: usage.map((u) => ({ at: u.createdAt, job: u.role, provider: u.provider, model: u.model, costUsd: u.costUsd, basis: u.basis })) },
     actionsByPeople: mine.map((p) => ({ at: p.createdAt, action: p.action, target: p.targetId, details: p.details })),

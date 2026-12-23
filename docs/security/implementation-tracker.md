@@ -155,3 +155,11 @@ security architecture diagrams.
 - The render worker's container runs as a non-root user and opens no port. Written, not built.
 - Not tested: the key route in a browser; the container.
 
+
+## Update 008 (23 Dec 2026)
+- No new table and no migration. The daily and per-piece spending limits are checked in the same place as the monthly one, before a paid model is asked; tested with rules, never against a paid provider.
+- The Autopilot screen can now store, replace and remove a provider key. It calls the existing route (recent password needed; the key is checked with the provider, stored encrypted, never returned). The field is a password field and the page keeps the key only until the request is sent. Seen in a browser with no key entered; not tested with a real key.
+- `GET /api/campaigns/:id/history` returns a campaign's full record to its owner only (another owner gets "not found"; tested). It contains the questions put to the model, which include approved business knowledge, so it is an owner-only download and is not cached.
+- `GET /api/brain/routes` now also returns what was spent by job and the list of production methods. No key and no provider secret is in it.
+- A text that shows a recording may not credit an AI with what is seen ("Who made what is shown"): a factual rule added after the acceptance run showed the gap. Tested.
+- Not tested: the key form with a real key; the history download in a browser other than by its link.

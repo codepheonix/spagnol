@@ -66,7 +66,7 @@ test("Autopilot: saves a week, refuses to start without a model it may use, and 
   await page.getByRole("button", { name: "Add a piece" }).click();
   await page.locator("#ap-excl").fill("old websites\nlost customers");
   await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator("#ap-excl")).toHaveValue("old websites\nlost customers");
 
