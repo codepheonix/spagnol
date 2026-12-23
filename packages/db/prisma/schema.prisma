@@ -180,6 +180,7 @@ model Brand {
   performanceReviews PerformanceReview[]
   publishingPolicies PublishingPolicy[]
   editorialRuns EditorialRun[]
+  modelExperiments ModelExperiment[]
   campaigns        Campaign[]
   campaignItems    CampaignItem[]
   leads            Lead[]
@@ -1480,6 +1481,9 @@ model EditorialBrief {
   campaignId    String?
   /// The editorial day on which production was started (for the daily limit).
   producedDay String?
+  /// The subject in the director's words, and what the research step did: where it looked, what it added, where sources differ.
+  subject     String?
+  research    Json?
   /// The editorial day (YYYY-MM-DD, Europe/Rome) on which the director proposed it.
   dayKey        String
   simulated     Boolean   @default(false)
@@ -1573,4 +1577,22 @@ model EditorialRun {
 
   @@unique([brandId, kind, dayKey])
   @@index([brandId, createdAt])
+}
+
+/// One model on one machine doing one task, with everything needed to repeat it (Update 010 §6). The record is kept whole, raw runs included.
+model ModelExperiment {
+  id         String   @id @default(cuid())
+  brandId    String
+  brand      Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  key        String
+  model      String
+  task       String
+  /// own_test | published
+  source     String
+  measuredAt DateTime
+  record     Json
+  createdAt  DateTime @default(now())
+
+  @@unique([brandId, key])
+  @@index([brandId, task])
 }

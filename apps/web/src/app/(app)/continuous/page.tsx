@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { FORMS, PUBLISH_MODES, ALWAYS_HUMAN, autopilotOf, clockNow, continuousOf, discoveryHistory, editorialBoard, getSetting, knowledgeBoard, lastRehearsal, performanceRows, policyBoard, providerBoard } from "@sm/core";
+import { FORMS, PUBLISH_MODES, ALWAYS_HUMAN, autopilotOf, clockNow, comparisonBoard, continuousOf, discoveryHistory, editorialBoard, getSetting, knowledgeBoard, lastRehearsal, performanceRows, policyBoard, providerBoard } from "@sm/core";
 import { requireBrand, requireUser } from "@/lib/auth";
-import { ContinuousSettings, MissionForm, PolicyForm, ProduceBrief, ProviderKey, Rehearse, RunDay, RunProvider, TestClock } from "@/components/Continuous";
+import { AddExperiments, ContinuousSettings, MissionForm, PolicyForm, ProduceBrief, ProviderKey, Rehearse, RunDay, RunProvider, TestClock } from "@/components/Continuous";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Continuous channel" };
@@ -14,8 +14,8 @@ const ACTION: Record<string, [string, string]> = { schedule: ["Would be schedule
 export default async function ContinuousPage() {
   const user = await requireUser(), brand = await requireBrand(user), c = continuousOf(brand), a = autopilotOf(brand), clock = await clockNow();
   const zone = c.calendar.zone, when = (d: Date | string | null) => (d ? new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(d)) : "—");
-  const [providers, history, board, subjects, policies, env, rehearsal, reviews] = await Promise.all([providerBoard(brand.id), discoveryHistory(brand.id, 40), editorialBoard(brand.id, clock.now), knowledgeBoard(brand.id), policyBoard(user.id, brand.id), getSetting<string>("env.name"),
-    lastRehearsal(brand.id), performanceRows(brand.id)]);
+  const [providers, history, board, subjects, policies, env, rehearsal, reviews, comparisons] = await Promise.all([providerBoard(brand.id), discoveryHistory(brand.id, 40), editorialBoard(brand.id, clock.now), knowledgeBoard(brand.id), policyBoard(user.id, brand.id), getSetting<string>("env.name"),
+    lastRehearsal(brand.id), performanceRows(brand.id), comparisonBoard(brand.id)]);
   const testInstall = Boolean(env) && env !== "production", days = board.runs.filter((r) => r.kind === "daily"), weeks = board.runs.filter((r) => r.kind === "weekly"), withFacts = subjects.filter((s) => s.facts.length);
   const byDay = new Map<string, typeof board.entries>(); for (const e of board.entries) { const k = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(e.at); byDay.set(k, [...(byDay.get(k) ?? []), e]); }
   const reh = rehearsal?.report as { rows?: Array<Record<string, string | null>> } | undefined, b = board.buffers;
@@ -129,6 +129,22 @@ export default async function ContinuousPage() {
         {withFacts.map((s) => (<details key={s.id} style={{ borderTop: "1px solid var(--line)", padding: "8px 0" }}><summary><b>{s.name}</b> <span className="small muted">{s.kind.replace("_", " ")}, checked {when(s.lastCheckedAt)}</span></summary>
           <ul className="small">{s.facts.map((f) => <li key={f.sourceUrl + f.statement}>{f.statement} <span className="muted">— {FACT[f.kind] ?? f.kind}, <a href={f.sourceUrl} target="_blank" rel="noreferrer">{f.sourceTitle}</a>, read {when(f.observedAt)}</span></li>)}</ul></details>))}
         <p className="small muted">No fact on file yet: {subjects.filter((s) => !s.facts.length).map((s) => s.name).join(", ") || "—"}.</p>
+      </section>
+
+      <section className="card" id="experiments">
+        <h2 style={{ marginTop: 0 }}>Model comparisons</h2>
+        <p className="small muted" style={{ maxWidth: 760 }}>Only what was measured, with how it was measured. Figures are medians of the recorded runs; a figure nobody measured stays empty. No model is called the winner: one task on one machine does not show which is better in general.</p>
+        {comparisons.length === 0 && <p className="small">No experiment on file yet.</p>}
+        {comparisons.map((cmp) => (<div key={cmp.task} style={{ borderTop: "1px solid var(--line)", padding: "10px 0" }}>
+          <h3 style={{ margin: "0 0 4px" }}>{cmp.task} <span className={`badge ${cmp.comparable ? "ok" : "warn"}`}>{cmp.comparable ? "Same conditions" : "Conditions differ"}</span></h3>
+          <p className="small muted">Prompt: “{cmp.prompt.slice(0, 200)}”</p>
+          <div style={{ overflowX: "auto" }}><table>
+            <thead><tr><th>Model</th><th>File</th><th>Runs</th><th>Load</th><th>First word</th><th>Tokens a second</th><th>Peak memory</th><th>Tool calls</th><th>Correct</th><th>Measured</th><th>By</th></tr></thead>
+            <tbody>{cmp.rows.map((r) => { const n = (v: number | null, unit: string, d = 1) => (v === null ? "—" : `${v.toFixed(d)} ${unit}`); return (<tr key={r.model + r.version + r.measuredAt}><td>{r.model}</td><td className="small">{r.version}<div className="muted">{r.quantisation}{r.fileMb ? `, ${Math.round(r.fileMb)} MB` : ""}</div></td><td>{r.runs}</td><td>{n(r.loadSeconds, "s")}</td><td>{n(r.firstTokenSeconds, "s")}</td><td>{n(r.tokensPerSecond, "", 1)}</td><td>{n(r.peakMemoryMb, "MB", 0)}</td><td>{r.toolCalls === null ? "—" : r.toolCalls}</td><td>{r.correct ?? "—"}</td><td className="small">{r.measuredAt}</td><td className="small">{r.source === "own_test" ? "Our own test" : `Published: ${r.sourceTitle}`}</td></tr>); })}</tbody>
+          </table></div>
+          <ul className="small">{[...cmp.differences, ...cmp.cautions].map((d) => <li key={d}>{d}</li>)}</ul>
+        </div>))}
+        <details><summary>Add experiment records</summary><AddExperiments brandId={brand.id} /></details>
       </section>
 
       <section className="card" id="settings">

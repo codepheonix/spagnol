@@ -30,7 +30,7 @@ import { AI_MADE, AI_WORD, backedOnly, reviewPiece, unbacked, type Check, type Q
 import { diversityReport, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
 
 const J = (v: unknown) => v as Prisma.InputJsonValue;
-export const MODEL_ROLES = { research: "Research", trends: "Trend discovery", video_understanding: "Video understanding", strategy: "Strategic planning", creative: "Creative direction", writing: "Scriptwriting", image: "Image generation", video: "Video generation", voice: "Voice generation", translation: "Translation", italian_review: "Italian language review", qa: "Quality control" } as const;
+export const MODEL_ROLES = { research: "Research", trends: "Trend discovery", video_understanding: "Video understanding", strategy: "Strategic planning", creative: "Creative direction", writing: "Scriptwriting", image: "Image generation", video: "Video generation", voice: "Voice generation", translation: "Translation", italian_review: "Italian language review", qa: "Quality control", technical_analysis: "Technical analysis (advanced pieces and comparisons)", fact_check: "Fact checking (the second reader)" } as const;
 export type ModelRole = keyof typeof MODEL_ROLES;
 
 export const autopilotSchema = z.object({
@@ -616,7 +616,9 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
       return { planned: items.length };
     }
     // 3. One piece at a time: write, check, correct once, produce.
-    const writer = await modelFor("writing", a, c.brandId), waitingFor: string[] = [];
+    // Update 010: an advanced piece or a comparison is written by the model set for technical analysis, when the owner set one.
+    const deep = a.routes.technical_analysis ? await prisma.editorialBrief.findFirst({ where: { campaignId: c.id, OR: [{ level: "advanced" }, { form: "comparison" }] }, select: { id: true } }) : null;
+    const writer = await modelFor(deep ? "technical_analysis" : "writing", a, c.brandId), waitingFor: string[] = [];
     for (const item of c.items.filter((i) => i.status === "planned" || i.status === "writing")) {
       const brief = item.brief as unknown as Brief, first = brief.editionOf !== undefined ? c.items.find((o) => o.index === brief.editionOf) : undefined;
       if (first && !first.content && (first.status === "planned" || first.status === "writing")) continue;   // an edition is written after the piece it is an edition of
@@ -644,7 +646,7 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
       if (item.status === "planned") await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "writing" } });
       const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n"); const recordings = w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows).join("\n") || undefined;
       let reviewer: Parameters<typeof eduReview>[0]["reviewer"] = null;
-      const second = tutorial ? await modelFor("qa", a, c.brandId) : null, secondReader = Boolean(second && `${second.provider}: ${second.model}` !== `${writer.provider}: ${writer.model}`);
+      const second = tutorial ? await modelFor(a.routes.fact_check ? "fact_check" : "qa", a, c.brandId) : null, secondReader = Boolean(second && `${second.provider}: ${second.model}` !== `${writer.provider}: ${writer.model}`);
       const judge = (text: string) => {
         let content = (CONTENT[item.format as FormatId] as z.ZodType).parse(parseJson(text)) as unknown, cut: string[] = [];
         // A lesson's pictures are settled from the recording, and sentences the recording does not support are taken out by rule and listed.

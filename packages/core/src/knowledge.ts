@@ -130,7 +130,8 @@ export async function facts(brandId: string): Promise<Facts> {
     prohibited: of("prohibited").map((x) => x.title), contact: of("contact").flatMap((x) => x.body.split("\n")).filter(Boolean),
     // The accent comes first: the colour named so, else the most vivid one.
     colours: of("brand_colour").map((x) => ({ hex: (x.data as { hex?: string }).hex ?? "", named: /accent|primary|brand/i.test(x.title) && !/ink|text/i.test(x.title) })).filter((c) => c.hex).sort((a, b) => Number(b.named) - Number(a.named) || vivid(b.hex) - vivid(a.hex)).map((c) => c.hex),
-    text: k.map((x) => `${x.title}\n${x.body}`).join("\n"),
+    // Update 010: what discovery read from a registry or a release page counts as a stated fact with its source (dates, versions, licences).
+    text: [...k.map((x) => `${x.title}\n${x.body}`), ...(await prisma.techFact.findMany({ where: { brandId, supersededAt: null }, orderBy: { observedAt: "desc" }, take: 300, select: { statement: true } })).map((f) => f.statement)].join("\n"),
   };
 }
 /** The approved knowledge that bears on a subject, as lines a model can read. */
@@ -140,5 +141,8 @@ export async function knowledgeBrief(brandId: string, query: string, maxChars = 
   const ranked = k.map((x) => ({ x, s: (always.has(x.category) ? 1 : 0) + similarity(query, `${x.title} ${x.body}`) })).sort((a, b) => b.s - a.s);
   let out = "";
   for (const { x } of ranked) { const line = `[${x.category}] ${x.title}${x.category === "pricing" ? ` — ${(x.data as { price?: number }).price} ${(x.data as { currency?: string }).currency} ${(x.data as { unit?: string }).unit ?? ""}` : ""}: ${x.body.replace(/\s+/g, " ").slice(0, 300)}\n`; if (out.length + line.length > maxChars) break; out += line; }
-  return out || "(No approved knowledge yet.)";
+  // Facts the continuous channel keeps about the subject, each with the kind of source it comes from. Community reports are marked as such.
+  const tech = (await prisma.techFact.findMany({ where: { brandId, supersededAt: null }, orderBy: { observedAt: "desc" }, take: 200, include: { subject: { select: { name: true } } } })).map((f) => ({ f, s: similarity(query, `${f.subject.name} ${f.statement}`) })).filter((x) => x.s > 0.08).sort((a, b) => b.s - a.s).slice(0, 8);
+  let extra = ""; for (const { f } of tech) { const line = `[${f.kind === "community" ? "community report, not an established fact" : f.kind.replace("_", " ")}] ${f.statement} (source: ${f.sourceTitle}, read ${f.observedAt.toISOString().slice(0, 10)})\n`; if (extra.length + line.length > 900) break; extra += line; }
+  return (out || "(No approved knowledge yet.)") + extra;
 }

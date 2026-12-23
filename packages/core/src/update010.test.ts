@@ -11,6 +11,7 @@ const { prisma } = await import("@sm/db");
 const c = await import("./continuous.js");
 const e = await import("./editorial.js");
 const au = await import("./autonomy.js");
+const cmp = await import("./comparison.js");
 
 let dbOk = false;
 try { await prisma.$queryRaw`SELECT 1`; dbOk = true; } catch { dbOk = false; }
@@ -47,6 +48,21 @@ describe("what the director may propose", () => {
     expect(r.keep).toHaveLength(1); expect(r.keep[0]!.level).toBe("beginner"); expect(r.keep[0]!.sourcesFull[0]).toMatchObject({ kind: "registry" });
     expect(r.dropped.join(" ")).toMatch(/no discovered item/); expect(r.dropped.join(" ")).toMatch(/repeats/);
   });
+  it("a tutorial needs a recording that exists, once; a comparison needs measurements on file", () => {
+    const recs = [{ id: "rec1", shows: "Jan answering with the network cut" }];
+    const r = e.siftProposals({ briefs: [one({ title: "Check that your local assistant works offline", form: "tutorial", shows: "recording", recording: "A" }), one({ title: "Fine-tune a large model on a laptop", form: "tutorial", shows: "recording", recording: "B" }), one({ title: "A second lesson from the same recording", form: "tutorial", shows: "recording", recording: "A" }), one({ title: "Which small model is faster", form: "comparison", shows: "measured_comparison" })] }, ["beginner", "beginner", "beginner", "advanced"], material, [], { recordings: recs, measuredModels: [] });
+    expect(r.keep.map((k) => k.title)).toEqual(["Check that your local assistant works offline"]); expect(r.keep[0]!.recordingId).toBe("rec1");
+    expect(r.dropped.join(" ")).toMatch(/none exists that shows this/); expect(r.dropped.join(" ")).toMatch(/already serves another tutorial/); expect(r.dropped.join(" ")).toMatch(/measurements of the models it names/);
+    const ok = e.siftProposals({ briefs: [one({ title: "Qwen2.5 and Ministral on two CPU cores", subject: "Qwen2.5 Ministral", form: "comparison", shows: "measured_comparison" })] }, ["advanced"], material, [], { measuredModels: ["Qwen2.5 0.5B", "Ministral 3 8B"] });
+    expect(ok.keep).toHaveLength(1); expect(ok.keep[0]!.shows).toBe("measured_comparison");
+  });
+  it("keeps a series, an audience, a length and \"breaking\" only when they fit", () => {
+    const r = e.siftProposals({ briefs: [one({ title: "What Google published this week", series: "Hermes Weekly", audience: "enthusiasts", durationSec: 360, platform: "linkedin", breaking: true })] }, ["business"], material, [], { now: new Date("2026-12-23T12:00:00Z") });
+    const k = r.keep[0]!; expect(k.series).toBe(""); expect(k.audience).toBe("business"); expect(k.durationSec).toBe(60); expect(k.breaking).toBe(true); expect(k.notes.join(" ")).toMatch(/Hermes Weekly/);
+    expect(e.siftProposals({ briefs: [one({ breaking: true, sources: [2] })] }, ["beginner"], material, [], { now: new Date("2026-12-23T12:00:00Z") }).keep[0]!.breaking).toBe(false);   // only a community post behind it
+    expect(e.seriesFits("Chinese AI Models", "Fine-tuning Mistral")).toBe(false); expect(e.seriesFits("Chinese AI Models", "Qwen on a laptop")).toBe(true); expect(e.seriesFits("Local AI Academy", "anything")).toBe(true);
+    expect(e.clampDuration("business_post", "linkedin", 120)).toBe(0); expect(e.clampDuration("tutorial", "youtube", 20)).toBe(45); expect(e.clampDuration("explainer", "youtube", 2000)).toBe(900);
+  });
   it("does not let community posts alone count as research", () => {
     expect(e.verifyBrief([{ kind: "community" }, { kind: "community" }]).ok).toBe(false);
     expect(e.verifyBrief([{ kind: "registry" }]).ok).toBe(false);
@@ -58,7 +74,22 @@ describe("what the director may propose", () => {
   });
   it("words the instruction for the content engine from the brief", () => {
     const s = e.briefInstruction({ title: "KV cache explained", platform: "youtube", form: "explainer", level: "advanced", audience: "developers", why: "It decides memory use.", demonstrations: "A measured run.", series: "Local AI Academy", lessonNumber: 4, durationSec: 180 }, ["en", "it"]);
-    expect(s).toMatch(/YouTube video: KV cache explained/); expect(s).toMatch(/lesson 4/); expect(s).toMatch(/English and Italian editions/); expect(s).toMatch(/measured figures/);
+    expect(s).toMatch(/YouTube video: KV cache explained/); expect(s).toMatch(/lesson 4/); expect(s).toMatch(/English and Italian editions/); expect(s).toMatch(/measured figures/); expect(s.length).toBeLessThanOrEqual(600);
+  });
+});
+
+describe("comparing models on what was measured", () => {
+  const base = { version: "file.gguf", quantisation: "Q4_K_M", hardware: "2 CPU cores, 8 GB, no GPU", os: "Linux", backend: "llama-cpp-python 0.3", task: "Short explanation", taskKind: "generation_speed" as const, prompt: "Explain X.", contextTokens: 2048, sampling: { temperature: 0, seed: 7 }, tools: [], measuredAt: "2026-12-22T18:16:51.000Z", source: "own_test" as const };
+  it("gives medians with their conditions and never names a winner", () => {
+    const c = cmp.compareExperiments([cmp.experimentSchema.parse({ ...base, model: "Small", runs: [{ tokensPerSecond: 28 }, { tokensPerSecond: 30 }] }), cmp.experimentSchema.parse({ ...base, model: "Large", quantisation: "IQ4_XS", runs: [{ tokensPerSecond: 2.8 }, { tokensPerSecond: 2.5 }] })])[0]!;
+    expect(c.comparable).toBe(true); expect(c.rows.map((r) => r.tokensPerSecond)).toEqual([29, 2.65]); expect(c.rows[0]!.firstTokenSeconds).toBeNull();
+    expect(c.differences.join(" ")).toMatch(/quantisation differs/); expect(c.cautions.join(" ")).toMatch(/does not show which model is better/); expect(c.cautions.join(" ")).toMatch(/Fewer than three runs/);
+    expect(c.statements[0]).toMatch(/Small \(Q4_K_M\) wrote 29\.0 tokens a second on 2 CPU cores.*median of 2 runs, 2026-12-22/); expect([...c.statements, ...c.cautions].join(" ")).not.toMatch(/best|winner|beats|faster than/i);
+  });
+  it("says when the conditions differ, and refuses a published figure without its source", () => {
+    const c = cmp.compareExperiments([cmp.experimentSchema.parse({ ...base, model: "A", runs: [{ tokensPerSecond: 10 }] }), cmp.experimentSchema.parse({ ...base, model: "B", hardware: "A laptop with a GPU", runs: [{ tokensPerSecond: 90 }] })])[0]!;
+    expect(c.comparable).toBe(false); expect(c.cautions.join(" ")).toMatch(/not a like-for-like comparison/);
+    expect(cmp.experimentSchema.safeParse({ ...base, model: "C", source: "published", runs: [{ tokensPerSecond: 50 }] }).success).toBe(false);
   });
 });
 

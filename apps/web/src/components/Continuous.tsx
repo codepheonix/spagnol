@@ -90,6 +90,19 @@ export function RunDay({ brandId }: { brandId: string }) {
   </>);
 }
 
+export function AddExperiments({ brandId }: { brandId: string }) {
+  const { busy, err, done, act } = useAct<{ added: number; facts: number }>(), [text, setText] = useState("");
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void act(async () => { let list: unknown; try { list = JSON.parse(text); } catch { throw new Error("This is not valid JSON. Paste the records exactly as the measuring script wrote them."); } return api("/api/continuous/experiments", { method: "POST", json: { brandId, experiments: Array.isArray(list) ? list : [list] } }); }); }}>
+      <label htmlFor="exp-json">Experiment records (JSON)</label>
+      <textarea id="exp-json" rows={5} required value={text} onChange={(e) => setText(e.target.value)} placeholder='[{"model":"…","version":"…","quantisation":"…","hardware":"…","os":"…","backend":"…","task":"…","taskKind":"generation_speed","prompt":"…","runs":[{"tokensPerSecond":0}],"measuredAt":"2026-01-01T00:00:00Z","source":"own_test"}]' />
+      <button disabled={busy}>{busy ? "Checking…" : "Add the records"}</button>
+      {done && <span className="small" role="status"> {done.added} record{done.added === 1 ? "" : "s"} added.</span>}
+      <Err err={err} />
+    </form>
+  );
+}
+
 export function TestClock({ brandId, clock }: { brandId: string; clock: string | null }) {
   const { busy, err, act } = useAct();
   const go = (hours: number) => act(() => api("/api/continuous/clock", { method: "POST", json: { brandId, hours } }));

@@ -63,8 +63,10 @@ describe("daily and per-piece limits", () => {
 
 describe("reading the pieces an instruction asks for", () => {
   it("keeps each piece inside what its platform makes, and takes the languages from the owner's words", () => {
-    const l = readLineup({ pieces: [{ platform: "instagram", kind: "text", about: "one Reel" }, { platform: "youtube", kind: "", about: "a Short" }, { platform: "linkedin", kind: "text", about: "a commercial post" }, { platform: "tiktok", kind: "design", about: "a tutorial" }], languages: ["en"] }, "One Reel, one Short and one LinkedIn commercial post. Produce English and Italian editions.");
+    const l = readLineup({ pieces: [{ platform: "instagram", kind: "text", about: "one Reel" }, { platform: "youtube", kind: "", about: "a Short" }, { platform: "linkedin", kind: "text", about: "a commercial post" }, { platform: "tiktok", kind: "design", about: "a tutorial" }], languages: ["en"] }, "One Reel, one Short, one LinkedIn commercial post and one TikTok tutorial. Produce English and Italian editions.");
     expect(l.pieces.map((p) => [p.platform, p.kind])).toEqual([["instagram", "video"], ["youtube", "video"], ["linkedin", "text"], ["tiktok", "video"]]);
+    // Since Update 009 a piece the instruction did not ask for is not made: three are stated, the fourth is left out.
+    expect(readLineup({ pieces: [{ platform: "instagram", kind: "video", about: "one Reel" }, { platform: "youtube", kind: "video", about: "a Short" }, { platform: "linkedin", kind: "text", about: "a post" }, { platform: "tiktok", kind: "video", about: "an extra" }], languages: ["en"] }, "One Reel, one Short and one LinkedIn commercial post.").pieces).toHaveLength(3);
     expect(l.languages).toEqual(["en", "it"]);
     expect(readLineup({ pieces: [{ platform: "x", kind: "text", about: "" }], languages: ["it"] }, "A thread about local models.").languages).toEqual(["it"]);
     expect(() => readLineup({ pieces: [], languages: ["it"] }, "x")).toThrow();
