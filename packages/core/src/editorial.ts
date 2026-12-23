@@ -185,9 +185,18 @@ export function siftProposals(raw: unknown, levels: Level[], material: Material[
     const durationSec = clampDuration(b.form, b.platform, b.durationSec); if (durationSec !== b.durationSec && b.form !== "business_post") notes.push(`The length was set to ${durationSec} seconds (asked: ${b.durationSec}).`);
     // Breaking only when a firm source is at most two days old.
     const fresh = src.some((m) => m.date !== null && m.reliability !== "community" && now.getTime() - new Date(`${m.date}T00:00:00Z`).getTime() < 3 * day), breaking = b.breaking && fresh; if (b.breaking && !breaking) notes.push("Not treated as breaking news: no official source of the last two days stands behind it.");
-    seen.push(b.title); keep.push({ title: b.title, subject: b.subject, series, audience, platform: b.platform, form: b.form, durationSec, why: b.why, demonstrations: b.demonstrations, hook: b.hook, breaking, shows, recordingId, level, sourcesFull: src.map((m) => ({ title: m.title, url: m.url, kind: sourceKind(m) })), notes });
+    // A title may call itself breaking news only when the rule above agrees.
+    const title = breaking ? b.title : b.title.replace(/^\s*(breaking|urgent|ultima ora)\s*[:!–—-]\s*/i, ""); if (title !== b.title) notes.push('"Breaking" was taken out of the title.');
+    seen.push(b.title); keep.push({ title, subject: b.subject, series, audience, platform: b.platform, form: b.form, durationSec, why: b.why, demonstrations: b.demonstrations, hook: b.hook, breaking, shows, recordingId, level, sourcesFull: src.map((m) => ({ title: m.title, url: m.url, kind: sourceKind(m) })), notes });
   });
   return { keep, dropped };
+}
+const TITLE_WORDS = new Set("the a an how why what when which who your you this that these those and or for with without from into before after breaking new best top guide step local ai model models business need needs know should next using use first run running".split(" "));
+/** The names in a title: words with a capital inside a sentence, or with a digit or a hyphen ("Inferrax", "Nested-MoE", "Qwen4-35B"). Up to three. */
+export function keyTerms(title: string): string[] {
+  const words = title.replace(/[“”"’'():,?!]/g, " ").split(/\s+/).filter(Boolean), out: string[] = [];
+  for (const w of words) { const plain = w.replace(/[.]+$/, ""); if (plain.length < 3 || TITLE_WORDS.has(plain.toLowerCase()) || /^(open-source|open-weight|step-by-step|third-party|low-compute|fine-tun\w+|real-world|side-by-side|self-hosted|on-device|small-biz)$/i.test(plain)) continue; if (/\d/.test(plain) || /[a-z][A-Z]|[A-Z]{2}|-[A-Z]/.test(plain) || (/^[A-Z][a-z]+$/.test(plain) && !/^(Local|Guide|Models?|Business|Workflow|Tools?|Time|Rules?|Data|Agents?|Privacy|Technique|Memory|Engine|Tasks?|Real|Better|Hidden|Exposure|Works?|Party|Third|Legal|Technical|Freelancers?|Deploying|Decoding|Testing|Offline|Reliability|Assistants?|Campaigns?|Secure|Era|Affects|Automate|Save|Open|Source|Licenses?|Migrate|Restriction|Breakthrough|Grow|More|Just|Runs?|Rust|Performs?|Censored|Getting|Blocklist|Uncensored|Malware|Step|Choose|Under|One|Which|Need|Know|Their|Lets|Without)$/.test(plain))) { if (!out.includes(plain)) out.push(plain); } }
+  return out.slice(0, 3);
 }
 /** A brief is researched when it stands on two sources and at least one of them is official, a registry record or a paper. Community posts alone are opinions. */
 export function verifyBrief(sources: Array<{ kind: string }>): { ok: boolean; why: string } {
@@ -267,18 +276,19 @@ export async function editorialDailyJob(brandId: string, o: { now?: Date; simula
     //    and, when that is still not enough, a look-up in the model registry and the paper archive. Then the two-source rule decides.
     let researched = 0; const notes: string[] = [];
     for (const b of await prisma.editorialBrief.findMany({ where: { brandId, status: "proposed" }, orderBy: { createdAt: "asc" }, take: 40 })) {
-      const src = [...(b.sources as Array<{ title: string; url: string; kind: string }>)], had = (b.research ?? {}) as { looked?: boolean; notes?: string[]; differ?: string[] }, rn: string[] = [...(had.notes ?? [])];
+      const src = [...(b.sources as Array<{ title: string; url: string; kind: string }>)], had = (b.research ?? {}) as { looked?: boolean; notes?: string[]; differ?: string[]; shows?: string; recordingId?: string | null }, rn: string[] = [...(had.notes ?? [])];
       const add = (x: { title: string; url: string; kind: string }) => { if (src.length < 8 && !src.some((y) => y.url === x.url)) src.push(x); };
       const facts = b.subjectSlug ? await prisma.techFact.findMany({ where: { brandId, supersededAt: null, subject: { slug: b.subjectSlug } }, orderBy: { observedAt: "desc" }, take: 12 }) : [];
       for (const f of facts.slice(0, 3)) add({ title: f.sourceTitle, url: f.sourceUrl, kind: f.kind });
-      const word = (b.subject ?? "").trim();
+      // What to look up: the names in the title (a model, a program, a technique), not the sentence the model wrote as its subject.
+      const terms = keyTerms(b.title), word = terms[0] ?? "";
       if (word.length >= 3) for (const it of await prisma.researchItem.findMany({ where: { brandId, title: { contains: word, mode: "insensitive" }, reliability: { in: ["official", "publication"] } }, orderBy: { publishedAt: "desc" }, take: 2 })) add({ title: it.title.slice(0, 160), url: it.url, kind: sourceKind(it) });
-      if (!verifyBrief(src).ok && !had.looked && word.length >= 3) { const l = await lookupSubject(word); l.sources.forEach(add); rn.push(...l.notes); had.looked = true; }
+      if (!verifyBrief(src).ok && !had.looked && terms.length) { for (const t of terms.slice(0, 2)) { const l = await lookupSubject(t); l.sources.forEach(add); rn.push(...l.notes); } had.looked = true; }
       // Sources that say different things about the same subject are written down, not smoothed over.
       const lic = [...new Set(facts.filter((f) => /licence/.test(f.statement)).map((f) => (/open licence|non-commercial|maker's own|not stated/.exec(f.statement)?.[0] ?? "")))].filter(Boolean);
       const differ = lic.length > 1 ? [`Versions of this subject carry different licences on the registry (${lic.join("; ")}): the piece must say which version it speaks about.`] : [];
       const v = verifyBrief(src);
-      await prisma.editorialBrief.update({ where: { id: b.id }, data: { sources: J(src), research: J({ looked: Boolean(had.looked), notes: rn.slice(0, 6), differ, checkedAt: now.toISOString() }), ...(v.ok ? { status: "researched", holdReason: null } : { holdReason: v.why }) } });
+      await prisma.editorialBrief.update({ where: { id: b.id }, data: { sources: J(src), research: J({ ...had, looked: Boolean(had.looked), notes: [...new Set(rn)].slice(0, 6), differ, checkedAt: now.toISOString() }), ...(v.ok ? { status: "researched", holdReason: null } : { holdReason: v.why }) } });
       if (v.ok) researched++; else notes.push(`"${b.title.slice(0, 60)}": ${v.why}`);
     }
     report.researched = Number(report.researched ?? 0) + researched; if (notes.length) report.waitingForSources = notes.slice(0, 8);

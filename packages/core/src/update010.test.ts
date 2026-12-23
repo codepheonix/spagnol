@@ -64,6 +64,13 @@ describe("what the director may propose", () => {
     expect(e.seriesFits("Chinese AI Models", "Fine-tuning Mistral")).toBe(false); expect(e.seriesFits("Chinese AI Models", "Qwen on a laptop")).toBe(true); expect(e.seriesFits("Local AI Academy", "anything")).toBe(true);
     expect(e.clampDuration("business_post", "linkedin", 120)).toBe(0); expect(e.clampDuration("tutorial", "youtube", 20)).toBe(45); expect(e.clampDuration("explainer", "youtube", 2000)).toBe(900);
   });
+  it("looks up the names in a title, and takes \"Breaking\" out of a title that is not", () => {
+    expect(e.keyTerms("Inferrax: How This Rust Engine Runs a 95B MoE Model in Just 23GB of RAM")).toEqual(["Inferrax", "95B", "MoE"]);
+    expect(e.keyTerms("Nested-MoE: The Breakthrough Technique That Lets AI Models Grow Without More Memory")[0]).toBe("Nested-MoE");
+    expect(e.keyTerms("Decoding Open-Source AI Model Licenses: What Your Business Needs to Know")).toEqual([]);
+    const r = e.siftProposals({ briefs: [one({ title: "Breaking: Why you should move to local models", breaking: true, sources: [2] })] }, ["beginner"], material, [], { now: new Date("2026-12-23T12:00:00Z") });
+    expect(r.keep[0]!.title).toBe("Why you should move to local models"); expect(r.keep[0]!.breaking).toBe(false);
+  });
   it("reads the briefs that arrived whole when the answer was cut off", () => {
     const cut = '{"briefs": [{"title":"A whole one {with a brace}","n":1},{"title":"Another \\"quoted\\" one","n":2},{"title":"Cut in the mid';
     expect(e.salvageBriefs(cut)!.briefs).toHaveLength(2); expect(e.salvageBriefs("no json here")).toBeNull(); expect(e.salvageBriefs('{"briefs": [{"title":"cu')).toBeNull();
