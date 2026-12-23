@@ -1,7 +1,7 @@
 import { prisma } from "@sm/db";
 import { AGENTS, EDU_PARTS, FORMATS, LEGAL_KINDS, OBJECTIVES, REJECT_REASONS, capabilityMatrix, evaluateItems, getCampaign, postText, type AgentPlatform, type EduPart, type EduReview, type FormatId, type Lesson, type ObjectiveId } from "@sm/core";
 import { requireUser } from "@/lib/auth";
-import { ItemDecision, Recheck, Refresher, type CheckView } from "@/components/Autopilot";
+import { ItemDecision, Recheck, RewriteHeld, Refresher, type CheckView } from "@/components/Autopilot";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Campaign" };
@@ -29,6 +29,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
       {c.error && <div className="msg err" role="alert">{c.error}</div>}
       {notes.map((n) => <div key={n} className="msg" role="note">{n}</div>)}
       {!active && c.items.some((i) => i.content !== null) && <Recheck id={c.id} />}
+      {!active && <RewriteHeld id={c.id} held={c.items.filter((i) => i.status === "held" && !i.projectId && !i.mediaIds.length).length} />}
       <p className="small"><a href={`/api/campaigns/${c.id}/history`}>Download the complete record of this run</a> <span className="muted">(every question, answer, check, production step, cost and action by a person)</span></p>
 
       {d && <section className="card">

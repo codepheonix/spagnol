@@ -859,6 +859,24 @@ async function ownedItem(userId: string, id: string) { const i = await prisma.ca
  * Checks the finished pieces of a week again with today's rules and today's approved knowledge. No model is asked.
  * It only ever tightens: a piece that was ready and now fails is held back; nothing held is released by this.
  */
+/**
+ * The owner asks for the held pieces of a week to be written again (Update 011: recovery after a rejection).
+ * Their stored answers are discarded, so the model is asked again by today's rules. Only pieces with no file are written again; a model is used.
+ */
+export async function rewriteHeld(userId: string, campaignId: string): Promise<{ rewriting: number }> {
+  const c = await prisma.campaign.findFirst({ where: { id: campaignId, brand: { ownerId: userId, archivedAt: null } }, include: { brand: true, items: true } });
+  if (!c) throw new AppError("Campaign not found.", 404, "not_found");
+  if (autopilotOf(c.brand).paused) throw new AppError("Autopilot is stopped for this workspace. Start it before writing again.", 409, "autopilot_paused");
+  if (!["review", "writing"].includes(c.status)) throw new AppError("This week cannot be written again in its present state.", 409, "bad_state");
+  const again = c.items.filter((i) => i.status === "held" && !i.projectId && !i.mediaIds.length);
+  if (!again.length) return { rewriting: 0 };
+  const keys = again.flatMap((i) => { const n = i.index + 1; return [`item${n}`, `item${n}.fix`, `review${n}`, `review${n}.fix`, `edit${n}`, `edit${n}.fix`]; });
+  await prisma.$executeRaw`UPDATE "Campaign" SET answers = answers - ${keys}::text[], status = 'writing', "updatedAt" = (now() AT TIME ZONE 'UTC') WHERE id = ${c.id}`;
+  await prisma.campaignItem.updateMany({ where: { id: { in: again.map((i) => i.id) } }, data: { status: "planned", error: null, attempts: 0 } });
+  await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:rewrite:${Date.now()}`, brandId: c.brandId, maxAttempts: 2 });
+  await audit({ actorUserId: userId, brandId: c.brandId, action: "campaign.rewrite_held", targetType: "Campaign", targetId: c.id, details: { pieces: again.length } });
+  return { rewriting: again.length };
+}
 export async function recheckCampaign(userId: string, campaignId: string, opts: { /** false: only run the checks again; never write or render again (the daily re-check). */ reread?: boolean } = {}): Promise<{ checked: number; held: number; reread: number }> {
   const c = await prisma.campaign.findFirst({ where: { id: campaignId, brand: { ownerId: userId, archivedAt: null } }, include: { brand: true, items: { orderBy: { index: "asc" } } } });
   if (!c) throw new AppError("Campaign not found.", 404, "not_found");

@@ -129,6 +129,14 @@ export function Recheck({ id }: { id: string }) {
   return <p className="small"><button className="small" disabled={busy} onClick={() => void go()}>{busy ? "Checking…" : "Check the week again"}</button> <span className="muted" role="status">{msg ?? "After you change your approved knowledge or prohibited claims. No model is used."}</span></p>;
 }
 
+/** Held pieces written again from nothing. Unlike "Check the week again", this asks the model. */
+export function RewriteHeld({ id, held }: { id: string; held: number }) {
+  const router = useRouter(), [busy, setBusy] = useState(false), [msg, setMsg] = useState<string | null>(null);
+  const go = async () => { setBusy(true); setMsg(null); try { const r = await api<{ rewriting: number }>(`/api/campaigns/${id}/rewrite`, { method: "POST" }); setMsg(r.rewriting ? `${r.rewriting} piece${r.rewriting === 1 ? " is" : "s are"} being written again.` : "No held piece can be written again: each already has a file."); router.refresh(); } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); } };
+  if (!held) return null;
+  return <p className="small"><button className="small" disabled={busy} onClick={() => void go()}>{busy ? "Starting…" : `Write the ${held} held piece${held === 1 ? "" : "s"} again`}</button> <span className="muted" role="status">{msg ?? "Discards the answers that were held and asks the model again. Uses the model, within your limits."}</span></p>;
+}
+
 export function Refresher({ active }: { active: boolean }) {
   const router = useRouter();
   useEffect(() => { if (!active) return; const t = setInterval(() => router.refresh(), 12_000); return () => clearInterval(t); }, [active, router]);
