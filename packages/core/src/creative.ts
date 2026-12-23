@@ -196,7 +196,10 @@ export const completeSchema = z.object({
 /** Compares what was measured on a new video with the videos the owner rejected for how they look. The same smallness or the same stillness is the same fault, whatever the score says. */
 export async function likeRejected(brandId: string, look: LookReport): Promise<string | null> {
   const m = look.measured; if (!m) return null;
-  const mem = await prisma.brainMemory.findMany({ where: { brandId, kind: "rejected" }, orderBy: { createdAt: "desc" }, take: 40 });
+  // What an owner rejected for how it looks on a phone holds in every workspace of that owner: the size of a word does not depend on the client.
+  // It starts from the owner and never reads another owner's rows. Rejections of what a piece says stay in their own workspace.
+  const owner = (await prisma.brand.findUniqueOrThrow({ where: { id: brandId }, select: { ownerId: true } })).ownerId;
+  const mem = await prisma.brainMemory.findMany({ where: { brand: { ownerId: owner }, kind: "rejected" }, orderBy: { createdAt: "desc" }, take: 80 });
   for (const x of mem) { const d = x.data as { reason?: string; look?: { medianWordPx?: number | null; longestStillSeconds?: number } | null } | null; if (!d?.look || !["visual", "unreadable", "same_again"].includes(d.reason ?? "")) continue;
     if (m.medianWordPx != null && d.look.medianWordPx != null && m.medianWordPx <= d.look.medianWordPx + 2) return `The typical word stands ${m.medianWordPx} px tall; in a video the owner rejected ("${x.text.slice(0, 90)}") it stood ${d.look.medianWordPx} px. It is the same fault.`;
     if (d.look.longestStillSeconds != null && d.look.longestStillSeconds >= 10 && m.longestStillSeconds >= d.look.longestStillSeconds * 0.8) return `The picture stands still for ${m.longestStillSeconds} s; in a video the owner rejected it stood still for ${d.look.longestStillSeconds} s. It is the same fault.`; }
