@@ -280,13 +280,15 @@ export function tutorialBoard(x: Tutorial, log: DemoLog, o: { clipId: string; la
   const W = WORDS[o.language], by = new Map(log.steps.map((s) => [s.n, s])), size = log.screen, need = (n: number) => { const s = by.get(n); if (!s) throw new Error(`The script names step ${n}, which is not on the recording.`); return s; };
   // A click is shown from a second before it to a second and a half after: the wait around it teaches nothing (Update 011 §4).
   const span = (s: DemoStep) => (s.action === "click" && s.at != null ? { from: Math.max(0, s.t0 - 0.25, +(s.at - 1.0).toFixed(2)), to: +Math.min(s.t1 + 0.15, s.at + 1.6).toFixed(2) } : { from: Math.max(0, +(s.t0 - 0.25).toFixed(2)), to: +(s.t1 + 0.15).toFixed(2) });
-  const demo = (s: DemoStep, say: string, more: Record<string, unknown> = {}) => ({ beat: "demo", say, visual: s.label.slice(0, 155), clip: o.clipId, size, ...span(s), focus: s.rect ?? null, view: s.rect ?? null, action: s.action, read: stepWords(s, o.language),
+  // A step with no area of its own (a check, something done beside the program) is framed on the area of the step shown just before it.
+  const near = (s: DemoStep) => [...log.steps].filter((q) => q.n <= s.n && q.rect).pop()?.rect ?? log.steps.find((q) => q.rect)?.rect ?? null;
+  const demo = (s: DemoStep, say: string, more: Record<string, unknown> = {}) => ({ beat: "demo", say, visual: s.label.slice(0, 155), clip: o.clipId, size, ...span(s), focus: s.rect ?? null, view: s.rect ?? near(s), action: s.action, read: stepWords(s, o.language),
     clicks: s.action === "click" && s.at != null && s.x != null && s.y != null ? [{ at: s.at, x: s.x, y: s.y }] : [], fastLabel: W.faster, ...more });
   const shown = need(x.opening.step), first = need(x.steps[0]!.step), res = need(x.result.step);
   const beats = [
     // Opening: the last seconds of the step that shows the result, whole window, with the title on top.
     { ...demo(shown, x.opening.say, { focus: null, title: x.title }), from: Math.max(shown.t0, +(shown.t1 - 3.2).toFixed(2)), clicks: [] },
-    { ...demo(first, x.context.say, { focus: null, chip: o.series ?? "" }), to: +(first.t0 + 2.5).toFixed(2), from: Math.max(0, +(first.t0 - 2).toFixed(2)), clicks: [] },
+    { ...demo(first, x.context.say, { focus: null, read: null, chip: o.series ?? "" }), to: +(first.t0 + 2.5).toFixed(2), from: Math.max(0, +(first.t0 - 2).toFixed(2)), clicks: [] },
     // In English the label on screen is the recorder's own wording when it is short enough; a model's wording is used only where it must be (another language, a long label).
     // A key press leaves nothing to look at once it is done, so its scene stays on the moment of the press.
     ...x.steps.map((s, i) => { const st = need(s.step); return { ...demo(st, s.say, { chip: o.language === "en" && st.label.length <= 52 ? st.label : s.chip, n: String(i + 1) }), ...(st.action === "key" ? { to: +Math.min(st.t1, (st.at ?? st.t0) + 0.4).toFixed(2) } : {}) }; }),
@@ -296,7 +298,7 @@ export function tutorialBoard(x: Tutorial, log: DemoLog, o: { clipId: string; la
     { beat: "lesson_end", say: x.closing.say, line: x.closing.next, sub: `${W.next}${o.series ? ` · ${o.series}` : ""}`.slice(0, 120), url: (o.brandUrl ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").slice(0, 120) },
   ];
   return { variants: [{ angle: (o.angle ?? x.title).slice(0, 190), title: x.title, voice: o.voice ?? (o.language === "en" ? "am_michael" : "im_nicola"), mood: "night", speed: 1.0, keywords: (o.keywords ?? []).slice(0, 6), lesson: true, lang: o.language, grade: "clean", thumbAt: 1.6,
-    subs: { subBottom: 1540, size: 78, maxChars: 21 }, beats, captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
+    subs: { subBottom: 1540, size: 96, maxChars: 18 }, beats, captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
 }
 
 // ---------- the educational review, out of 100 ----------

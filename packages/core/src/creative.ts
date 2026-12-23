@@ -192,6 +192,18 @@ export const completeSchema = z.object({
   analysis: z.record(z.string(), z.unknown()).optional(),
 });
 
+export interface LookReport { error?: string; rules?: { version: string; smallWordPx: number; maxSmallShare: number; maxStillSeconds: number; maxEmptyShare: number; maxSilenceSeconds: number }; measured?: { wordsRead: number; medianWordPx: number | null; tenthPercentileWordPx: number | null; smallWordShare: number | null; mostlySmallAt?: number[]; longestStillSeconds: number; stillFrom?: number; emptyShare: number | null; longestSilenceSeconds: number | null }; verdicts?: { readable: boolean | null; moving: boolean; filled: boolean | null; paced: boolean | null } }
+/** The four things measured on the rendered video, as checks with the figures behind them. */
+export function lookChecks(look: LookReport): Array<{ name: string; ok: boolean; detail: string }> {
+  if (look.error || !look.measured || !look.verdicts || !look.rules) return [{ name: "seen as on a phone", ok: false, detail: `The finished video could not be looked at on this worker${look.error ? `: ${look.error}` : ""}. It is not passed unseen.` }];
+  const m = look.measured, v = look.verdicts, r = look.rules, pct = (x: number | null) => (x === null ? "—" : `${Math.round(x * 100)}%`);
+  return [
+    { name: "words readable on a phone", ok: v.readable !== false && v.readable !== null, detail: v.readable === null ? "No words could be read from the frames, so their size is not known." : `${m.wordsRead} words read from the frames: ${pct(m.smallWordShare)} are too small for a phone (limit ${pct(r.maxSmallShare)}); the typical word stands ${m.medianWordPx} px tall on the 1080-wide frame${v.readable ? "" : m.mostlySmallAt?.length ? `. Mostly small words at ${m.mostlySmallAt.slice(0, 5).map((s) => `${s} s`).join(", ")}` : ""}.` },
+    { name: "the picture keeps moving", ok: v.moving, detail: `The longest stretch with no change is ${m.longestStillSeconds} s${v.moving ? "" : `, from ${m.stillFrom} s`} (limit ${r.maxStillSeconds} s).` },
+    { name: "the frame is used", ok: v.filled !== false, detail: `${pct(m.emptyShare)} of the area a phone leaves free is flat background (limit ${pct(r.maxEmptyShare)}).` },
+    { name: "no dead air", ok: v.paced !== false, detail: m.longestSilenceSeconds === null ? "The sound could not be measured." : `The longest silence is ${m.longestSilenceSeconds} s (limit ${r.maxSilenceSeconds} s).` },
+  ];
+}
 interface RenderReport { duration?: number; probe?: { video?: { width: number; height: number } | null; audio?: unknown; duration?: number | null; loudnessLufs?: number | null }; narration?: { voice?: string; worstLetterErrorRate?: number }; qc?: Record<string, boolean>; scenes?: Array<{ type: string; dur: number; narration?: { text?: string; spoken?: string; seconds: number } | null }> }
 
 /** The line the voice did not say clearly, so the owner knows what to reword. */
@@ -214,9 +226,12 @@ export async function completeCreativeJob(w: CreativeWorker, id: string, input: 
       { name: "sound", ok: q.hasAudio === true && q.loudnessOk === true, detail: `${r.probe?.loudnessLufs ?? "?"} LUFS (target −14)` },
       { name: "narration", ok: q.narrationOk === true, detail: heard === undefined ? "not checked" : `listened back to: at most ${Math.round(heard * 100)}% of the letters differ in any line${q.narrationOk === true ? "" : unclear(input.report)}` },
     ];
+    // Update 011 §9: the finished file as a phone shows it. Measured by the worker on the rendered video; a worker that could not measure says so and the video does not pass on silence.
+    const look = (input.report as { look?: LookReport } | null)?.look;
+    if (look) checks.push(...lookChecks(look));
     const ok = checks.every((c) => c.ok);
     await prisma.mediaAsset.update({ where: { id: m.id }, data: { width: r.probe?.video?.width ?? undefined, height: r.probe?.video?.height ?? undefined, durationMs: r.probe?.duration ? Math.round(r.probe.duration * 1000) : undefined } });
-    const v = await prisma.videoVariant.update({ where: { id: j.variantId }, data: { status: ok ? "awaiting_approval" : "failed", qc: J({ ok, checks, scenes: (r.scenes ?? []).map((x) => ({ type: x.type, dur: x.dur, ...(x.narration ? { seconds: x.narration.seconds, words: String(x.narration.spoken ?? x.narration.text ?? "").split(/\s+/).filter(Boolean).length } : {}) })) }), mediaId: m.id, thumbnailMediaId: image?.status === "ready" ? image.id : null, renderMs: input.ms, error: ok ? null : `Quality check failed: ${checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`, finishedAt: new Date() } });
+    const v = await prisma.videoVariant.update({ where: { id: j.variantId }, data: { status: ok ? "awaiting_approval" : "failed", qc: J({ ok, checks, ...(look ? { look } : {}), scenes: (r.scenes ?? []).map((x) => ({ type: x.type, dur: x.dur, ...(x.narration ? { seconds: x.narration.seconds, words: String(x.narration.spoken ?? x.narration.text ?? "").split(/\s+/).filter(Boolean).length } : {}) })) }), mediaId: m.id, thumbnailMediaId: image?.status === "ready" ? image.id : null, renderMs: input.ms, error: ok ? null : `Quality check failed: ${checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`, finishedAt: new Date() } });
     await prisma.creativeJob.update({ where: { id: j.id }, data: { status: "succeeded", progress: 100, stage: null, finishedAt: new Date(), result: J(input.report ?? {}) } });
     const { settleProject } = await import("./studio");
     await settleProject(v.projectId);

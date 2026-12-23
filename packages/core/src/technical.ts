@@ -112,5 +112,5 @@ export function technicalBoard(x: Technical, o: { language: "en" | "it"; series?
     { beat: "lesson_end", say: x.outro, line: x.next || x.title, sub: `${W.next}${o.series ? ` · ${o.series}` : ""}`.slice(0, 120), url: (o.brandUrl ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").slice(0, 120) },
   ];
   return { variants: [{ angle: (o.angle ?? x.title).slice(0, 190), title: x.title, voice: o.language === "en" ? "am_michael" : "im_nicola", mood: "night", speed: 1.0, keywords: (o.keywords ?? []).slice(0, 6), technical: true, lang: o.language, grade: "clean", thumbAt: 4.5,
-    subs: { subBottom: 1540, size: 78, maxChars: 21 }, beats, captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
+    subs: { subBottom: 1540, size: 96, maxChars: 18 }, beats, captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
 }

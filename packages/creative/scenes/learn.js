@@ -22,11 +22,13 @@ export function addLearn(SCENES, { $, css, esc, E, P, clamp }) {
   SCENES.demo = (root, p, dur, cue) => {
     const [sw, sh] = p.size, A = p.auto || {}, read = p.read && p.read.text ? p.read : null, WH = read ? 720 : 900;
     // close enough to read: the program's words must stand about 44 px tall on the 1080-wide frame
-    const zr = clamp(44 / (A.wordPx || 18), Math.max(1.3, WIN.w / sw), 3.4);
+    const zr = clamp(44 / (A.wordPx || 18), WIN.w / sw, 3.4);
     const win = $(`<div class="learn-win v2" style="left:${WIN.x}px;top:${WIN.y}px;width:${WIN.w}px;height:${WH}px"></div>`); root.appendChild(win);
     const mov = $('<div class="learn-mov"></div>'); win.appendChild(mov); css(mov, { width: `${sw}px`, height: `${sh}px` });
     const img = document.createElement("img"); css(img, { width: "100%", height: "100%", display: "block" }); mov.appendChild(img);
-    const click = (p.clicks || [])[0], big = (r) => (r && (r[2] >= 60 || r[3] >= 60) ? r : null), ch = big(A.changed), base = p.view || p.focus || [0, 0, sw, sh];
+    const click = (p.clicks || [])[0], big = (r) => (r && (r[2] >= 60 || r[3] >= 60) ? r : null), base = p.view || p.focus || [0, 0, sw, sh];
+    // What changed counts only where the step says to look: a blinking caret elsewhere on the screen is not the subject.
+    const meets = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3], ch0 = big(A.changed), ch = ch0 && (click || !(p.view || p.focus) || meets(ch0, base)) ? ch0 : null;
     const lim = (ox, oy, z) => [clamp(ox, 0, Math.max(0, sw - WIN.w / z)), clamp(oy, 0, Math.max(0, sh - WH / z)), z];
     const around = (cx, cy, z) => lim(cx - WIN.w / z / 2, cy - WH / z / 2, z), corner = (r, z) => lim(r[0] - 28, r[1] - 28, z);
     const pan = 110;   // recording pixels a second, at most: a slow read, not a scroll
@@ -37,7 +39,12 @@ export function addLearn(SCENES, { $, css, esc, E, P, clamp }) {
       if (ch && (Math.abs(ch[0] + ch[2] / 2 - click.x) > WIN.w / zr / 2 || Math.abs(ch[1] + ch[3] / 2 - click.y) > WH / zr / 2)) keys.push([Math.min(dur, click.t + 1.3), corner(ch, zr)], [dur, down(ch, zr, Math.max(0, dur - click.t - 1.3))]);
       mark = A.control || [click.x - 150, click.y - 46, 300, 92];
     } else if (ch && (p.action === "type" || p.action === "key")) { keys = [[0, corner(ch, zr * 0.8)], [0.6, corner(ch, zr)], [dur, lim(Math.min(ch[0] + ch[2] - WIN.w / zr + 28, corner(ch, zr)[0] + pan * dur), corner(ch, zr)[1], zr)]]; mark = ch; }
-    else { const r = ch || base, z = p.title ? Math.min(zr, 1.7) : zr; keys = [[0, corner(r, z * 0.85)], [0.7, corner(r, z)], [dur, down(r, z, Math.max(0, dur - 0.7))]]; }
+    else {
+      // A line wider than the view is read from left to right; a block of text wider than the view is shown whole across, as close as its width allows, and read downwards.
+      const r = ch || base, wide = r[2] + 56 > WIN.w / zr, block = wide && r[3] > WH / zr * 0.6, z = p.title ? Math.min(zr, 1.7) : block ? Math.max(WIN.w / (r[2] + 56), zr * 0.55) : zr;
+      const a = corner(r, z), end = wide && !block ? lim(Math.min(r[0] + r[2] + 28 - WIN.w / z, a[0] + pan * 1.6 * Math.max(0, dur - 1.2)), a[1], z) : down(r, z, Math.max(0, dur - 0.7));
+      keys = [[0, corner(r, z * 0.85)], [0.7, a], ...(wide && !block ? [[1.2, a]] : []), [dur, end]];
+    }
     const box = mark && !p.title ? $('<div class="learn-box v2"></div>') : null; if (box) { mov.appendChild(box); css(box, { left: `${mark[0] - 6}px`, top: `${mark[1] - 6}px`, width: `${mark[2] + 12}px`, height: `${mark[3] + 12}px` }); }
     const rings = (p.clicks || []).map((c) => { const r = $('<div class="learn-ring"><i></i><i></i><u></u></div>'); mov.appendChild(r); css(r, { left: `${c.x}px`, top: `${c.y}px` }); cue(c.t, "pop"); return { r, t: c.t }; });
     const ptr = click ? $('<div class="learn-ptr"><svg viewBox="0 0 24 24" width="64" height="64"><path d="M4 2l14 9-6.2 1.6L15.6 20l-3 1.4-3.6-7.4L4 18z" fill="#fff" stroke="#14102e" stroke-width="1.6" stroke-linejoin="round"/></svg></div>') : null; if (ptr) mov.appendChild(ptr);
@@ -52,7 +59,9 @@ export function addLearn(SCENES, { $, css, esc, E, P, clamp }) {
       if (n !== shown) { shown = n; img.src = `/f/${p.dir}/${String(n).padStart(4, "0")}.jpg`; await img.decode(); }
       let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++;
       const [t0, a] = K[i], [t1, b] = K[Math.min(i + 1, K.length - 1)], k = E.inOut(clamp((t - t0) / Math.max(0.001, t1 - t0))), ox = a[0] + (b[0] - a[0]) * k, oy = a[1] + (b[1] - a[1]) * k, z = a[2] + (b[2] - a[2]) * k;
-      mov.style.transform = `scale(${z}) translate(${-ox}px, ${-oy}px)`;
+      // A held picture still breathes: a slow push-in of a few per cent, so a long explanation is never over a frozen frame.
+      const push = 1 + 0.05 * clamp(t / Math.max(1, dur));
+      mov.style.transform = `scale(${z * push}) translate(${-ox - (WIN.w / z) * (1 - 1 / push) / 2}px, ${-oy - (WH / z) * (1 - 1 / push) / 2}px)`;
       if (box) { const end = click ? click.t + 0.5 : dur - 0.3; css(box, { opacity: `${P(t, 0.45, 0.75) * (1 - P(t, end, end + 0.3))}`, borderWidth: `${5 / z}px` }); }
       if (ptr) { const q = E.out(P(t, Math.max(0, click.t - 0.8), click.t - 0.05)); css(ptr, { left: `${click.x + (1 - q) * 150}px`, top: `${click.y + (1 - q) * 110}px`, opacity: `${P(t, Math.max(0, click.t - 0.8), click.t - 0.6) * (1 - P(t, click.t + 0.5, click.t + 0.8))}`, transform: `scale(${1 / z})` }); }
       rings.forEach(({ r, t: ct }) => { const q = P(t, ct, ct + 0.75); r.style.opacity = t < ct - 0.02 || q >= 1 ? "0" : "1"; r.style.transform = `translate(-50%,-50%) scale(${1 / z})`; const [i1, i2, u] = r.children; css(i1, { transform: `scale(${0.3 + 1.5 * E.out(q)})`, opacity: `${1 - q}` }); css(i2, { transform: `scale(${0.2 + 1.0 * E.out(P(t, ct + 0.12, ct + 0.75))})`, opacity: `${1 - P(t, ct + 0.12, ct + 0.75)}` }); u.style.transform = `scale(${1 - 0.35 * Math.sin(Math.PI * clamp(q * 2.5))})`; });

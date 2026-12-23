@@ -192,6 +192,10 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
       narrationOk: nar.lines.every((l) => l.ler <= 0.1),
     },
   };
+  // The finished file is looked at as a phone shows it: how tall its words are, how long it stands still, how much is empty, how long it is silent.
+  // A machine without OpenCV or Tesseract reports "not measured" and the check says so; it is never counted as passed.
+  report.look = await run(process.env.CREATIVE_PYTHON || "python3", [path.join(PY, "look.py"), out], { env: { FFMPEG_PATH: ffmpegPath() } }).then((r) => JSON.parse(r.out)).catch((e) => ({ error: String(e.message || e).slice(0, 200) }));
+  for (const k of ["readable", "moving", "filled", "paced"]) { const v = report.look?.verdicts?.[k]; if (v === false) report.qc[k] = false; else if (v === true) report.qc[k] = true; }
   report.qc.passed = Object.values(report.qc).every(Boolean);
   await writeFile(path.join(outDir, "report.json"), JSON.stringify(report, null, 2));
   return report;
