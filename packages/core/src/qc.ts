@@ -26,6 +26,8 @@ const ABSOLUTE = /\b(24\s?\/\s?7|h24|24 ore su 24|around the clock|non sbagli\w*
 const FREE = /\b(gratis|gratuit[oaie]|gratuitamente|omaggio|non costa nulla|senza costi|a costo zero|at no cost|for free|free (trial|demo|audit|consultation|quote|call))\b/i, FREE_KNOWN = /\b(gratis|gratuit[oaie]|gratuitamente|free)\b/i;
 /** "I tested…", "we installed…": the business says it did something. What it names must then be in its knowledge or in the writer's sources. */
 const DID = /\b(ho|abbiamo|io ho|noi abbiamo)\s+(?:\p{L}+\s+){0,2}?(testato|provato|caricato|installato|usato|utilizzato|fatto girare|messo|costruito|configurato|misurato)\b|\b(i|we)(?:'ve| have)?\s+(?:just\s+|already\s+)?(tested|tried|ran|run|installed|used|built|loaded|measured|deployed|set up)\b/iu;
+/** Update 010 §11. A demonstration told in the first person ("I asked it…", "my agent deleted…", "here is how I caught it"). Allowed only when the piece shows a recording of it. */
+export const STAGED = /\b(i|we)\s+(?:just\s+|then\s+|simply\s+)?(asked|told|gave|typed|ran|opened|clicked|caught|watched|saw|found|lost|deleted|hacked|tricked|let|fed|pasted|sent)\b|\bmy\s+(?:own\s+|entire\s+|ai\s+|local\s+)*(agent|model|assistant|files?|data|folder|laptop|computer|pc|server|logs?|workspace)\b|\b(?:here(?:'|’)?s|this is)\s+(?:how\s+i|what\s+i|my)\b|\bwatch\s+(?:this|me|what happens)\b|\b(?:ho|abbiamo)\s+(?:appena\s+|poi\s+)?(chiesto|detto|dato|scritto|aperto|cliccato|visto|trovato|perso|cancellato|ingannato|lasciato|incollato|inviato)\b|\b(?:il|la|i|le|del|della|nel|nella)\s+mi[oaei]\s+(agente|modello|assistente|file|dati|cartella|computer|pc|server|log|portatile)\b|\becco\s+come\s+(?:ho|l(?:'|’)ho)\b|\bguarda\s+(?:cosa\s+succede|qui)\b/iu;
 /** Names inside a sentence: capitalised words not at its start, with the digits and words that belong to them ("Raspberry Pi 5"). */
 const NAME = /(?<=[\p{Ll},;:)”"] )(\p{Lu}[\p{L}\d]*(?:[ -](?:\p{Lu}[\p{L}\d]*|\d+))*)/gu;
 const COMMON = new Set(["ai", "ia", "pmi", "pdf", "crm", "pc", "cpu", "gpu", "ram", "llm", "gb", "it", "seo", "api", "sme", "smes", "italia", "italy", "europa", "europe", "italian", "english", "i"]);
@@ -108,6 +110,9 @@ export function reviewPiece(p: QcInput, ctx: QcContext): { ok: boolean; checks: 
   const names = (t: string) => [...t.matchAll(NAME)].map((m) => m[1]!).filter((n) => n.length > 2 && !COMMON.has(n.toLowerCase()) && !known.includes(n.toLowerCase()));
   const did = sentences(p.text).map((s) => ({ s, n: DID.test(s) ? names(s) : [] })).find((x) => x.n.length);
   add("Claims about what we did", "critical", !did, did ? `"${did.s.slice(0, 120)}" says the business did something with "${did.n[0]}", which is in neither the approved knowledge nor the sources given to the writer.` : "No first-person claim names anything outside the knowledge and the sources.");
+  // A story of something "I" did on screen is a demonstration. Without a recording of it, it did not happen: the piece is refused, not softened.
+  const staged = p.recordings ? undefined : sentences(p.text).find((x) => STAGED.test(x));
+  add("Demonstrations that happened", "critical", !staged, staged ? `"${staged.slice(0, 140)}" tells of something done on screen, and this piece shows no recording of it. A demonstration nobody filmed is not told as if it happened.` : p.recordings ? "What is told is what the recording shows." : "The text tells of no demonstration of its own.");
   const loose = [...new Set(names(p.text))].slice(0, 6);
   if (loose.length) add("Names to verify", "advice", null, `Named in the text but not in the approved knowledge or the sources: ${loose.join(", ")}. For the owner to check.`);
 

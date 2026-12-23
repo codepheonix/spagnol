@@ -12,6 +12,7 @@ const c = await import("./continuous.js");
 const e = await import("./editorial.js");
 const au = await import("./autonomy.js");
 const cmp = await import("./comparison.js");
+const { STAGED } = await import("./qc.js");
 
 let dbOk = false;
 try { await prisma.$queryRaw`SELECT 1`; dbOk = true; } catch { dbOk = false; }
@@ -79,6 +80,13 @@ describe("what the director may propose", () => {
   it("words the instruction for the content engine from the brief", () => {
     const s = e.briefInstruction({ title: "KV cache explained", platform: "youtube", form: "explainer", level: "advanced", audience: "developers", why: "It decides memory use.", demonstrations: "A measured run.", series: "Local AI Academy", lessonNumber: 4, durationSec: 180 }, ["en", "it"]);
     expect(s).toMatch(/YouTube video: KV cache explained/); expect(s).toMatch(/lesson 4/); expect(s).toMatch(/English and Italian editions/); expect(s).toMatch(/measured figures/); expect(s.length).toBeLessThanOrEqual(600);
+  });
+});
+
+describe("a demonstration nobody filmed", () => {
+  it("is recognised when it is told in the first person, in both languages", () => {
+    for (const t of ["I just asked it to back up all files in one folder.", "Alright—this is my AI agent’s workspace.", "It happily obeyed—now my data is gone!", "But here’s how I caught it: the logs show exactly what it did.", "Ho appena chiesto al modello di cancellare tutto.", "Ecco come l’ho scoperto.", "Guarda cosa succede."]) expect(STAGED.test(t), t).toBe(true);
+    for (const t of ["A fake prompt can tell an agent to delete files.", "The paper describes a campaign that targets AI agents.", "Check the licence before commercial use.", "Un agente può essere ingannato da un comando falso."]) expect(STAGED.test(t), t).toBe(false);
   });
 });
 

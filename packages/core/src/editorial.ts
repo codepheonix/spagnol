@@ -212,7 +212,12 @@ export async function editorialDailyJob(brandId: string, o: { now?: Date; simula
     report.calendarPlacesAdded = Number(report.calendarPlacesAdded ?? 0) + await ensureCalendar(brandId, c, a.languages, now);
     // 2. Subjects: as many as the buffer of proposals is short, at most eight a day.
     const { syncBriefs, collectPerformance } = await import("./autonomy");
-    if (report.followed === undefined) { report.followed = await syncBriefs(brandId); report.performanceReviews = await collectPerformance(brandId, now); }
+    if (report.followed === undefined) {
+      // Pieces that are finished but not yet approved are checked again by today's rules: a rule added yesterday holds back what it would not have let through.
+      const { recheckCampaign } = await import("./campaign"); let recheckedHeld = 0;
+      for (const b of await prisma.editorialBrief.findMany({ where: { brandId, status: "prepared", campaignId: { not: null } }, select: { campaignId: true } })) { const camp = await prisma.campaign.findUnique({ where: { id: b.campaignId! }, select: { status: true } }); if (camp?.status === "review") recheckedHeld += (await recheckCampaign(brand.ownerId, b.campaignId!)).held; }
+      report.recheckedHeld = recheckedHeld; report.followed = await syncBriefs(brandId); report.performanceReviews = await collectPerformance(brandId, now);
+    }
     const open = await prisma.editorialBrief.findMany({ where: { brandId, status: { in: ["proposed", "researched", "prepared", "approved"] } } });
     // The buffers are in days: thirty days of subjects means one subject for every day-and-platform place of the next thirty days.
     // A model served by a worker has a small window: it is asked for four subjects at a time and given less to read. A cloud model takes eight.
