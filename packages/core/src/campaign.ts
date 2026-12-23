@@ -163,7 +163,7 @@ export function mendJson(b: string): string {
   }
   return out;
 }
-const parseJson = (answer: string): unknown => { for (const b of jsonBlocks(answer)) { try { return JSON.parse(b); } catch { try { return JSON.parse(mendJson(b)); } catch { /* next block */ } } } throw new AppError("The model did not answer with JSON.", 502, "campaign_bad_answer"); };
+export const parseJson = (answer: string): unknown => { for (const b of jsonBlocks(answer)) { try { return JSON.parse(b); } catch { try { return JSON.parse(mendJson(b)); } catch { /* next block */ } } } throw new AppError("The model did not answer with JSON.", 502, "campaign_bad_answer"); };
 
 // ---------- JSON shapes ----------
 const str = { type: "string", minLength: 1 }; // an empty field is a wasted answer: the grammar does not allow one
@@ -892,6 +892,9 @@ export async function decideItem(userId: string, itemId: string, input: z.infer<
   if (input.accountId && input.scheduledAt) {
     const account = await prisma.socialAccount.findFirst({ where: { id: input.accountId, brandId: item.brandId, status: "connected" } });
     if (!account) throw new AppError("Pick a connected account of this workspace.", 400, "item_bad_account");
+    { const { policyOf } = await import("./autonomy"), pol = await policyOf(account.id);
+      if (pol.paused) throw new AppError("This account is paused: nothing can be scheduled on it until you resume it.", 409, "account_paused");
+      if (pol.mode === "drafts") throw new AppError("This account takes drafts only. Approve the piece without a time, or change the account's mode.", 409, "account_drafts_only"); }
     const route = (await capabilityMatrix(item.brandId)).find((r) => r.platform === item.platform && r.format === item.format);
     if (account.provider !== AGENTS[item.platform as AgentPlatform].provider || route?.route !== "publish") throw new AppError(route?.why ?? "This piece cannot be published directly. Approve it without a time and post the files by hand.", 422, "item_export_only");
     const { createPost, schedulePost } = await import("./posts"), media = FORMATS[item.format as FormatId].kind === "video" ? item.mediaIds.slice(0, 1) : item.mediaIds.filter((_, i, a) => item.format !== "pdf_carousel" || i === a.length - 1);
@@ -905,15 +908,19 @@ export async function decideItem(userId: string, itemId: string, input: z.infer<
 export async function autopublishJob(campaignId: string) {
   const c = await prisma.campaign.findUnique({ where: { id: campaignId }, include: { brand: true, items: { orderBy: { index: "asc" } } } }); if (!c) return { skipped: true };
   const a = autopilotOf(c.brand); if (a.mode !== "full" || !a.fullSince || a.paused) return { skipped: "not in full autopilot" };
-  const routes = await capabilityMatrix(c.brandId), accounts = await prisma.socialAccount.findMany({ where: { brandId: c.brandId, status: "connected" } }); let scheduled = 0;
+  const routes = await capabilityMatrix(c.brandId), accounts = await prisma.socialAccount.findMany({ where: { brandId: c.brandId, status: "connected" } }), skipped: string[] = []; let scheduled = 0;
   for (const [n, item] of c.items.entries()) {
     const clean = item.status === "ready" && !(item.qc as { legal?: { needed?: boolean } } | null)?.legal?.needed && ((item.qc as { checks?: Check[] } | null)?.checks ?? []).every((k) => k.ok !== false), account = accounts.find((x) => x.provider === AGENTS[item.platform as AgentPlatform].provider);
     if (!clean || !account || routes.find((r) => r.platform === item.platform && r.format === item.format)?.route !== "publish") continue;
     const [h, m] = a.hours.from.split(":").map(Number) as [number, number], at = new Date(c.weekOf.getTime() + (n % 7) * 86_400_000 + (h * 60 + m + (n % 4) * 90) * 60_000);
     if (at.getTime() < Date.now()) continue;
+    // Update 010: the account's own rule decides too. Full autopilot does not override an account set to drafts or approval, or a paused one.
+    const { policyOf, publishPieceOf: pieceFor, publishDecision, sentThatDay } = await import("./autonomy");
+    const verdict = publishDecision({ policy: await policyOf(account.id), piece: await pieceFor(item), autopilotStopped: a.paused, fullAutopilot: true, sentToday: await sentThatDay(account.id, at, c.brand.timezone || "Europe/Rome"), canPublish: true });
+    if (verdict.action !== "schedule") { skipped.push(`${item.platform} ${item.language}: ${verdict.why}`); continue; }
     await decideItem(c.createdById, item.id, { decision: "approve", accountId: account.id, scheduledAt: at.toISOString(), timezone: c.brand.timezone }); scheduled++;
   }
-  return { scheduled };
+  return { scheduled, skipped };
 }
 
 // ---------- reading ----------

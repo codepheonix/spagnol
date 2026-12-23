@@ -1,0 +1,24 @@
+// Scratch (not committed): screenshots of the new screens with the demonstration workspace's real data.
+import { chromium } from "@playwright/test";
+import { authenticator } from "otplib";
+import { readFileSync } from "node:fs";
+const owner = JSON.parse(readFileSync("/home/claude/demo4/owner.json", "utf8")), B = "http://127.0.0.1:3100", OUT = "/home/claude/u6/screens";
+const b = await chromium.launch({ channel: "chrome" }), c = await b.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "dark" }), p = await c.newPage();
+await p.goto(`${B}/login`); await p.locator("#email").fill(owner.email); await p.locator("#password").fill(owner.password); await p.getByRole("button", { name: "Sign in" }).click();
+await p.locator("#code").waitFor(); if (Date.now() % 30_000 > 25_000) await p.waitForTimeout(6000);
+await p.locator("#code").fill(authenticator.generate(owner.totp)); await p.locator("#code").press("Enter"); await p.waitForURL((u) => !u.pathname.startsWith("/login"));
+await p.evaluate(() => { document.cookie = "brand=cmxyjkjwa00117dj78r8iexa4; path=/"; });
+const errs: string[] = []; p.on("pageerror", (e) => errs.push(String(e))); p.on("console", (m) => { if (m.type() === "error") errs.push(m.text().slice(0, 200)); });
+await p.goto(`${B}/research`); await p.waitForLoadState("networkidle");
+console.log("title:", await p.locator("h1").first().textContent());
+await p.screenshot({ path: `${OUT}/research-1-top.png` });
+await p.locator("#proposals details").first().locator("summary").click();
+await p.locator("#proposals").scrollIntoViewIfNeeded(); await p.locator("#proposals").screenshot({ path: `${OUT}/research-2-proposals.png` });
+await p.locator("#social").scrollIntoViewIfNeeded(); await p.locator("#social").screenshot({ path: `${OUT}/research-3-attention-now.png` });
+await p.locator("#competitor").screenshot({ path: `${OUT}/research-4-creators.png` });
+await p.locator("#models").screenshot({ path: `${OUT}/research-5-models.png` });
+await p.goto(`${B}/autopilot`); await p.waitForLoadState("networkidle"); await p.locator("#models").scrollIntoViewIfNeeded(); await p.screenshot({ path: `${OUT}/autopilot-models.png` });
+await p.goto(`${B}/computer`); await p.waitForLoadState("networkidle"); await p.screenshot({ path: `${OUT}/workers.png` });
+console.log("counts:", await p.goto(`${B}/research`).then(async () => ({ proposals: await p.locator("#proposals details").count(), social: await p.locator("#social tbody tr").count(), evergreen: await p.locator("#evergreen tbody tr").count(), questions: await p.locator("#question tbody tr").count(), creators: await p.locator("#competitor tbody tr").count(), detailsOnly: await p.getByText("Details only: the video itself was not watched").count(), analysed: await p.getByText("File analysed").count() })));
+console.log("page errors:", errs.length, errs.slice(0, 3));
+await b.close();

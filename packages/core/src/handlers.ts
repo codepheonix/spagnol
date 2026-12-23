@@ -87,6 +87,7 @@ export function registerAllHandlers(): void {
     await (await import("./campaign")).armWeeklyAutopilot();
     await (await import("./campaign")).armDailyResearch();
     await (await import("./campaign")).nudgeCampaigns();
+    { const k = await import("./continuous"); await k.armContinuous((await k.clockNow()).now); }
     const interval = Number((job.payload as { intervalMinutes?: number }).intervalMinutes ?? 60);
     await enqueue("periodic_sync", { intervalMinutes: interval }, { runAt: new Date(Date.now() + interval * 60_000), dedupeKey: `periodic_sync:${hour + 1}`, once: true });
     // Housekeeping: finished job rows and used sign-in states are only history after a week.
@@ -101,6 +102,11 @@ export function registerAllHandlers(): void {
   registerJobHandler("research_daily", async (job) => (await import("./campaign")).dailyResearchJob(String((job.payload as { brandId: string }).brandId)));
   registerJobHandler("campaign_weekly", async (job) => (await import("./campaign")).weeklyCampaignJob(String((job.payload as { brandId: string }).brandId)));
   registerJobHandler("campaign_autopublish", async (job) => (await import("./campaign")).autopublishJob(String((job.payload as { campaignId: string }).campaignId)));
+  // Update 010: discovery on its own schedule, the editorial director's day and week.
+  registerJobHandler("discovery_cycle", async (job) => { const p = job.payload as { brandId: string; cycle: "3h" | "6h" }; return (await import("./continuous")).discoveryCycleJob(String(p.brandId), p.cycle); });
+  registerJobHandler("continuous_follow", async (job) => { const brandId = String((job.payload as { brandId: string }).brandId), { syncBriefs, collectPerformance } = await import("./autonomy"), { fillCalendar } = await import("./editorial"), { clockNow } = await import("./continuous"), { now } = await clockNow(); return { followed: await syncBriefs(brandId), placed: await fillCalendar(brandId, now), reviews: await collectPerformance(brandId, now) }; });
+registerJobHandler("editorial_daily", async (job) => (await import("./editorial")).editorialDailyJob(String((job.payload as { brandId: string }).brandId)));
+  registerJobHandler("editorial_weekly", async (job) => (await import("./editorial")).editorialWeeklyJob(String((job.payload as { brandId: string }).brandId)));
   registerJobHandler("generation_run", async (job) => generationRunJob(String((job.payload as { id: string }).id)));
 
   registerJobHandler("noop_permanent_fail", async () => {

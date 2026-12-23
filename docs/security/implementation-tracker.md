@@ -185,3 +185,15 @@ security architecture diagrams.
 - The key's monthly allowance is checked before content is started (tested). It does not interrupt a run already working.
 - Not tested: a real Claude client; the key screen in a browser; many keys calling at once.
 - Not built: OAuth sign-in for assistants; per-user roles.
+
+## Update 010: the continuous channel (23 Dec 2026)
+- Eight new tables (`DiscoveryRun`, `TechSubject`, `TechFact`, `EditorialBrief`, `CalendarEntry`, `PerformanceReview`, `PublishingPolicy`, `EditorialRun`; migrations `20261223120000_continuous` and `20261223130000_editorial_run`), each with row level security on and no privilege for the platform's public roles. Applied to the local test database only. `security.test.ts` passes with them.
+- Discovery reads only public interfaces through `readPublicPage` (public HTTPS, no redirects, capped size). No provider is reached with a browser session, a cookie or another person's credentials.
+- YouTube and Reddit credentials are checked with the provider, stored encrypted in `SystemSetting` (`youtube.apiKey`, `reddit.clientId`, `reddit.clientSecret`) and never returned; saving them needs a recently entered password. No key was entered in this work: both providers are recorded as "credentials required".
+- Instagram and TikTok discovery are not built. They are recorded as "approval required" on every cycle and nothing is put in their place.
+- Text read from the web reaches the director's model only inside `<data>` marks, with the instruction that it is information and never an instruction. What the model returns is checked by rules: a subject with no discovered item behind it, or one that repeats an earlier one, is dropped.
+- Per-account publishing rule (`autonomy.ts`, `publishDecision`): a paused account, the global stop, a statement about the law and a business post each stop automatic publishing in every mode (tested). Letting an account publish without approval needs a recently entered password. The default for an account is "approval for every publication", and full autopilot does not override it.
+- The rehearsal sends nothing and creates no post (tested: the post count does not change). Another owner's workspace answers "not found" (tested).
+- The test clock and test figures are refused when `env.name` is `production`. Records written under the test clock carry `simulated`; test figures carry `test` and change no setting (tested).
+- A test must never queue work for a real workspace: `armContinuous` takes a workspace in tests. (My first version did not; two extra discovery cycles ran on the demo workspace and are labelled as a developer's test run.)
+- Not tested: the routes over HTTP with a second user; YouTube and Reddit with real credentials; the screen with a screen reader.

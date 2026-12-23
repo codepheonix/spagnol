@@ -172,6 +172,14 @@ model Brand {
   researchItems    ResearchItem[]
   aiUsage       AiUsage[]
   apiTokens     ApiToken[]
+  discoveryRuns DiscoveryRun[]
+  techSubjects  TechSubject[]
+  techFacts     TechFact[]
+  editorialBriefs EditorialBrief[]
+  calendarEntries CalendarEntry[]
+  performanceReviews PerformanceReview[]
+  publishingPolicies PublishingPolicy[]
+  editorialRuns EditorialRun[]
   campaigns        Campaign[]
   campaignItems    CampaignItem[]
   leads            Lead[]
@@ -1370,5 +1378,199 @@ model ApiCall {
 
   @@unique([tokenId, idempotencyKey])
   @@index([tokenId, createdAt])
+  @@index([brandId, createdAt])
+}
+
+/// Update 010: one run of one discovery provider, for one cycle. The history the provider dashboard reads.
+model DiscoveryRun {
+  id         String    @id @default(cuid())
+  brandId    String
+  brand      Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  provider   String
+  /// 3h | 6h | daily | weekly | manual
+  cycle      String
+  /// schedule: the queue ran it at its time. manual: a person pressed the button. test_clock: run for a simulated time.
+  trigger    String    @default("schedule")
+  /// ok | partial | rate_limited | needs_credentials | needs_approval | unavailable | error
+  status     String
+  found      Int       @default(0)
+  added      Int       @default(0)
+  error      String?
+  /// The time this run was for. Equal to startedAt unless the test clock was used.
+  at         DateTime
+  simulated  Boolean   @default(false)
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([brandId, provider, startedAt])
+  @@index([brandId, startedAt])
+}
+
+/// A technology, concept, model family or provider the knowledge base follows.
+model TechSubject {
+  id            String    @id @default(cuid())
+  brandId       String
+  brand         Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  slug          String
+  name          String
+  /// tool | concept | model_family | provider
+  kind          String
+  aliases       String[]
+  /// Where to look: { github: ["owner/name"], hf: ["author"], feeds: ["https://…"] }
+  watch         Json      @default("{}")
+  /// default | discovered | owner
+  origin        String    @default("default")
+  lastCheckedAt DateTime?
+  createdAt     DateTime  @default(now())
+  facts         TechFact[]
+
+  @@unique([brandId, slug])
+}
+
+/// One statement about a subject, with where it comes from and what kind of statement it is.
+model TechFact {
+  id            String      @id @default(cuid())
+  brandId       String
+  brand         Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  subjectId     String
+  subject       TechSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  /// Stable name of what the fact is about, so a newer reading replaces the older one: "hf:Qwen/Qwen3:licence".
+  key           String
+  statement     String
+  /// registry (a record in an official registry) | maker_claim | independent | community | own_test | editorial
+  kind          String
+  sourceTitle   String
+  sourceUrl     String
+  observedAt    DateTime
+  /// A fact that can change (a version, a count, an availability) and is read again before publication.
+  timeSensitive Boolean     @default(false)
+  supersededAt  DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@unique([brandId, key])
+  @@index([subjectId, observedAt])
+}
+
+/// A subject the editorial director decided is worth covering, with why, for whom and from which sources.
+model EditorialBrief {
+  id            String    @id @default(cuid())
+  brandId       String
+  brand         Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  title         String
+  subjectSlug   String?
+  series        String?
+  lessonNumber  Int?
+  /// beginner | intermediate | advanced | business
+  level         String
+  audience      String
+  platform      String
+  /// tutorial | comparison | news | business_post | explainer
+  form          String
+  durationSec   Int       @default(60)
+  why           String    @default("")
+  demonstrations String   @default("")
+  method        String    @default("")
+  hook          String    @default("")
+  /// [{ title, url, kind }] kind: official | registry | paper | independent | community | own_test
+  sources       Json      @default("[]")
+  /// proposed | researched | prepared | approved | scheduled | published | held | dropped
+  status        String    @default("proposed")
+  holdReason    String?
+  breaking      Boolean   @default(false)
+  campaignId    String?
+  /// The editorial day on which production was started (for the daily limit).
+  producedDay String?
+  /// The editorial day (YYYY-MM-DD, Europe/Rome) on which the director proposed it.
+  dayKey        String
+  simulated     Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  entries       CalendarEntry[]
+
+  @@index([brandId, status])
+  @@index([brandId, series, lessonNumber])
+}
+
+/// One place in the rolling calendar: a time on a platform in a language, filled with a brief or still open.
+model CalendarEntry {
+  id         String          @id @default(cuid())
+  brandId    String
+  brand      Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  at         DateTime
+  platform   String
+  language   String
+  accountId  String?
+  briefId    String?
+  brief      EditorialBrief? @relation(fields: [briefId], references: [id], onDelete: SetNull)
+  /// open | filled | skipped
+  status     String          @default("open")
+  /// The brief that was here before breaking news took the place. It is moved, not lost.
+  bumpedBriefId String?
+  note       String?
+  createdAt  DateTime        @default(now())
+
+  @@unique([brandId, platform, language, at])
+  @@index([brandId, at])
+}
+
+/// What a published piece did after 24 hours, 72 hours, 7 days and 30 days, as the network reported it.
+model PerformanceReview {
+  id         String   @id @default(cuid())
+  brandId    String
+  brand      Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  briefId    String?
+  postTargetId String?
+  platform   String
+  language   String
+  /// 24h | 72h | 7d | 30d
+  checkpoint String
+  /// Only the figures the network gave. A figure it did not give is absent, never zero.
+  metrics    Json
+  source     String
+  /// true: invented figures entered to test the learning, never shown as results.
+  test       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([brandId, platform, checkpoint])
+}
+
+/// How much one connected account may do by itself.
+model PublishingPolicy {
+  id              String   @id @default(cuid())
+  brandId         String
+  brand           Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  socialAccountId String   @unique
+  /// drafts | approval | auto_categories | full
+  mode            String   @default("approval")
+  paused          Boolean  @default(false)
+  maxPerDay       Int      @default(1)
+  /// Content categories that may go out without a person when mode is auto_categories.
+  autoCategories  String[]
+  updatedAt       DateTime @updatedAt
+}
+
+/// One day or one week of the editorial director's work: what it decided, from which answers, and what happened. The history of autonomous operation.
+model EditorialRun {
+  id         String   @id @default(cuid())
+  brandId    String
+  brand      Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  /// daily | weekly
+  kind       String
+  /// The editorial day (YYYY-MM-DD in the calendar's time zone) or the week's first day.
+  dayKey     String
+  /// working | waiting (for a model's answer) | done | failed
+  status     String   @default("working")
+  /// Every answer a model gave, by step, with the model and the time it took.
+  answers    Json     @default("{}")
+  /// What was done, step by step, in figures read from the records.
+  report     Json     @default("{}")
+  error      String?
+  /// The time the run was for; simulated when the test clock was used.
+  at         DateTime
+  simulated  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  finishedAt DateTime?
+
+  @@unique([brandId, kind, dayKey])
   @@index([brandId, createdAt])
 }

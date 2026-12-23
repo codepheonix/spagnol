@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased — `feature/ai-content-growth-engine`
+- **Update 010, the continuous channel** (`/continuous`): the owner writes one sentence; discovery then runs every
+  three and six hours, the editorial director works once a day and the review once a week, all through the job queue.
+- **Discovery providers** with their real state: feeds, Hacker News, GitHub, Hugging Face and arXiv read without a key;
+  YouTube and Reddit need the owner's credentials; Instagram and TikTok need approvals and are not built.
+- **Knowledge base**: subjects and dated facts, each with its source and kind (registry record, maker's claim,
+  independent measurement, community report, our own test, editorial opinion). No model is named in the code.
+- **Editorial director**: proposes only what discovery found, keeps the mix of levels, numbers lessons in a series,
+  counts a brief as researched on two sources (one official, a registry record or a paper), fills a 30-day calendar in
+  Europe/Rome, lets breaking news take a place without losing the brief that was there, starts production within a daily limit.
+- **How far each account may go**: drafts only, approval every time, automatic for named categories, fully automatic;
+  pause per account; a rehearsal that says what would happen and sends nothing.
+- **Learning**: figures at 24 hours, 72 hours, 7 days and 30 days; test figures are marked and change no setting.
 - **Update 009, lessons**: a tutorial is built on a real screen recording that comes with a log of every action.
   The lesson is planned before it is written; the script may describe only recorded steps. New scenes: the
   recording with camera, highlight and click marks; a check table; a limit card; a closing card with the next lesson.

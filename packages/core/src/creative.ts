@@ -231,6 +231,13 @@ export async function completeCreativeJob(w: CreativeWorker, id: string, input: 
     await designDone(j.itemId, files);
     return { status: "designed" };
   }
+  if (j.kind === "write" && (j.payload as { editorialRunId?: string }).editorialRunId) {   // an answer for the editorial director
+    if (!input.text?.trim()) throw new AppError("The answer is missing.", 400, "creative_no_text");
+    await prisma.creativeJob.update({ where: { id: j.id }, data: { status: "succeeded", progress: 100, stage: null, finishedAt: new Date(), result: J({ model: input.model ?? null, ms: input.ms ?? null, characters: input.text.length }) } });
+    const { saveEditorialAnswer } = await import("./editorial");
+    await saveEditorialAnswer(String((j.payload as { editorialRunId: string }).editorialRunId), String((j.payload as { step?: string }).step ?? "propose"), input.text, `local: ${input.model ?? "model"}`, input.ms ?? 0);
+    return { status: "written" };
+  }
   if (j.kind === "write" && j.campaignId) {
     if (!input.text?.trim()) throw new AppError("The answer is missing.", 400, "creative_no_text");
     await prisma.creativeJob.update({ where: { id: j.id }, data: { status: "succeeded", progress: 100, stage: null, finishedAt: new Date(), result: J({ model: input.model ?? null, ms: input.ms ?? null, characters: input.text.length }) } });
