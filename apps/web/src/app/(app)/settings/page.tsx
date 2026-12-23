@@ -21,6 +21,7 @@ export default async function SettingsPage() {
   return (
     <div>
       <h1>Settings</h1>
+      <p className="small"><Link href="/settings/assistant">Claude and other assistants: keys, permissions and history</Link></p>
       <SettingsForm current={current} />
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Endpoints to register with providers</h3>

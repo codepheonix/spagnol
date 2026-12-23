@@ -9,7 +9,7 @@ import { PROMISE } from "./beats";
 import type { Facts } from "./knowledge";
 import { AGENTS, OBJECTIVES, type AgentPlatform, type FormatId, type ObjectiveId } from "./agents";
 import { REPEAT_AT, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
-import { ABSOLUTES, PRIVACY_CLAIM } from "./education";
+import { absolutePromise, PRIVACY_CLAIM } from "./education";
 
 export interface Check { name: string; level: "critical" | "advice"; ok: boolean | null; detail: string }
 export interface QcInput { platform: AgentPlatform; format: FormatId; language: "it" | "en"; objective: ObjectiveId; subject: string; /** Descriptions of the recordings this piece shows, when it shows any. */ recordings?: string;
@@ -85,8 +85,8 @@ export function reviewPiece(p: QcInput, ctx: QcContext): { ok: boolean; checks: 
   if (p.recordings) add("Who made what is shown", "critical", !made, made ? `"${made.slice(0, 140)}" says an AI or an agent made or designs what the recording shows. The recording's description does not say that.` : "The text does not credit an AI with what the recording shows.");
 
   // Promises nobody can keep ("no latency", "zero exposure", "guaranteed"), and saying that local AI settles the law.
-  const abs = sentences(p.text).find((x) => ABSOLUTES.test(x));
-  add("Absolute promises", "critical", !abs, abs ? `"${abs.slice(0, 140)}" promises something nobody can promise ("${abs.match(ABSOLUTES)![0]}"). Say what is true and under which conditions.` : "No absolute promise.");
+  const abs = sentences(p.text).find((x) => absolutePromise(x));
+  add("Absolute promises", "critical", !abs, abs ? `"${abs.slice(0, 140)}" promises something nobody can promise ("${absolutePromise(abs)}"). Say what is true and under which conditions.` : "No absolute promise.");
   const priv = sentences(p.text).find((x) => PRIVACY_CLAIM.test(x));
   add("Privacy and the law", "critical", !priv, priv ? `"${priv.slice(0, 160)}" says that where the AI runs settles a legal duty. It does not: the duties stay, whatever the tool.` : "No statement that a tool settles a legal duty.");
 

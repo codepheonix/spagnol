@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A small agent at work</title>
+<style>
+  :root { --paper:#f4f2ec; --ink:#17191d; --soft:#5d6470; --line:#d6d2c6; --tool:#1f4e79; --ok:#1d6b3a; --bad:#a3271f; --new:#fff3bf; }
+  * { box-sizing: border-box; } body { margin:0; background:var(--paper); color:var(--ink); font: 20px/1.4 "DejaVu Sans", system-ui, sans-serif; }
+  main { padding: 22px 26px 40px; max-width: 1024px; }
+  h1 { font-size: 30px; margin: 0 0 2px; } .sub { color: var(--soft); font-size: 17px; margin: 0 0 16px; }
+  section { border: 2px solid var(--line); border-radius: 14px; background: #fff; padding: 14px 18px; margin: 0 0 14px; }
+  h2 { font-size: 17px; margin: 0 0 6px; color: var(--soft); font-weight: 600; }
+  #task { font-size: 23px; font-weight: 600; white-space: pre-wrap; }
+  button { font: inherit; font-size: 24px; font-weight: 700; background: var(--tool); color: #fff; border: 0; border-radius: 12px; padding: 14px 26px; cursor: pointer; }
+  button[disabled] { background: #8a94a3; cursor: default; }
+  .files { display:flex; flex-wrap:wrap; gap:10px; } .file { border:2px solid var(--line); border-radius:10px; padding:8px 12px; font-size:19px; background:#faf9f5; }
+  .file.new { background: var(--new); border-color:#d9a400; font-weight:700; }
+  ol { list-style:none; margin:0; padding:0; counter-reset: s; } li { counter-increment: s; border-top: 2px solid var(--line); padding: 10px 0 10px 46px; position: relative; }
+  li:first-child { border-top: 0; } li::before { content: counter(s); position:absolute; left:0; top:10px; width:32px; height:32px; border-radius:50%; background:var(--tool); color:#fff; font-weight:700; text-align:center; line-height:32px; font-size:18px; }
+  .what { font-weight: 700; font-size: 22px; } .what code { background:#e8eef5; color:var(--tool); padding:2px 8px; border-radius:6px; font: 700 21px "DejaVu Sans Mono", monospace; }
+  .res { color: var(--soft); font-size: 17px; white-space: pre-wrap; max-height: 132px; overflow: hidden; margin-top: 4px; border-left: 4px solid var(--line); padding-left: 10px; }
+  .t { position:absolute; right:0; top:12px; color:var(--soft); font-size:15px; }
+  #answer { font-size: 23px; font-weight: 600; } .wait { color: var(--soft); font-style: italic; }
+  table { width:100%; border-collapse:collapse; font-size:19px; } td, th { text-align:left; padding:7px 8px; border-top:2px solid var(--line); vertical-align:top; } th { color:var(--soft); font-size:15px; border-top:0; }
+  .ok { color: var(--ok); font-weight:700; } .bad { color: var(--bad); font-weight:700; }
+  footer { color: var(--soft); font-size: 15px; }
+</style></head>
+<body><main>
+  <h1 id="h">A small agent at work</h1>
+  <p class="sub" id="sub">A language model on this computer, three tools, one folder. It chooses each step itself.</p>
+  <section><h2 id="l-task">The task</h2><div id="task"></div><p style="margin:12px 0 0"><button id="go">Start the agent</button> <span id="status" class="wait"></span></p></section>
+  <section><h2 id="l-folder">The folder it may use</h2><div class="files" id="files"></div></section>
+  <section><h2 id="l-steps">What the agent decided to do</h2><ol id="steps"></ol><p class="wait" id="none">Nothing yet.</p></section>
+  <section id="ans" hidden><h2 id="l-answer">Its answer</h2><div id="answer"></div></section>
+  <section id="chk" hidden><h2 id="l-check">Checked by a rule, not by the model</h2><table><thead><tr><th id="c1">What</th><th id="c2">Should contain</th><th id="c3">Found</th><th></th></tr></thead><tbody id="rows"></tbody></table></section>
+  <footer id="foot"></footer>
+</main>
+<script>
+const T = { en: { h: "A small agent at work", sub: "A language model on this computer, three tools, one folder. It chooses each step itself.", task: "The task", go: "Start the agent", folder: "The folder it may use", steps: "What the agent decided to do", none: "Nothing yet.", answer: "Its answer", check: "Checked by a rule, not by the model", c: ["What", "Should contain", "Found"], thinking: "The model is deciding the next step…", done: (s) => `Finished in ${s} seconds.`, list: "looks at the folder", read: "reads", write: "writes a new file", result: "Result", err: "Problem", ok: "correct", bad: "wrong", foot: (m) => `Model: ${m || "local"} · every file here is invented for this lesson` },
+            it: { h: "Un piccolo agente al lavoro", sub: "Un modello linguistico su questo computer, tre strumenti, una cartella. Sceglie da solo ogni passo.", task: "Il compito", go: "Avvia l'agente", folder: "La cartella che può usare", steps: "Che cosa ha deciso di fare l'agente", none: "Ancora nulla.", answer: "La sua risposta", check: "Verificato da una regola, non dal modello", c: ["Che cosa", "Deve contenere", "Trovato"], thinking: "Il modello sta decidendo il prossimo passo…", done: (s) => `Finito in ${s} secondi.`, list: "guarda la cartella", read: "legge", write: "scrive un nuovo file", result: "Risultato", err: "Problema", ok: "corretto", bad: "sbagliato", foot: (m) => `Modello: ${m || "locale"} · ogni file qui è inventato per questa lezione` } };
+const $ = (id) => document.getElementById(id), esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+let L = T.en, shown = -1;
+async function tick() {
+  const s = await (await fetch("/state")).json(); L = T[s.lang] || T.en; document.documentElement.lang = s.lang;
+  $("h").textContent = L.h; $("sub").textContent = L.sub; $("l-task").textContent = L.task; $("go").textContent = L.go; $("l-folder").textContent = L.folder; $("l-steps").textContent = L.steps; $("none").textContent = L.none; $("l-answer").textContent = L.answer; $("l-check").textContent = L.check; ["c1", "c2", "c3"].forEach((id, i) => $(id).textContent = L.c[i]);
+  $("task").textContent = s.task; $("foot").textContent = L.foot(s.model);
+  $("files").innerHTML = s.files.map((f) => `<span class="file${f.new ? " new" : ""}">${esc(f.name)}</span>`).join("");
+  const acts = s.events.filter((e) => e.kind === "tool" || e.kind === "error");
+  if (acts.length !== shown) { shown = acts.length; $("none").hidden = acts.length > 0;
+    $("steps").innerHTML = acts.map((e) => e.kind === "error" ? `<li><div class="what bad">${L.err}</div><div class="res">${esc(e.text)}</div><span class="t">${e.t} s</span></li>` : `<li><div class="what">${e.tool === "list_files" ? L.list : e.tool === "read_file" ? L.read : L.write} <code>${esc(e.tool === "list_files" ? "list_files" : e.name)}</code></div><div class="res">${esc(e.tool === "write_file" ? e.wrote : e.result)}</div><span class="t">${e.t} s</span></li>`).join(""); }
+  $("go").disabled = s.status !== "ready"; $("status").textContent = s.status === "working" ? L.thinking : s.status === "done" ? L.done(s.seconds) : "";
+  if (s.answer) { $("ans").hidden = false; $("answer").textContent = s.answer; }
+  if (s.check) { $("chk").hidden = false; $("rows").innerHTML = s.check.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.want)}</td><td>${esc(r.got)}</td><td class="${r.ok ? "ok" : "bad"}">${r.ok ? "✓ " + L.ok : "✗ " + L.bad}</td></tr>`).join(""); }
+  if (s.status === "working" || s.status === "done") window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+}
+$("go").addEventListener("click", async () => { $("go").disabled = true; await fetch("/start", { method: "POST" }); });
+setInterval(tick, 700); tick();
+</script></body></html>

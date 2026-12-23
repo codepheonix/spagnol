@@ -61,7 +61,7 @@ describe.skipIf(!dbOk)("a tutorial from a recording, through the campaign", () =
     expect((it2!.brief as unknown as { edu: typeof LESSON }).edu.objective).toBe(LESSON.objective); expect(said.filter((a) => /You plan ONE lesson/.test(a.system))).toHaveLength(1);
     // The planner saw the recorded steps; the writer was told it may speak only about the planned ones.
     const planner = said.find((a) => /You plan ONE lesson/.test(a.system))!, writer = said.find((a) => /Tutorial built on a real screen recording/.test(a.system))!;
-    expect(planner.user).toContain("2. Click “Download”"); expect(writer.system + writer.user).toMatch(/Jan 0\.8\.8/); expect(writer.system + writer.user).toMatch(/only|ONLY/);
+    expect(planner.user).toContain("2. [the viewer does this] Click “Download”"); expect(writer.system + writer.user).toMatch(/Jan 0\.8\.8/); expect(writer.system + writer.user).toMatch(/only|ONLY/);
     // Both wait for rendering: the review exists, is not finished, and nothing is refused.
     for (const i of [en!, it2!]) {
       if (i.status !== "producing") console.log(i.language, i.status, i.error, JSON.stringify((i.qc as { checks: Array<{ ok: boolean | null }> }).checks.filter((x) => x.ok === false)));

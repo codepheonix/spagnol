@@ -25,7 +25,7 @@ import { completeRouted, routeFor, type Routed } from "./routing";
 import { runDiscovery, KIND_LABEL, type Figure, type Kind } from "./discovery";
 import { chooseMethod, productionSchema, type Available } from "./production";
 import { footageBrief, footageNotes } from "./understanding";
-import { AUDIENCES_DEFAULT, EDU_SERIES_DEFAULT, audienceSchema, checkLesson, demoLogSchema, eduReview, eduSeriesSchema, LEGAL_KINDS, legalCheck, legalClaimSchema, lessonRequest, lessonSchema, reviewerAnswer, reviewerRequest, stepsBrief, tutorialBoard, tutorialContent, tutorialRules, tutorialShape, tutorialText, type DemoLog, type EduReview, type LegalClaim, type Lesson, type LessonSource, type Tutorial } from "./education";
+import { AUDIENCES_DEFAULT, EDU_SERIES_DEFAULT, audienceSchema, checkLesson, demoLogSchema, eduReview, eduSeriesSchema, groundLesson, LEGAL_KINDS, legalCheck, legalClaimSchema, lessonRequest, lessonSchema, reviewerAnswer, reviewerRequest, stepsBrief, teachingVoice, tutorialBoard, tutorialContent, tutorialRules, tutorialShape, tutorialText, type DemoLog, type EduReview, type LegalClaim, type Lesson, type LessonSource, type Tutorial } from "./education";
 import { AI_MADE, AI_WORD, backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
 import { diversityReport, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
 
@@ -88,6 +88,17 @@ export async function saveAutopilot(userId: string, brandId: string, input: unkn
   await audit({ actorUserId: userId, brandId, action: "autopilot.save", details: { mode: next.mode, paused: next.paused, slots: next.slots.length, maxSpendUsd: next.maxSpendUsd } });
   return { ...next, ...state };
 }
+/** Stops one running campaign and the writing and filming jobs made for it. Finished pieces stay as they are. */
+export async function cancelCampaign(userId: string, campaignId: string, why = "Stopped by the owner.") {
+  const c = await prisma.campaign.findFirst({ where: { id: campaignId, brand: { ownerId: userId } } }); if (!c) throw new AppError("Campaign not found.", 404, "not_found");
+  if (!["planning", "writing", "producing"].includes(c.status)) return { stopped: false, status: c.status };
+  await prisma.campaign.update({ where: { id: c.id }, data: { status: "stopped", error: why.slice(0, 300), finishedAt: new Date() } });
+  const projects = (await prisma.campaignItem.findMany({ where: { campaignId: c.id, projectId: { not: null } }, select: { projectId: true } })).map((i) => i.projectId!);
+  const variants = (await prisma.videoVariant.findMany({ where: { projectId: { in: projects } }, select: { id: true } })).map((v) => v.id);
+  await prisma.creativeJob.updateMany({ where: { OR: [{ campaignId: c.id }, { variantId: { in: variants } }], status: { in: ["queued", "running"] } }, data: { status: "cancelled", finishedAt: new Date() } });
+  await audit({ actorUserId: userId, brandId: c.brandId, action: "campaign.cancel", targetType: "Campaign", targetId: c.id });
+  return { stopped: true, status: "stopped" };
+}
 /** Emergency stop: nothing new is planned, written or scheduled; running campaigns stop; scheduled pieces from Autopilot are withdrawn. */
 export async function stopAutopilot(userId: string, brandId: string) {
   const brand = await ownedBrand(userId, brandId), a = autopilotOf(brand);
@@ -111,7 +122,7 @@ export async function modelFor(role: ModelRole, a: Autopilot, brandId?: string):
 
 // ---------- answers ----------
 type Answers = Record<string, { text: string; model: string; at: string; ms?: number }>;
-interface Ask { system: string; user: string; maxTokens: number; schema?: object }
+interface Ask { system: string; user: string; maxTokens: number; schema?: object; /** Lower for work that must follow a source closely. */ temperature?: number }
 async function putAnswer(id: string, step: string, a: Answers[string]) { await prisma.$executeRaw`UPDATE "Campaign" SET answers = jsonb_set(answers, ${[step]}::text[], ${JSON.stringify(a)}::jsonb), "updatedAt" = (now() AT TIME ZONE 'UTC') WHERE id = ${id}`; }
 /** One question to a model. null means a local model was asked and the job waits for its answer. */
 async function ask(c: Campaign, cfg: AiConfig, step: string, q: Ask): Promise<string | null> {
@@ -124,7 +135,7 @@ async function ask(c: Campaign, cfg: AiConfig, step: string, q: Ask): Promise<st
   }
   // A cloud model answers from the server: fallback, the monthly limit and the cost record are handled by the router.
   const t = Date.now(), routed = "chain" in cfg ? (cfg as Routed) : { ...cfg, role: step.split(":")[0]!, chain: [cfg] };
-  const r = await completeRouted(c.brandId, routed, autopilotOf(await prisma.brand.findUniqueOrThrow({ where: { id: c.brandId }, select: { settings: true } })), { system: q.system, user: q.user, maxTokens: q.maxTokens, timeoutMs: 200_000 }, c.id);
+  const r = await completeRouted(c.brandId, routed, autopilotOf(await prisma.brand.findUniqueOrThrow({ where: { id: c.brandId }, select: { settings: true } })), { system: q.system, user: q.user, maxTokens: q.maxTokens, timeoutMs: 200_000, ...(q.temperature !== undefined ? { temperature: q.temperature } : {}) }, c.id);
   const by = `${r.provider}: ${r.model}`;
   await putAnswer(c.id, step, { text: r.text, model: by, at: new Date().toISOString(), ms: Date.now() - t });
   (c.answers as unknown as Answers)[step] = { text: r.text, model: by, at: "" };
@@ -258,8 +269,9 @@ export function fingerprint(i: Pick<CampaignItem, "id" | "platform" | "format" |
 
 /** Adds the checks of Update 009 to a piece's review: statements about the law against stored official sources, and for a tutorial the educational review. */
 export function lessonChecks(base: { ok: boolean; checks: Check[] }, o: { text: string; legal: LegalClaim[]; tutorial: null | { script: Tutorial; log: DemoLog; lesson: Lesson | null; sources: LessonSource[]; language: "it" | "en"; writer: string; reviewer?: Parameters<typeof eduReview>[0]["reviewer"]; render?: Parameters<typeof eduReview>[0]["render"] } }): { ok: boolean; checks: Check[]; legal?: { needed: boolean; verified: boolean; unsupported: string[]; claims: Array<Pick<LegalClaim, "lawTitle" | "article" | "paragraph" | "url" | "source" | "kind" | "applicableFrom" | "lastVerified">> }; education?: EduReview; /** The second model's own answers, kept so the review can be completed after rendering. */ review?: NonNullable<Parameters<typeof eduReview>[0]["reviewer"]> } {
-  const checks = base.checks.filter((k) => k.name !== "Statements about the law" && k.name !== "Educational review"), lc = legalCheck(o.text, o.legal);
+  const checks = base.checks.filter((k) => k.name !== "Statements about the law" && k.name !== "Educational review" && k.name !== "Teaching voice"), lc = legalCheck(o.text, o.legal);
   if (lc.needed) checks.push({ name: "Statements about the law", level: "critical", ok: lc.verified, detail: lc.verified ? "Every statement about the law names something a stored, approved official source covers. A person must still approve this piece: it is never published automatically." : o.legal.length ? `Not covered by a stored official source: ${lc.unsupported.slice(0, 2).map((x) => `“${x.slice(0, 120)}”`).join(" ") || "the law is spoken about without being named"}.` : "The piece speaks about the law and no approved official source is stored in the AI Brain." });
+  if (o.tutorial) { const v = teachingVoice(o.text); checks.push({ name: "Teaching voice", level: "critical", ok: v.length === 0, detail: v.length ? `A lesson is taught calmly. Remove: ${v.slice(0, 6).join("; ")}.` : "Calm and plain: no hype words, exclamation marks, markdown or placeholders." }); }
   let education: EduReview | undefined;
   if (o.tutorial) {
     const t = o.tutorial, critical = checks.filter((k) => k.level === "critical" && k.ok === false).map((k) => k.name);
@@ -399,12 +411,24 @@ function lineupRequest(instruction: string): Ask {
     schema: obj({ pieces: { type: "array", minItems: 1, maxItems: 8, items: obj({ platform: pick(AGENT_PLATFORMS), kind: pick(KINDS), about: { type: "string", maxLength: 200 } }) }, languages: { type: "array", minItems: 1, maxItems: 2, items: pick(["en", "it"]) } }) };
 }
 /** The model's list, kept inside what each platform's editor can make: a kind the platform does not make becomes one it does. */
+const NUM: Record<string, number> = { a: 1, an: 1, one: 1, single: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, un: 1, uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6 };
+const PIECE = "(?:videos?|tutorials?|reels?|shorts?|posts?|carousels?|articles?|threads?|stor(?:y|ies)|pieces?|clips?|video|caroselli|carosello|articol[oi]|post)";
+/** How many pieces the owner's words ask for, when they say so with numbers. null when they give no count. */
+export function statedPieces(instruction: string): number | null {
+  const re = new RegExp(`\\b(\\d{1,2}|${Object.keys(NUM).join("|")})\\s+(?:[\\p{L}-]+\\s+){0,4}?${PIECE}\\b`, "giu");
+  let n = 0, any = false;
+  for (const m of instruction.matchAll(re)) { const w = m[1]!.toLowerCase(), k = /^\d+$/.test(w) ? Number(w) : NUM[w]!; if (k > 0 && k <= 20) { n += k; any = true; } }
+  return any ? n : null;
+}
 export function readLineup(raw: unknown, instruction: string): Lineup {
   const l = lineupSchema.parse(raw);
   const pieces = l.pieces.map((p) => {
     const mine = kindsOf(p.platform), asked = (KINDS as readonly string[]).includes(p.kind) ? (p.kind as PieceKind) : /video|reel|short|tutorial|clip/i.test(p.about) ? "video" : "text";
     return { platform: p.platform, kind: mine.includes(asked) ? asked : mine[0]!, about: p.about };
   });
+  // The number of pieces is the owner's too. When every piece in the instruction comes with a number ("one tutorial", "two posts and a carousel")
+  // and the model lists more, the extra ones are dropped: a model does not add work nobody asked for.
+  const stated = statedPieces(instruction); if (stated !== null && pieces.length > stated) pieces.length = stated;
   // Languages are read from the owner's words too: a model that drops one does not decide that.
   const said: Array<"en" | "it"> = [...(/\b(english|inglese)\b/i.test(instruction) ? ["en" as const] : []), ...(/\b(italian|italiano)\b/i.test(instruction) ? ["it" as const] : [])];
   const languages = said.length ? [...new Set([...l.languages.filter((x) => said.includes(x)), ...said])] : [...new Set(l.languages)];
@@ -454,15 +478,23 @@ export function judgePlan(raw: unknown, a: Autopilot, slots: SlotPlan[], facts?:
   return { items, bad: new Map([...faults].map(([i, w]) => [i, w.join(" ")])) };
 }
 
+const TEACHER = [
+  "You are a patient instructor recording a short screen lesson. You sound like a colleague at the next desk showing one task: calm, exact, friendly, never excited.",
+  "You are not entertaining anyone. No jokes, no exclamation marks, no metaphors (never 'magic', 'genie', 'powerhouse'), no sound words ('boom', 'drumroll'), no rhetorical questions, no 'what if I told you', no 'guess what', no 'wait for it'.",
+  "Each spoken line says what to do at this moment and what the viewer will then see, in one or two short sentences. Name buttons exactly as the steps write them. Never read out or quote what the program wrote on the screen: say what kind of thing appeared (an email, a list, an answer).",
+  "The voice you are after, shown on a different program (never copy these words): \"Open the Export menu.\" \"Choose PDF. The file is saved next to the original.\" \"On this laptop the export took about a minute, so the video skips ahead.\" \"One limit: large files take longer.\"",
+].join("\n");
 function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
   const agent = AGENTS[item.platform as AgentPlatform], format = item.format as FormatId, brief = item.brief as unknown as Brief, o = OBJECTIVES[(item.objective ?? agent.objective) as ObjectiveId], lang = item.language as "it" | "en";
   const { schema, shape, maxTokens } = contentShape(format, brief, w.clips), T = TREATMENTS[format];
   const tutorialLog = format === "video_tutorial" ? w.clips.find((x) => brief.clips.includes(x.id) && x.log)?.log ?? null : null;
   const law = w.legal.length && (LEGAL_TOPIC.test(`${brief.subject} ${brief.about ?? ""} ${brief.edu?.series ?? ""} ${item.pillar ?? ""}`)) ? w.legal : [];
   const mix = item.platform === "linkedin" && item.objective === "leads" ? Object.entries(w.a.objectives.linkedin?.mix ?? LEADS_MIX).map(([k, v]) => `${v}% ${k}`).join(", ") : "";
+  // A lesson is taught, not performed: it gets an instructor's brief instead of the platform's persona, whatever the platform.
+  const persona = tutorialLog ? [TEACHER, `It will be posted on ${agent.label.replace(" agent", "")}: the caption has at most ${agent.maxChars} characters and ${agent.hashtags[0]} to ${agent.hashtags[1]} hashtags.`]
+    : [agent.role, `Voice: ${agent.voice}`, `You make: ${agent.makes.join("; ")}.`, `You never make: ${agent.avoids.join("; ")}.`, `What this platform is for: ${o.label}. ${o.aim} ${o.sell}${o.cta[lang].length ? ` Closing lines you may use or adapt: ${o.cta[lang].join(" / ")}` : ""}${mix ? ` Over time the content mix is: ${mix}.` : ""}`];
   const system = [
-    agent.role, `Voice: ${agent.voice}`, `You make: ${agent.makes.join("; ")}.`, `You never make: ${agent.avoids.join("; ")}.`,
-    `What this platform is for: ${o.label}. ${o.aim} ${o.sell}${o.cta[lang].length ? ` Closing lines you may use or adapt: ${o.cta[lang].join(" / ")}` : ""}${mix ? ` Over time the content mix is: ${mix}.` : ""}`,
+    ...persona,
     speak(lang), HONEST,
     w.rejected.length ? `The owner rejected earlier work for these reasons. Do not repeat them:\n${[...new Set(w.rejected.map((r) => r.reason.replace(/\s*\((?:video|[a-z]+ [a-z_]+, subject) "[^"]*"\)$/, "")))].slice(0, 5).map((r) => `- ${r}`).join("\n")}` : "",
     `Format: ${FORMATS[format].label}.${T ? ` ${T.brief}` : ""}`,
@@ -481,7 +513,7 @@ function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
     agent.hashtags[1] > 0 && !["thread", "article", "poll", "story", "thumbnail"].includes(format) ? `Hashtags: ${agent.hashtags[0]} to ${agent.hashtags[1]}.` : "",
     format === "thread" || item.platform === "x" ? "Each post must be under 270 characters." : "",
   ].filter(Boolean).join("\n\n");
-  return { system, user, schema, maxTokens };
+  return { system, user, schema, maxTokens, ...(tutorialLog ? { temperature: 0.35 } : {}) };
 }
 
 // ---------- starting ----------
@@ -595,9 +627,9 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
       if (tutorial && !brief.edu) {
         if (first) { const fb = first.brief as unknown as Brief; if (!fb.edu) { await holdNow("The first edition has no lesson plan, so this edition cannot be written.", "Lesson plan"); continue; } brief.edu = fb.edu; brief.sources = fb.sources; }
         else {
-          const lk = `lesson${item.index + 1}`, lr = lessonRequest({ subject: brief.subject, about: brief.about, platform: item.platform, log: log!, audiences: a.audiences, series: a.eduSeries, episodes: w.lessons, business: await knowledgeBrief(c.brandId, brief.subject, 700) });
+          const lk = `lesson${item.index + 1}`, lr: Ask = { temperature: 0.3, ...lessonRequest({ subject: brief.subject, about: brief.about, platform: item.platform, log: log!, audiences: a.audiences, series: a.eduSeries, episodes: w.lessons, business: await knowledgeBrief(c.brandId, brief.subject, 700) }) };
           const known = { audiences: a.audiences.map((x) => x.id), series: a.eduSeries.map((x) => x.name) }, planner = await modelFor("strategy", a, c.brandId);
-          const plan = async (step: string, r: Ask): Promise<{ l: Lesson | null; bad: string[] } | null> => { const text = await ask(c, planner, step, r); if (text === null) return null; try { const l = lessonSchema.parse(parseJson(text)); return { l, bad: checkLesson(l, log!, known) }; } catch (e) { if (e instanceof z.ZodError) return { l: null, bad: e.issues.slice(0, 4).map((i) => `${i.path.join(".")}: ${i.message}`) }; throw e; } };
+          const plan = async (step: string, r: Ask): Promise<{ l: Lesson | null; bad: string[] } | null> => { const text = await ask(c, planner, step, r); if (text === null) return null; try { const l = groundLesson(lessonSchema.parse(parseJson(text)), log!); return { l, bad: checkLesson(l, log!, known) }; } catch (e) { if (e instanceof z.ZodError) return { l: null, bad: e.issues.slice(0, 4).map((i) => `${i.path.join(".")}: ${i.message}`) }; throw e; } };
           let lp = await plan(lk, lr); if (lp === null) return { waiting: lk };
           if (lp.bad.length) { lp = await plan(`${lk}.fix`, { ...lr, user: `${lr.user}\n\nYour previous plan was refused: ${lp.bad.join(" ")}\nWrite the whole plan again and correct exactly that.` }); if (lp === null) return { waiting: `${lk}.fix` }; }
           if (!lp.l || lp.bad.length) { await holdNow(`The lesson plan was refused twice: ${lp.bad.join(" ")}`, "Lesson plan"); continue; }
@@ -607,7 +639,7 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
         }
         await prisma.campaignItem.update({ where: { id: item.id }, data: { brief: J(brief) } }); item.brief = brief as never;
       }
-      const req = writeRequest(item, w, await knowledgeBrief(c.brandId, `${brief.subject} ${brief.angle}`, 1800)), key = `item${item.index + 1}`;
+      const req = writeRequest(item, w, await knowledgeBrief(c.brandId, `${brief.subject} ${brief.angle}`, tutorial ? 500 : 1800)), key = `item${item.index + 1}`;
       if (first) req.user += `\n\n${editionNote(item.language, first)}`;
       if (item.status === "planned") await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "writing" } });
       const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n"); const recordings = w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows).join("\n") || undefined;
@@ -838,7 +870,8 @@ export async function decideItem(userId: string, itemId: string, input: z.infer<
     await audit({ actorUserId: userId, brandId: item.brandId, action: "campaign.item.reject", targetType: "CampaignItem", targetId: item.id, details: { reason: input.reason } });
     return prisma.campaignItem.update({ where: { id: item.id }, data: { status: "rejected", rejectReason: reason, decidedAt: new Date() } });
   }
-  if (item.status !== "ready") throw new AppError(item.status === "held" ? "Quality control held this piece back. It cannot be approved; reject it or start a new campaign." : "Only a finished piece can be approved.", 409, "item_state");
+  // An approved piece can be given its time later; nothing else can be scheduled without passing through "ready".
+  if (item.status !== "ready" && !(item.status === "approved" && input.accountId && input.scheduledAt)) throw new AppError(item.status === "held" ? "Quality control held this piece back. It cannot be approved; reject it or start a new campaign." : "Only a finished piece can be approved.", 409, "item_state");
   if (autopilotOf(await prisma.brand.findUniqueOrThrow({ where: { id: item.brandId } })).paused && input.accountId) throw new AppError("Autopilot is stopped: nothing can be scheduled until you resume it.", 409, "autopilot_stopped");
   let postId: string | null = null, scheduledFor: Date | null = null;
   if (input.accountId && input.scheduledAt) {

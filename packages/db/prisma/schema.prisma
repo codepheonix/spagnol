@@ -42,6 +42,7 @@ model User {
   resetTokens        PasswordResetToken[]
   brands             Brand[]
   creativeWorkers    CreativeWorker[]
+  apiTokens          ApiToken[]
   auditLogs          AuditLog[]
 }
 
@@ -170,6 +171,7 @@ model Brand {
   brainMemories    BrainMemory[]
   researchItems    ResearchItem[]
   aiUsage       AiUsage[]
+  apiTokens     ApiToken[]
   campaigns        Campaign[]
   campaignItems    CampaignItem[]
   leads            Lead[]
@@ -1321,4 +1323,52 @@ model Lead {
 
   @@unique([brandId, messageId])
   @@index([brandId, platform, stage])
+}
+
+/// Update 009: a key that lets an outside assistant (Claude) use one workspace through /api/mcp. Only its hash is stored.
+model ApiToken {
+  id            String    @id @default(cuid())
+  ownerId       String
+  owner         User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  brandId       String
+  brand         Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  name          String
+  tokenHash     String    @unique
+  /// The first characters, shown so the owner can tell keys apart.
+  hint          String
+  /// research | generate | preview | approve | schedule | publish | cancel | analytics
+  scopes        String[]
+  /// false: rehearsal. Scheduling and publishing answer with what would happen and send nothing.
+  live          Boolean   @default(false)
+  /// The most this key may let the workspace spend on paid models in a month. 0: free models only.
+  spendLimitUsd Float     @default(0)
+  expiresAt     DateTime?
+  revokedAt     DateTime?
+  lastUsedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  calls         ApiCall[]
+
+  @@index([ownerId])
+  @@index([brandId])
+}
+
+/// Every call made with a key: the history the owner reads, and the memory that makes a repeated call harmless.
+model ApiCall {
+  id             String   @id @default(cuid())
+  tokenId        String
+  token          ApiToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  brandId        String
+  tool           String
+  idempotencyKey String?
+  requestHash    String
+  /// ok | refused | error
+  status         String
+  rehearsal      Boolean  @default(true)
+  /// What was answered, without secrets.
+  result         Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  @@unique([tokenId, idempotencyKey])
+  @@index([tokenId, createdAt])
+  @@index([brandId, createdAt])
 }

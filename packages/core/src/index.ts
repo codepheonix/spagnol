@@ -47,3 +47,4 @@ export * from "./education";
 export * from "./understanding";
 export * from "./campaign";
 export * from "./leads";
+export * from "./access";

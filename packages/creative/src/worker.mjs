@@ -61,7 +61,7 @@ const LLM = () => (process.env.IGERALD_LLM_URL || "").replace(/\/$/, "");
 /** One answer from the model server on this machine (Ollama, llama.cpp, LM Studio: any OpenAI-compatible one). */
 export async function askLocal(q) {
   const base = LLM(); if (!/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(base)) throw Object.assign(new Error("Set IGERALD_LLM_URL to the model server on this machine, for example http://127.0.0.1:11434/v1."), { permanent: true });
-  const body = { ...(q.model ? { model: q.model } : {}), messages: [{ role: "system", content: q.system }, { role: "user", content: q.user }], temperature: 0.7, max_tokens: q.maxTokens ?? 2000, stream: true, chat_template_kwargs: { enable_thinking: false }, ...(q.schema ? { response_format: { type: "json_schema", json_schema: { name: "plan", strict: true, schema: q.schema } } } : {}) };
+  const body = { ...(q.model ? { model: q.model } : {}), messages: [{ role: "system", content: q.system }, { role: "user", content: q.user }], temperature: typeof q.temperature === "number" ? Math.min(1.5, Math.max(0, q.temperature)) : 0.7, max_tokens: q.maxTokens ?? 2000, stream: true, chat_template_kwargs: { enable_thinking: false }, ...(q.schema ? { response_format: { type: "json_schema", json_schema: { name: "plan", strict: true, schema: q.schema } } } : {}) };
   const send = (b) => fetch(`${base}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.IGERALD_LLM_KEY || "local"}` }, body: JSON.stringify(b) });
   let r = await send(body), refused = r.ok ? "" : await r.text();
   // llama-cpp-python's server knows the schema only under its earlier spelling, and says so with a 4xx or a 500.

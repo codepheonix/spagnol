@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ABSOLUTES, PRIVACY_CLAIM, checkLesson, demoLogSchema, eduReview, legalCheck, legalClaimSchema, lessonRequest, stepsBrief, tutorialBoard, tutorialContent, tutorialShape, type Lesson } from "./education.js";
-import { allot, autopilotSchema, lessonChecks } from "./campaign.js";
+import { ABSOLUTES, PRIVACY_CLAIM, absolutePromise, groundLesson, teachingVoice, strayClaims, strayFigures, strayInstructions, strayQuotes, checkLesson, demoLogSchema, eduReview, legalCheck, legalClaimSchema, lessonRequest, stepsBrief, tutorialBoard, tutorialContent, tutorialShape, tutorialText, type Lesson } from "./education.js";
+import { allot, autopilotSchema, lessonChecks, readLineup, statedPieces } from "./campaign.js";
 import { footagePlanSchema } from "./beats.js";
 
 const LOG = demoLogSchema.parse({ program: "Jan", version: "0.8.8", system: "Linux, 2 cores", screen: [1024, 1536], recordedAt: "2026-12-23T09:19:00Z", synthetic: "Invented documents only.", notes: ["The answer took about a minute."],
@@ -29,10 +29,67 @@ describe("a lesson is planned on what was recorded", () => {
     expect(checkLesson({ ...LESSON, audience: "everyone" }, LOG, KNOWN).join(" ")).toMatch(/not one of the audiences/);
   });
   it("tells the model only what the log holds, and lets it choose only among recorded steps", () => {
-    const brief = stepsBrief(LOG); expect(brief).toContain("Jan 0.8.8"); expect(brief).toContain("2. Click “Let's start”"); expect(brief).toContain("3 tokens/sec");
+    const brief = stepsBrief(LOG); expect(brief).toContain("Jan 0.8.8"); expect(brief).toContain("2. [the viewer does this] Click “Let's start”"); expect(brief).toContain("3 tokens/sec");
     const q = lessonRequest({ subject: "Install a local AI", platform: "tiktok", log: LOG, audiences: [{ id: "private", name: "Private individuals", topics: ["Offline AI"] }], series: [{ name: "Local AI Academy", audiences: [], about: "" }], episodes: [], business: "" });
     expect(JSON.stringify(q.schema)).toContain('"enum":[1,2,3,4,5,6]'); expect(q.system).toMatch(/ONLY actions/);
     expect(JSON.stringify(tutorialShape(LOG, LESSON).schema)).toContain('"enum":[2,3,5]');
+  });
+});
+
+describe("a plan and a script stand on the recording, not on what a model remembers", () => {
+  it("refuses a plan that stops before the viewer's last actions", () => {
+    // found in the third real run: seven steps chosen, none of them typing or sending the question
+    expect(checkLesson({ ...LESSON, actions: [{ step: 1, text: "" }, { step: 2, text: "" }] }, LOG, KNOWN).join(" ")).toMatch(/stop at step 2, and the viewer still has things to do until step 5/);
+    expect(checkLesson({ ...LESSON, actions: [{ step: 2, text: "" }, { step: 3, text: "" }, { step: 6, text: "" }] }, LOG, KNOWN).join(" ")).toMatch(/something being typed \(step 5\)/);
+    expect(checkLesson(LESSON, LOG, KNOWN)).toEqual([]);
+  });
+  it("words the actions with the recorder's labels, whatever the model wrote", () => {
+    const g = groundLesson({ ...LESSON, actions: [{ step: 2, text: "Open a terminal and run sudo apt install jan-desktop" }, { step: 3, text: "Restart the computer" }] }, LOG);
+    expect(g.actions).toEqual([{ step: 2, text: "Click “Let's start”" }, { step: 3, text: "Click “Download”" }]);
+  });
+  it("refuses a plan with a duration, a quoted text or an instruction the recording does not have", () => {
+    // found in the first real run: the model planned "sudo apt install", a restart, "~8 minutes" and a text nobody typed
+    const bad = checkLesson({ ...LESSON, prerequisites: ["Ubuntu 24.04 with a terminal"], expectedResult: "A reply within ~8 minutes from first launch.", verification: "A response appears after typing ‘Subject: Request for Invoice #2041’ and pressing Enter." }, LOG, KNOWN).join(" ");
+    expect(bad).toMatch(/figures are not on the recording: 24\.04/); expect(bad).toMatch(/instructions the recording does not show \(terminal\)/); expect(bad).toMatch(/quoted names or texts are not on the recording/);
+    expect(checkLesson({ ...LESSON, limitations: ["The download is 2.8 GB and the answer came at 3 tokens/sec on 2 cores."] }, LOG, KNOWN)).toEqual([]);
+  });
+  it("refuses claims the recording does not show, and does not take a step number for a figure", () => {
+    // found in the second real run: "in 10 minutes or less", "no internet connection needed", "responds immediately"
+    const bad = checkLesson({ ...LESSON, objective: "Set up your first local AI model in 45 minutes or less.", takeaway: "A working chat with no internet connection needed after setup.", verification: "The chat opens and the local AI responds immediately to your message." }, LOG, KNOWN).join(" ");
+    expect(bad).toMatch(/figures are not on the recording: 45/); expect(bad).toMatch(/works without the internet/); expect(bad).toMatch(/answers come at once/);
+    expect(strayFigures("Ready in 6 steps and 12 minutes.", "1. a 2. b 12. c".replace(/\d+\. /g, ""))).toEqual(["12"]);
+    expect(strayClaims("It works offline.", "Step: the network is cut; Jan still answers offline")).toEqual([]);
+    expect(strayClaims("Use AI without sending data or relying on the internet.", "Jan 0.8.8")).toEqual(["that it works without the internet"]);
+  });
+  it("finds figures, quoted names and instructions that have no ground", () => {
+    const ground = "Jan 0.8.8 on Linux. 2. Click “Let's start”. 3. Click “Download” (2.8 GB). 3 tokens/sec";
+    expect(strayFigures("It needs 2.8 GB and 16 GB of memory, version 0.8.8.", ground)).toEqual(["16"]);
+    expect(strayQuotes("Click “Download”, then 'Settings' and \"Let's start\".", ground)).toEqual(["settings"]);
+    expect(strayQuotes("It's the model's first answer; don't close it.", ground)).toEqual([]);   // apostrophes are not quotation marks
+    expect(strayInstructions("Open a terminal and run sudo apt install jan. Then restart.", ground)).toEqual(["terminal", "sudo", "apt", "restart"]);
+    expect(strayInstructions("The Windows installer (.exe) is not shown in this recording.", ground)).toEqual([]);
+    expect(strayInstructions("Su Windows l'installazione con il file .exe non è mostrata qui.", ground)).toEqual([]);
+  });
+  it("refuses a script that names a button or gives a command the recording does not show, at any score", () => {
+    const base = { lesson: LESSON, log: LOG, language: "en" as const, qcCritical: [], sources: [], writer: "w" };
+    const r1 = eduReview({ ...base, script: { ...SCRIPT, steps: [{ step: 2, say: "Open the “Settings” menu first.", chip: "Open “Settings”" }, ...SCRIPT.steps.slice(1)] } });
+    expect(r1.mandatory.join(" ")).toMatch(/names a control or text the recording does not show \("settings"\)/);
+    const r2 = eduReview({ ...base, script: { ...SCRIPT, context: { say: "First run sudo apt install jan in a terminal." } } });
+    expect(r2.mandatory.join(" ")).toMatch(/tells the viewer to do something the recording does not show \(sudo, apt, terminal\)/);
+    expect(eduReview({ ...base, script: SCRIPT }).mandatory).toEqual([]);
+    // a figure the plan invented is not a source for the script
+    expect(eduReview({ ...base, lesson: { ...LESSON, expectedResult: "Ready in 8 minutes, 45 seconds." }, script: { ...SCRIPT, result: { say: "It is ready in 45 seconds.", step: 6 } } }).mandatory.join(" ")).toMatch(/Figures with no source: 45/);
+  });
+});
+
+describe("a lesson is taught, not performed", () => {
+  it("finds hype, shouting, markdown and placeholders, and passes a calm script", () => {
+    // from the second real run
+    const got = teachingVoice("Wait for it… Jan pops up like a magic trick. **BOOM**, the setup begins! ‘Dear [Supplier’s Name], hello’");
+    expect(got).toEqual(expect.arrayContaining(['"wait for it"', '"magic"', '"boom"', "1 exclamation mark", "markdown marks (asterisks or headings)", "trailing dots"])); expect(got.join(" ")).toMatch(/placeholder in brackets/);
+    expect(teachingVoice(tutorialText(SCRIPT).text)).toEqual([]);
+    const held = lessonChecks({ ok: true, checks: [] }, { text: "Guess what? It works!", legal: [], tutorial: { script: SCRIPT, log: LOG, lesson: LESSON, sources: [], language: "en", writer: "w" } });
+    expect(held.ok).toBe(false); expect(held.checks.find((k) => k.name === "Teaching voice")).toMatchObject({ level: "critical", ok: false });
   });
 });
 
@@ -74,8 +131,11 @@ describe("the educational review", () => {
     expect(eduReview({ ...base, render, qcCritical: ["Invented customer"] }).mandatory.join(" ")).toMatch(/Factual check failed: Invented customer/);
   });
   it("knows the phrases the Founder rejected, in both languages", () => {
-    for (const t of ["no latency", "zero exposure", "100% secure", "guaranteed", "nessuna latenza", "rischio zero", "completamente sicuro"]) expect(ABSOLUTES.test(`This is ${t} for you.`), t).toBe(true);
+    for (const t of ["no latency", "zero exposure", "100% secure", "guaranteed", "nessuna latenza", "rischio zero", "completamente sicuro", "senza latenze", "elaborazioni istantanee", "loads instantly"]) expect(ABSOLUTES.test(`This is ${t} for you.`), t).toBe(true);
     expect(ABSOLUTES.test("The answer took about a minute on two cores.")).toBe(false);
+    // found in the fourth real run: an honest limit was refused because it contained the word "guarantee"
+    expect(absolutePromise("Slow on weak CPUs; no guarantee of response quality or speed.")).toBeNull(); expect(absolutePromise("La velocità non è garantita.")).toBeNull();
+    expect(absolutePromise("Results are guaranteed.")).toBe("guaranteed"); expect(absolutePromise("There is no cloud and no latency.")).toBe("no latency");
     expect(PRIVACY_CLAIM.test("Local AI makes you GDPR compliant.")).toBe(true); expect(PRIVACY_CLAIM.test("La legge obbliga le aziende a usare l'IA locale.")).toBe(true);
     expect(PRIVACY_CLAIM.test("With a local model the document does not leave your computer; your duties under the GDPR stay the same.")).toBe(false);
   });
@@ -108,5 +168,17 @@ describe("a recording with its log becomes a tutorial", () => {
     expect(allot(a, [{ id: "plain", shows: "screen recording of installing a local AI model", wide: false }], [], [])[0]!.formats).not.toContain("video_tutorial");
     expect(a.audiences.map((x) => x.id)).toEqual(["private", "freelancers", "business", "enthusiasts", "developers"]); expect(a.eduSeries).toHaveLength(11);
     expect(a.eduSeries.find((x) => x.name === "AI and Italian Law")!.legal).toBe(true);
+  });
+});
+
+describe("the number of pieces is the owner's", () => {
+  it("reads a stated count and drops what the model added", () => {
+    expect(statedPieces("Make one TikTok tutorial video: how to install a local AI model. English and Italian editions.")).toBe(1);
+    expect(statedPieces("Two LinkedIn posts and a carousel for Instagram.")).toBe(3);
+    expect(statedPieces("Crea un video per TikTok e due post per LinkedIn.")).toBe(3);
+    expect(statedPieces("Manage my social media this week.")).toBeNull();
+    const l = readLineup({ pieces: [{ platform: "tiktok", kind: "video", about: "tutorial on installing a local model" }, { platform: "tiktok", kind: "text", about: "short script for the video" }], languages: ["en", "it"] }, "Make one TikTok tutorial video. English and Italian editions.");
+    expect(l.pieces).toHaveLength(1); expect(l.languages).toEqual(["en", "it"]);
+    expect(readLineup({ pieces: [{ platform: "tiktok", kind: "video", about: "a" }, { platform: "linkedin", kind: "text", about: "b" }], languages: ["en"] }, "Manage my social media this week, in English.").pieces).toHaveLength(2);
   });
 });
