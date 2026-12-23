@@ -63,6 +63,10 @@ describe("what the director may propose", () => {
     expect(e.seriesFits("Chinese AI Models", "Fine-tuning Mistral")).toBe(false); expect(e.seriesFits("Chinese AI Models", "Qwen on a laptop")).toBe(true); expect(e.seriesFits("Local AI Academy", "anything")).toBe(true);
     expect(e.clampDuration("business_post", "linkedin", 120)).toBe(0); expect(e.clampDuration("tutorial", "youtube", 20)).toBe(45); expect(e.clampDuration("explainer", "youtube", 2000)).toBe(900);
   });
+  it("reads the briefs that arrived whole when the answer was cut off", () => {
+    const cut = '{"briefs": [{"title":"A whole one {with a brace}","n":1},{"title":"Another \\"quoted\\" one","n":2},{"title":"Cut in the mid';
+    expect(e.salvageBriefs(cut)!.briefs).toHaveLength(2); expect(e.salvageBriefs("no json here")).toBeNull(); expect(e.salvageBriefs('{"briefs": [{"title":"cu')).toBeNull();
+  });
   it("does not let community posts alone count as research", () => {
     expect(e.verifyBrief([{ kind: "community" }, { kind: "community" }]).ok).toBe(false);
     expect(e.verifyBrief([{ kind: "registry" }]).ok).toBe(false);

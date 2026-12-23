@@ -151,6 +151,15 @@ export function proposeRequest(o: { mission: string; levels: Level[]; material: 
   return { system, user, maxTokens: 260 * o.levels.length + 200, temperature: 0.5, schema: { type: "object", additionalProperties: false, required: ["briefs"], properties: { briefs: { type: "array", minItems: o.levels.length, maxItems: o.levels.length, items: one } } } };
 }
 const sourceKind = (m: { platform: string; reliability: string }) => (m.platform === "arxiv" ? "paper" : m.platform === "huggingface" || m.platform === "github" ? "registry" : m.reliability === "official" ? "official" : "community");
+/** A model that runs out of room stops in the middle of its answer. The briefs that arrived whole are still read; the cut one is left out. */
+export function salvageBriefs(text: string): { briefs: unknown[] } | null {
+  const start = text.indexOf("[", text.indexOf('"briefs"')); if (text.indexOf('"briefs"') < 0 || start < 0) return null;
+  const out: unknown[] = []; let depth = 0, from = -1, inStr = false, esc = false;
+  for (let i = start + 1; i < text.length; i++) { const ch = text[i]!;
+    if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true; else if (ch === "{") { if (depth === 0) from = i; depth++; } else if (ch === "}") { depth--; if (depth === 0 && from >= 0) { try { out.push(JSON.parse(text.slice(from, i + 1))); } catch { /* a broken object is left out */ } from = -1; } } else if (ch === "]" && depth === 0) break; }
+  return out.length ? { briefs: out } : null;
+}
 export interface Kept { title: string; subject: string; series: string; audience: string; platform: string; form: string; durationSec: number; why: string; demonstrations: string; hook: string; breaking: boolean; shows: string; recordingId: string | null; level: Level; sourcesFull: Array<{ title: string; url: string; kind: string }>; notes: string[] }
 /** Which proposals are kept, and what the rules changed in them. A subject needs a real item behind it; a tutorial needs a recording that exists and is not taken; a measured comparison needs measurements on file; a series, an audience, a length and "breaking" are kept only when they fit. */
 export function siftProposals(raw: unknown, levels: Level[], material: Material[], covered: string[], o: { recordings?: Array<{ id: string; shows: string }>; measuredModels?: string[]; now?: Date } = {}): { keep: Kept[]; dropped: string[] } {
@@ -206,7 +215,9 @@ export async function editorialDailyJob(brandId: string, o: { now?: Date; simula
     if (report.followed === undefined) { report.followed = await syncBriefs(brandId); report.performanceReviews = await collectPerformance(brandId, now); }
     const open = await prisma.editorialBrief.findMany({ where: { brandId, status: { in: ["proposed", "researched", "prepared", "approved"] } } });
     // The buffers are in days: thirty days of subjects means one subject for every day-and-platform place of the next thirty days.
-    const deficit = Math.max(0, await placesWithin(brandId, now, c.calendar.buffers.proposed, c.calendar.zone) - open.length), want = Math.min(8, deficit);
+    // A model served by a worker has a small window: it is asked for four subjects at a time and given less to read. A cloud model takes eight.
+    const small = (await modelFor("strategy", a, brandId)).provider === "local";
+    const deficit = Math.max(0, await placesWithin(brandId, now, c.calendar.buffers.proposed, c.calendar.zone) - open.length), want = Math.min(small ? 4 : 8, deficit);
     if (want > 0 && report.proposed === undefined) {
       const since = new Date(now.getTime() - 10 * day);
       // Current subjects carry a date. What matches the workspace's own themes comes first; one source gives two items at most (five builds of one program are one piece of news).
@@ -216,25 +227,28 @@ export async function editorialDailyJob(brandId: string, o: { now?: Date; simula
       const perSource = new Map<string, number>(), items = [...found.filter(themed), ...found.filter((x) => !themed(x))].filter((x) => { const n = (perSource.get(x.source) ?? 0) + 1; perSource.set(x.source, n); return n <= (themed(x) ? 3 : 1); });
       // A fair spread of what was found: no single provider fills the list.
       const byPlat = new Map<string, typeof items>(); for (const it of items) byPlat.set(it.platform, [...(byPlat.get(it.platform) ?? []), it]);
-      const spread: typeof items = []; for (let r = 0; spread.length < 36 && r < 12; r++) for (const l of byPlat.values()) if (l[r] && spread.length < 36) spread.push(l[r]!);
+      const most = small ? 22 : 36, spread: typeof items = []; for (let r = 0; spread.length < most && r < 12; r++) for (const l of byPlat.values()) if (l[r] && spread.length < most) spread.push(l[r]!);
       const material: Material[] = spread.map((it, i) => ({ n: i + 1, id: it.id, title: it.title.slice(0, 140), source: it.source, platform: it.platform, kind: it.kind, reliability: it.reliability, url: it.url, date: it.publishedAt?.toISOString().slice(0, 10) ?? null }));
       if (!material.length) { report.proposed = 0; report.proposedNote = "Discovery found nothing in the last ten days, so nothing was proposed. No subject is invented to fill the calendar."; }
       else {
         const all = await prisma.editorialBrief.findMany({ where: { brandId }, orderBy: { createdAt: "desc" }, take: 80, select: { title: true, level: true, series: true, lessonNumber: true, status: true } });
         const have = Object.fromEntries(LEVELS.map((l) => [l, all.filter((b) => b.level === l && b.status !== "dropped").length])) as Record<Level, number>, levels = levelPlan(have, want, c.levels);
         const series = SERIES_010.map((name) => { const mine = all.filter((b) => b.series === name && b.lessonNumber).sort((x, y) => y.lessonNumber! - x.lessonNumber!); return { name, next: (mine[0]?.lessonNumber ?? 0) + 1, last: mine[0]?.title ?? null }; });
-        const facts = (await prisma.techFact.findMany({ where: { brandId, supersededAt: null }, orderBy: { observedAt: "desc" }, take: 24, include: { subject: { select: { name: true } } } })).map((f) => `- [${f.subject.name}] ${f.statement} (${f.kind}; ${f.sourceTitle})`);
+        const facts = (await prisma.techFact.findMany({ where: { brandId, supersededAt: null }, orderBy: { observedAt: "desc" }, take: small ? 10 : 24, include: { subject: { select: { name: true } } } })).map((f) => `- [${f.subject.name}] ${f.statement.slice(0, 180)} (${f.kind})`);
         const used = new Set((await prisma.campaignItem.findMany({ where: { brandId }, select: { brief: true } })).flatMap((i) => ((i.brief as { clips?: string[] } | null)?.clips ?? [])));
         const promised = new Set((await prisma.editorialBrief.findMany({ where: { brandId, status: { notIn: ["dropped", "held"] } }, select: { research: true } })).flatMap((x) => { const id = (x.research as { recordingId?: string } | null)?.recordingId; return id ? [id] : []; }));
         const recs = (await prisma.footageClip.findMany({ where: { brandId }, select: { id: true, shows: true, steps: true } })).filter((r) => r.steps !== null && !used.has(r.id) && !promised.has(r.id)), recordings = recs.map((r) => r.shows.slice(0, 160));
         const exps = await prisma.modelExperiment.findMany({ where: { brandId }, select: { model: true, task: true } }), measuredModels = [...new Set(exps.map((x) => x.model))], measured = [...new Set(exps.map((x) => `${x.model}: ${x.task}`))];
         const rejected = (await prisma.brainMemory.findMany({ where: { brandId, kind: "rejected" }, orderBy: { createdAt: "desc" }, take: 6 })).map((m) => m.text.slice(0, 160));
         const platforms = Object.keys(c.calendar.perWeek).filter((p) => c.calendar.perWeek[p]! > 0), audiences = a.audiences.map((x) => x.id);
-        const q = proposeRequest({ mission: c.mission || a.goals, levels, material, facts, series, covered: all.map((b) => b.title), rejected, recordings, measured, platforms, audiences });
+        const q = proposeRequest({ mission: c.mission || a.goals, levels, material, facts, series, covered: all.filter((b) => b.status !== "dropped").slice(0, small ? 16 : 60).map((b) => b.title), rejected, recordings, measured: measured.slice(0, 8), platforms, audiences });
         const text = await ask(run, brand.ownerId, "propose", q);
         if (text === null) { await prisma.editorialRun.update({ where: { id: run.id }, data: { status: "waiting", report: J(report) } }); return { waiting: "propose" }; }
         let kept: ReturnType<typeof siftProposals>;
-        try { kept = siftProposals(parseJson(text), levels, material, all.map((b) => b.title), { recordings: recs, measuredModels, now }); } catch (e) { if (!(e instanceof z.ZodError) && !(e instanceof SyntaxError) && !(e instanceof AppError)) throw e; kept = { keep: [], dropped: [`The director's answer could not be read: ${(e as Error).message.slice(0, 160)}`] }; }
+        const covered = all.filter((b) => b.status !== "dropped").map((b) => b.title);
+        let raw: unknown; try { raw = parseJson(text); } catch { raw = null; }
+        if (!raw || !Array.isArray((raw as { briefs?: unknown }).briefs)) { raw = salvageBriefs(text); if (raw) report.proposedNote = "The model's answer was cut off before its end: the briefs that arrived whole were read, the rest was left out."; }
+        try { if (!raw) throw new AppError("it holds no brief that can be read", 502, "director_unreadable"); kept = siftProposals(raw, levels, material, covered, { recordings: recs, measuredModels, now }); } catch (e) { if (!(e instanceof z.ZodError) && !(e instanceof SyntaxError) && !(e instanceof AppError)) throw e; kept = { keep: [], dropped: [`The director's answer could not be read: ${(e as Error).message.slice(0, 160)}`] }; }
         for (const b of kept.keep) {
           const s = series.find((x) => x.name === b.series), subject = await prisma.techSubject.findFirst({ where: { brandId, OR: [{ name: { equals: b.subject, mode: "insensitive" } }, { aliases: { has: b.subject } }] } });
           await prisma.editorialBrief.create({ data: { brandId, title: b.title, subject: b.subject || null, subjectSlug: subject?.slug ?? null, series: s?.name ?? null, lessonNumber: s ? s.next++ : null, level: b.level, audience: b.audience, platform: platforms.includes(b.platform) ? b.platform : platforms[0]!, form: b.form, durationSec: b.durationSec, why: b.why, demonstrations: b.demonstrations, hook: b.hook, sources: J(b.sourcesFull), breaking: b.breaking, dayKey, simulated: clock.simulated, research: J({ shows: b.shows, recordingId: b.recordingId, notes: b.notes }) } });
