@@ -7,7 +7,7 @@ import { firstSentence, similarity } from "./similarity";
 export const MEMORY_KINDS = { business: "Business memory", creative: "Creative memory", campaign: "Campaign memory", performance: "Performance memory", audience: "Audience memory", rejected: "Rejected content memory" } as const;
 export type MemoryKind = keyof typeof MEMORY_KINDS;
 /** Why an owner turns a piece down. The reason is remembered and steers the next plan and the next check. */
-export const REJECT_REASONS = { generic: "Generic", repetitive: "Repetitive", fabricated: "Contains something untrue", off_brand: "Not our style", language: "Poor language", other: "Other" } as const;
+export const REJECT_REASONS = { generic: "Generic", repetitive: "Repetitive", fabricated: "Contains something untrue", off_brand: "Not our style", language: "Poor language", visual: "The picture is not acceptable", unreadable: "Too small to read on a phone", same_again: "Too much like something already rejected", other: "Other" } as const;
 export type RejectReason = keyof typeof REJECT_REASONS;
 export const rejectReasonSchema = z.enum(Object.keys(REJECT_REASONS) as [RejectReason, ...RejectReason[]]);
 export const memorySchema = z.object({ kind: z.enum(Object.keys(MEMORY_KINDS) as [MemoryKind, ...MemoryKind[]]), text: z.string().trim().min(3).max(1000), /** For a rejection: the wording that was refused, so later pieces are compared with it. */ wording: z.string().trim().max(3000).optional() });

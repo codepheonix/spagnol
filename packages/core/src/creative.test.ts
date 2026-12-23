@@ -37,7 +37,7 @@ describe("footage plans", () => {
   it("names exactly the scenes the engine has", () => {
     const src = readFileSync(path.resolve(import.meta.dirname, "../../creative/src/presets.mjs"), "utf8");
     const block = src.slice(src.indexOf("export const PRESETS"), src.indexOf("const MATCH"));
-    expect([...block.matchAll(/\b([a-z]+(?:_[a-z]+)*): (?:v\d\[|site\(|clip\(|kin\(|\{ type|\{ \.\.\.(?:clip|kin)\()/g)].map((m) => m[1]).sort()).toEqual(Object.keys(BEATS).sort());
+    expect([...block.matchAll(/\b([a-z]+(?:_[a-z]+)*): (?:v\d\[|site\(|clip\(|kin\(|\{ type|\{ \.\.\.(?:clip|kin)\()/g)].map((m) => m[1]).concat([...(/export const TECH_BEATS = \[([^\]]+)\]/.exec(src)?.[1] ?? "").matchAll(/"([a-z_]+)"/g)].map((m) => m[1]!)).sort()).toEqual(Object.keys(BEATS).sort());   // the technical scenes are listed once, in TECH_BEATS
   });
   it("reads a natural request into a search", () => {
     expect(studio.parseDiscoveryRequest('{"query":"rifare sito web","regions":["IT","US"],"period":"7d","count":"20","pick":3,"language":"it"}')).toEqual({ query: "rifare sito web", regions: ["IT", "US"], period: "7d", count: 20, pick: 3, language: "it" });

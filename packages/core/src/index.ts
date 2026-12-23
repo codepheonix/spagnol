@@ -52,3 +52,5 @@ export * from "./continuous";
 export * from "./editorial";
 export * from "./autonomy";
 export * from "./comparison";
+export * from "./technical";
+export * from "./evaluation";

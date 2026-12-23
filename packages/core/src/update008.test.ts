@@ -80,11 +80,11 @@ describe("pieces named only by kind", () => {
     const fresh = allot(a, [clip("new", "our 3D sofa changing from fabric to leather"), clip("old", "screen recording of the calculator")], [], [], new Set(["old"]));
     expect(fresh[0]!.clips).toEqual(["new"]); expect(fresh[0]!.formats.every((f) => f.startsWith("video_"))).toBe(true); expect(fresh[0]!.formats).toContain("video_demo"); expect(fresh[0]!.note).toBeNull();
     // TikTok is left with motion graphics: the only other recording was shown before.
-    expect(fresh[1]!.clips).toEqual([]); expect(fresh[1]!.formats).toEqual(["video_explainer"]);
+    expect(fresh[1]!.clips).toEqual([]); expect(fresh[1]!.formats).toEqual(["video_explainer", "video_technical"]);
     expect(fresh[2]!.formats.every((f) => !f.startsWith("video_"))).toBe(true);
     // With no recording at all, Instagram still gets a video, of a format made without footage, and the piece says why.
     const none = allot(a, [], [], []);
-    expect(none[0]!.formats).toEqual(["video_explainer"]); expect(none[0]!.note).toMatch(/need recordings/);
+    expect(none[0]!.formats).toEqual(["video_technical"]); expect(none[0]!.note).toBeNull();   // Update 011: a technical explanation needs no recording, so nothing has to be borrowed
   });
   it("puts the pillars today's research speaks about first", () => {
     const hot = allot(a, [], [{ subject: "Web development" }], []);

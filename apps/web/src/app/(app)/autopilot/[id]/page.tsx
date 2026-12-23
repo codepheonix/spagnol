@@ -1,5 +1,5 @@
 import { prisma } from "@sm/db";
-import { AGENTS, EDU_PARTS, FORMATS, LEGAL_KINDS, OBJECTIVES, REJECT_REASONS, capabilityMatrix, getCampaign, postText, type AgentPlatform, type EduPart, type EduReview, type FormatId, type Lesson, type ObjectiveId } from "@sm/core";
+import { AGENTS, EDU_PARTS, FORMATS, LEGAL_KINDS, OBJECTIVES, REJECT_REASONS, capabilityMatrix, evaluateItems, getCampaign, postText, type AgentPlatform, type EduPart, type EduReview, type FormatId, type Lesson, type ObjectiveId } from "@sm/core";
 import { requireUser } from "@/lib/auth";
 import { ItemDecision, Recheck, Refresher, type CheckView } from "@/components/Autopilot";
 
@@ -14,6 +14,7 @@ interface Repeat { a: string; b: string; aspect: string; level: string; score: n
 
 export default async function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser(), c = await getCampaign(user.id, (await params).id);
+  const evaluation = await evaluateItems(c.id);
   const [routes, accounts, media] = await Promise.all([capabilityMatrix(c.brandId), prisma.socialAccount.findMany({ where: { brandId: c.brandId, status: "connected" } }), prisma.mediaAsset.findMany({ where: { id: { in: c.items.flatMap((i) => i.mediaIds) } }, select: { id: true, mimeType: true } })]);
   const mime = new Map(media.map((m) => [m.id, m.mimeType])), d = c.diversity as { ok: boolean; method: string; pieces: number; comparedWithEarlier: number; pillars: number; formats: number; platforms: number; highest: Record<string, number>; repeats: Repeat[] } | null;
   const active = ["planning", "writing", "producing"].includes(c.status), notes = ((c.plan as { notes?: string[] } | null)?.notes ?? []);
@@ -67,7 +68,8 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
             </details>}
             {brief.sources && brief.sources.length > 0 && <p className="small" style={{ margin: "4px 0" }}><b>Sources:</b> {brief.sources.map((x, k) => <span key={x.url}>{k ? " · " : ""}<a href={x.url} target="_blank" rel="noreferrer">{x.title}</a></span>)}</p>}
             {law?.needed && <div className="msg" role="note"><b>Speaks about the law.</b> {law.verified ? "Every statement rests on a stored official source. A person must approve it; Autopilot never schedules it alone." : `Held: ${law.unsupported.length ? `no stored source for “${law.unsupported[0]}”` : "no approved official source is stored for this subject"}.`}{law.claims.length > 0 && <ul style={{ paddingLeft: 18, margin: "6px 0 0" }}>{law.claims.map((x) => <li key={x.url + x.article}><a href={x.url} target="_blank" rel="noreferrer">{x.lawTitle}, {x.article}</a> ({LEGAL_LABEL[x.kind] ?? x.kind}; checked {x.lastVerified})</li>)}</ul>}</div>}
-            {edu && <details open={!edu.passed}><summary><b>Educational review: {edu.pending.length && !edu.mandatory.length ? `${edu.score} so far` : `${edu.score} out of 100`}</b> (needs {edu.threshold}) <span className={`badge ${edu.passed ? "ok" : ""}`}>{edu.mandatory.length ? "Refused" : edu.passed ? "Passed" : edu.pending.length ? "Not finished" : "Below the line"}</span></summary>
+            {edu && <details open={!edu.passed}><summary><b>Automated review of the script: {edu.pending.length && !edu.mandatory.length ? `${edu.score} so far` : `${edu.score} out of 100`}</b> (needs {edu.threshold}) <span className={`badge ${edu.passed ? "ok" : ""}`}>{edu.mandatory.length ? "Refused" : edu.passed ? "Passed the automated checks" : edu.pending.length ? "Not finished" : "Below the line"}</span></summary>
+              <p className="small muted">A machine&apos;s reading of the script. It does not look at the picture and it is not your approval.</p>
               {edu.mandatory.length > 0 && <div className="msg err" role="alert">Refused whatever the score: {edu.mandatory.join("; ")}</div>}
               <div className="table-wrap"><table><thead><tr><th>Part</th><th>Points</th></tr></thead><tbody>{(Object.keys(EDU_PARTS) as EduPart[]).map((k) => <tr key={k}><td>{PART[k]}</td><td>{edu.parts[k].points} of {edu.parts[k].of}</td></tr>)}</tbody></table></div>
               <ul className="small" style={{ paddingLeft: 18 }}>{edu.lines.map((l) => <li key={l.name}><b>{l.points} of {l.of}</b> — {l.name}: {l.detail} <span className="muted">({BY[l.by]})</span></li>)}</ul>
@@ -75,6 +77,9 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
             </details>}
             {checks.length > 0 && <details><summary>Quality control: {checks.filter((k) => k.ok === false && k.level === "critical").length ? "held back" : "passed"} ({checks.filter((k) => k.ok === true).length} passed, {checks.filter((k) => k.ok === false).length} failed, {checks.filter((k) => k.ok === null).length} for you to judge)</summary>
               <ul className="small" style={{ paddingLeft: 18 }}>{checks.map((k) => <li key={k.name}><b>{k.ok === true ? "Passed" : k.ok === false ? (k.level === "critical" ? "Failed" : "Advice") : "Yours to judge"}</b> — {k.name}: {k.detail}</li>)}</ul></details>}
+            {evaluation[i.id] && <details><summary><b>{evaluation[i.id]!.line}</b></summary>
+              <div className="table-wrap"><table><thead><tr><th>Judged on</th><th>Result</th><th>By</th><th>Why</th></tr></thead><tbody>{evaluation[i.id]!.judged.map((j) => <tr key={j.dimension}><td>{j.dimension}</td><td><span className={`badge ${j.verdict === "passed" ? "ok" : j.verdict === "failed" ? "err" : ""}`}>{j.verdict === "passed" ? "Passed" : j.verdict === "failed" ? "Failed" : "Not judged"}</span></td><td className="small">{j.by}</td><td className="small">{j.why}</td></tr>)}</tbody></table></div>
+            </details>}
             <ItemDecision id={i.id} status={i.status} zone={c.brand.timezone} reasons={Object.entries(REJECT_REASONS)} canPublish={route?.route === "publish"} why={route?.why ?? "This format is prepared as files to post by hand."} accounts={accounts.filter((x) => x.provider === AGENTS[i.platform as AgentPlatform].provider).map((x) => [x.id, x.displayName ?? x.provider])} />
           </article>
         );

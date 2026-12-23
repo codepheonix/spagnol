@@ -25,6 +25,7 @@ import { completeRouted, routeFor, type Routed } from "./routing";
 import { runDiscovery, KIND_LABEL, type Figure, type Kind } from "./discovery";
 import { chooseMethod, productionSchema, type Available } from "./production";
 import { footageBrief, footageNotes } from "./understanding";
+import { evaluate, evaluationLine, type Judged } from "./evaluation";
 import { technicalBoard, technicalChecks, technicalContent, technicalShape, technicalText, type Technical } from "./technical";
 import { AUDIENCES_DEFAULT, EDU_SERIES_DEFAULT, audienceSchema, checkLesson, demoLogSchema, eduReview, eduSeriesSchema, groundLesson, LEGAL_KINDS, legalCheck, legalClaimSchema, lessonRequest, lessonSchema, pruneUnsupported, reviewerAnswer, reviewerRequest, settleTutorial, stepsBrief, teachingVoice, tidyTutorial, tutorialBoard, tutorialContent, tutorialRules, tutorialShape, tutorialText, type DemoLog, type EduReview, type LegalClaim, type Lesson, type LessonSource, type Tutorial } from "./education";
 import { AI_MADE, AI_WORD, backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
@@ -906,7 +907,9 @@ export async function decideItem(userId: string, itemId: string, input: z.infer<
     if (!["ready", "held", "approved"].includes(item.status)) throw new AppError("This piece cannot be rejected now.", 409, "item_state");
     const reason = `${REJECT_REASONS[input.reason]}${input.note ? `: ${input.note}` : ""}`, p = item.content ? pieceOf(item.format as FormatId, item.content) : null;
     // The reason and the wording are remembered, so the next plan and the next check avoid the same approach.
-    await remember(item.brandId, "rejected", `${reason} (${item.platform} ${item.format}, subject "${(item.brief as unknown as Brief).subject}")`, { reason: input.reason, text: p?.text.slice(0, 3000) ?? "", opening: p?.opening ?? "", pillar: item.pillar, scenes: p?.scenes ?? [] }, { type: "CampaignItem", id: item.id });
+    // Update 011 §9: a rejected video is kept as a negative example with what was measured on it, so a later one that measures the same is stopped.
+    const lookOf = item.projectId ? ((await prisma.videoVariant.findFirst({ where: { projectId: item.projectId, mediaId: { not: null } }, orderBy: { createdAt: "desc" }, select: { qc: true } }))?.qc as { look?: { measured?: unknown } } | null)?.look?.measured ?? null : null;
+    await remember(item.brandId, "rejected", `${reason} (${item.platform} ${item.format}, subject "${(item.brief as unknown as Brief).subject}")`, { reason: input.reason, format: item.format, look: lookOf, text: p?.text.slice(0, 3000) ?? "", opening: p?.opening ?? "", pillar: item.pillar, scenes: p?.scenes ?? [] }, { type: "CampaignItem", id: item.id });
     if (item.projectId) { const v = await prisma.videoVariant.findFirst({ where: { projectId: item.projectId, status: "awaiting_approval" } }); if (v) { const { rejectVariant } = await import("./studio"); await rejectVariant(userId, v.id).catch(() => undefined); } }
     await audit({ actorUserId: userId, brandId: item.brandId, action: "campaign.item.reject", targetType: "CampaignItem", targetId: item.id, details: { reason: input.reason } });
     return prisma.campaignItem.update({ where: { id: item.id }, data: { status: "rejected", rejectReason: reason, decidedAt: new Date() } });
@@ -947,6 +950,17 @@ export async function autopublishJob(campaignId: string) {
     await decideItem(c.createdById, item.id, { decision: "approve", accountId: account.id, scheduledAt: at.toISOString(), timezone: c.brand.timezone }); scheduled++;
   }
   return { scheduled, skipped };
+}
+
+/** The eleven-part evaluation of one piece, from its stored checks, the checks on its rendered video and its brief's sources. */
+export async function evaluateItems(campaignId: string): Promise<Record<string, { judged: Judged[]; line: string }>> {
+  const items = await prisma.campaignItem.findMany({ where: { campaignId } }), brief = await prisma.editorialBrief.findFirst({ where: { campaignId }, select: { sources: true } }), out: Record<string, { judged: Judged[]; line: string }> = {};
+  const src = brief ? (brief.sources as Array<{ kind: string }>) : null, sources = src ? { all: src.length, firm: src.filter((x) => x.kind !== "community").length } : null;
+  for (const i of items) { if (!i.content) continue;
+    const qc = (i.qc ?? {}) as { checks?: Check[]; review?: Record<string, unknown> }, v = i.projectId ? await prisma.videoVariant.findFirst({ where: { projectId: i.projectId }, orderBy: { createdAt: "desc" }, select: { qc: true } }) : null;
+    const video = ((v?.qc as { checks?: Array<{ name: string; ok: boolean; detail?: string }> } | null)?.checks ?? []), like = video.find((c) => c.name === "not like a rejected example" && !c.ok)?.detail ?? null;
+    const judged = evaluate({ text: qc.checks ?? [], video, reviewer: qc.review as never, sources, likeRejected: like }); out[i.id] = { judged, line: evaluationLine(judged) }; }
+  return out;
 }
 
 // ---------- reading ----------

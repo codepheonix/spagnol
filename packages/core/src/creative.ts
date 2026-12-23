@@ -192,6 +192,15 @@ export const completeSchema = z.object({
   analysis: z.record(z.string(), z.unknown()).optional(),
 });
 
+/** Compares what was measured on a new video with the videos the owner rejected for how they look. The same smallness or the same stillness is the same fault, whatever the score says. */
+export async function likeRejected(brandId: string, look: LookReport): Promise<string | null> {
+  const m = look.measured; if (!m) return null;
+  const mem = await prisma.brainMemory.findMany({ where: { brandId, kind: "rejected" }, orderBy: { createdAt: "desc" }, take: 40 });
+  for (const x of mem) { const d = x.data as { reason?: string; look?: { medianWordPx?: number | null; longestStillSeconds?: number } | null } | null; if (!d?.look || !["visual", "unreadable", "same_again"].includes(d.reason ?? "")) continue;
+    if (m.medianWordPx != null && d.look.medianWordPx != null && m.medianWordPx <= d.look.medianWordPx + 2) return `The typical word stands ${m.medianWordPx} px tall; in a video the owner rejected ("${x.text.slice(0, 90)}") it stood ${d.look.medianWordPx} px. It is the same fault.`;
+    if (d.look.longestStillSeconds != null && d.look.longestStillSeconds >= 10 && m.longestStillSeconds >= d.look.longestStillSeconds * 0.8) return `The picture stands still for ${m.longestStillSeconds} s; in a video the owner rejected it stood still for ${d.look.longestStillSeconds} s. It is the same fault.`; }
+  return null;
+}
 export interface LookReport { error?: string; rules?: { version: string; smallWordPx: number; maxSmallShare: number; maxStillSeconds: number; maxEmptyShare: number; maxSilenceSeconds: number }; measured?: { wordsRead: number; medianWordPx: number | null; tenthPercentileWordPx: number | null; smallWordShare: number | null; mostlySmallAt?: number[]; longestStillSeconds: number; stillFrom?: number; emptyShare: number | null; longestSilenceSeconds: number | null }; verdicts?: { readable: boolean | null; moving: boolean; filled: boolean | null; paced: boolean | null } }
 /** The four things measured on the rendered video, as checks with the figures behind them. */
 export function lookChecks(look: LookReport): Array<{ name: string; ok: boolean; detail: string }> {
@@ -229,6 +238,7 @@ export async function completeCreativeJob(w: CreativeWorker, id: string, input: 
     // Update 011 §9: the finished file as a phone shows it. Measured by the worker on the rendered video; a worker that could not measure says so and the video does not pass on silence.
     const look = (input.report as { look?: LookReport } | null)?.look;
     if (look) checks.push(...lookChecks(look));
+    if (look?.measured) { const like = await likeRejected(j.brandId, look); if (like) checks.push({ name: "not like a rejected example", ok: false, detail: like }); }
     const ok = checks.every((c) => c.ok);
     await prisma.mediaAsset.update({ where: { id: m.id }, data: { width: r.probe?.video?.width ?? undefined, height: r.probe?.video?.height ?? undefined, durationMs: r.probe?.duration ? Math.round(r.probe.duration * 1000) : undefined } });
     const v = await prisma.videoVariant.update({ where: { id: j.variantId }, data: { status: ok ? "awaiting_approval" : "failed", qc: J({ ok, checks, ...(look ? { look } : {}), scenes: (r.scenes ?? []).map((x) => ({ type: x.type, dur: x.dur, ...(x.narration ? { seconds: x.narration.seconds, words: String(x.narration.spoken ?? x.narration.text ?? "").split(/\s+/).filter(Boolean).length } : {}) })) }), mediaId: m.id, thumbnailMediaId: image?.status === "ready" ? image.id : null, renderMs: input.ms, error: ok ? null : `Quality check failed: ${checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`, finishedAt: new Date() } });

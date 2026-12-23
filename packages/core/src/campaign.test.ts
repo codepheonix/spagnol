@@ -187,7 +187,7 @@ describe("plans, formats and shapes", () => {
     // An ordinary sentence with "prima" or "after" in it is not a before-and-after pair.
     expect(camp.formatsFor("instagram", [{ id: "x", shows: "the page says: componilo prima di comprarlo", wide: true }, { id: "y", shows: "the first word arrives after 21 seconds", wide: false }], "video_transformation").formats).not.toContain("video_transformation");
     expect(camp.formatsFor("instagram", [...clips, { id: "b", shows: "before: the old home page", wide: true }, { id: "a", shows: "after: the new home page", wide: true }], "video_transformation")).toEqual({ formats: ["video_transformation"], note: null });
-    expect(camp.formatsFor("tiktok", [], undefined).formats).toEqual(["video_explainer"]); // nothing that needs a recording
+    expect(camp.formatsFor("tiktok", [], undefined).formats).toEqual(["video_explainer", "video_technical"]); // nothing that needs a recording
   });
   it("holds a model to the scenes of each kind of video and to the recordings given to that piece", () => {
     const brief = { subject: "s", why: "", audience: "", angle: "", clips: ["c1"], source: null };
