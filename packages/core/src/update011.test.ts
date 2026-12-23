@@ -83,3 +83,72 @@ describe("a finished video is judged from what was measured on it", () => {
     expect(lookChecks({ rules, measured: { wordsRead: 0, medianWordPx: null, tenthPercentileWordPx: null, smallWordShare: null, longestStillSeconds: 1, emptyShare: 0.4, longestSilenceSeconds: 0 }, verdicts: { readable: null, moving: true, filled: true, paced: true } })[0]!.ok).toBe(false);
   });
 });
+
+import { editRefused, editRequest, EDITOR_ROLE } from "./language";
+import { DIMENSIONS, evaluate, evaluationLine } from "./evaluation";
+import { REJECT_REASONS } from "./memory";
+import { MODEL_ROLES } from "./campaign";
+
+describe("Update 011: language editor", () => {
+  const original = JSON.stringify({ hook: "Il modello usa 3 miliardi di parametri per token.", caption: "Leggi https://example.org/card #MoE", hashtags: ["#MoE"] });
+  it("uses a correction that changed only the language", () => {
+    expect(editRefused(original, original.replace("usa", "attiva"))).toBeNull();
+  });
+  it("refuses a version that touched a number, a link or a hashtag, or changed nothing", () => {
+    expect(editRefused(original, original)).toMatch(/nothing/);
+    expect(editRefused(original, original.replace("3 miliardi", "4 miliardi"))).toMatch(/number/);
+    expect(editRefused(original, original.replace("example.org/card", "example.org/other"))).toMatch(/link/);
+    expect(editRefused(original, original.replace("usa", "attiva").replace(/#MoE/g, "#AI"))).toMatch(/hashtag/);
+    expect(editRefused(original, original.replace("usa", "attiva e, come tutti sanno da anni, supera ogni altro modello sul mercato in ogni compito"))).toMatch(/length/);
+  });
+  it("has an editor for each language and tells it to change nothing but the language", () => {
+    expect(EDITOR_ROLE).toEqual({ it: "italian_review", en: "english_review" });
+    expect(editRequest("{}", "it").system).toMatch(/Italian copy editor[\s\S]*Do not add, remove or change any fact, number/);
+  });
+  it("offers the seven jobs the Founder chooses a model for", () => {
+    for (const r of ["research", "strategy", "technical_analysis", "writing", "italian_review", "english_review", "fact_check"]) expect(MODEL_ROLES).toHaveProperty(r);
+  });
+});
+
+describe("Update 011: evaluation in eleven parts", () => {
+  it("judges each part from evidence and leaves unjudged what nothing measured", () => {
+    const j = evaluate({ text: [{ name: "Facts in the sources", ok: true, detail: "" }], video: [], reviewer: null, sources: { all: 2, firm: 2 }, likeRejected: null });
+    expect(j.map((x) => x.dimension)).toEqual([...DIMENSIONS]);
+    expect(j.filter((x) => x.verdict === "not_judged").length).toBeGreaterThan(0);
+    expect(j.find((x) => x.dimension === "Visual quality")!.verdict).toBe("not_judged");   // no video was measured
+    expect(evaluationLine(j)).toMatch(/This is not your approval\.$/);
+  });
+  it("fails the picture when the measurements failed, and originality when it measures like a rejected example", () => {
+    const j = evaluate({ text: [], video: [{ name: "words readable on a phone", ok: false, detail: "47% of words under 20 px" }, { name: "the picture keeps moving", ok: true }, { name: "the frame is used", ok: true }, { name: "no dead air", ok: true }], reviewer: null, sources: null, likeRejected: "typical word 23 px, as in the video you rejected" });
+    expect(j.find((x) => x.dimension === "Mobile readability")!.verdict).toBe("failed");
+    expect(j.find((x) => x.dimension === "Originality")!.verdict).toBe("failed");
+  });
+  it("lets a rejection name the picture", () => { for (const r of ["visual", "unreadable", "same_again"]) expect(REJECT_REASONS).toHaveProperty(r); });
+});
+
+import { ACTIVATION, INTEGRATION_STATES, integrationState } from "./integration-states";
+import { DISCOVERY_PROVIDERS } from "./continuous";
+
+describe("Update 011: the six integration states", () => {
+  const at = new Date("2026-12-23T10:00:00Z");
+  it("calls a source verified only when a real run returned results", () => {
+    expect(integrationState({ state: "available", lastResults: 12, lastSuccess: at })).toBe("verified_with_real_data");
+    expect(integrationState({ state: "available", lastResults: 0, lastSuccess: at })).toBe("implemented");   // it answered, with nothing
+    expect(integrationState({ state: "not_run", lastResults: null, lastSuccess: null })).toBe("implemented");
+    expect(integrationState({ state: "connected", lastResults: null, lastSuccess: null })).toBe("connected");
+    expect(integrationState({ state: "connected", lastResults: 5, lastSuccess: at })).toBe("verified_with_real_data");
+  });
+  it("never upgrades a source that needs a key, an approval, or cannot be used", () => {
+    expect(integrationState({ state: "credentials_required", lastResults: null, lastSuccess: null })).toBe("credentials_required");
+    expect(integrationState({ state: "approval_required", lastResults: null, lastSuccess: null })).toBe("approval_required");
+    expect(integrationState({ state: "unavailable", lastResults: 9, lastSuccess: at })).toBe("unavailable");
+  });
+  it("has the Founder's six states and steps for every source", () => {
+    expect(Object.values(INTEGRATION_STATES).map((s) => s.label.toUpperCase())).toEqual(["IMPLEMENTED", "CREDENTIALS REQUIRED", "APPROVAL REQUIRED", "CONNECTED", "VERIFIED WITH REAL DATA", "UNAVAILABLE"]);
+    for (const p of DISCOVERY_PROVIDERS) expect(ACTIVATION[p.id]?.steps.length, p.id).toBeGreaterThan(0);
+  });
+  it("says TikTok discovery cannot be used and Instagram and Reddit wait for an approval", () => {
+    const by = Object.fromEntries(DISCOVERY_PROVIDERS.map((p) => [p.id, p.needs]));
+    expect(by.tiktok).toBe("unavailable"); expect(by.tiktok_mcp).toBe("unavailable"); expect(by.instagram).toBe("approval"); expect(by.reddit).toBe("approval"); expect(by.youtube).toBe("credentials");
+  });
+});

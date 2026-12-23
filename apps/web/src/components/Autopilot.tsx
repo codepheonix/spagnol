@@ -112,7 +112,9 @@ export function AutopilotPanel({ brandId, settings, platforms, formats, objectiv
           <div style={{ flex: "0 0 210px" }}><label htmlFor={`ap-r-${role}`}>{label}</label><select id={`ap-r-${role}`} value={s.routes[role]?.provider ?? ""} onChange={(e) => { const r = { ...s.routes }; if (e.target.value) r[role] = { provider: e.target.value, model: r[role]?.model ?? "" }; else delete r[role]; setS({ ...s, routes: r }); }}><option value="">Same as Settings</option><option value="default">My provider, another model</option>{providers.filter((p) => p !== "local" && p !== "custom").map((p) => <option key={p} value={p}>{p}</option>)}<option value="local">A worker&apos;s own model</option></select></div>
           {s.routes[role] && <><div style={{ flex: "1 1 200px" }}><label htmlFor={`ap-m-${role}`}>Model name</label><input id={`ap-m-${role}`} value={s.routes[role]!.model} onChange={(e) => setS({ ...s, routes: { ...s.routes, [role]: { ...s.routes[role]!, model: e.target.value } } })} /></div>
             <div style={{ flex: "1 1 240px" }}><label htmlFor={`ap-f-${role}`}>Fallbacks</label><input id={`ap-f-${role}`} placeholder="openrouter:vendor/model" value={text.fallbacks[role] ?? ""} onChange={(e) => setText({ ...text, fallbacks: { ...text.fallbacks, [role]: e.target.value } })} /></div></>}
+          <RoleTest brandId={brandId} role={role} />
         </div>)}
+        <p className="small muted" style={{ margin: "8px 0 0" }}>Test asks the saved choice one word, through the same limits as real work, and shows what it cost. Save first when you changed a choice.</p>
         <div style={{ marginTop: 14 }}><button className="primary" disabled={Boolean(busy)} onClick={() => save()}>{busy === "save" ? "Saving…" : "Save settings"}</button></div>
       </section>
     </>
@@ -218,4 +220,12 @@ function Spending({ brandId, tier, method, onTier }: { brandId: string; tier: st
         <tbody>{m.production.methods.map((x) => <tr key={x.method}><td><b>{x.label}</b></td><td><span className={`badge ${x.state === "ready" ? "ok" : ""}`}>{MSTATE[x.state] ?? x.state}</span>{x.state !== "ready" ? <><br />{x.why}</> : null}</td><td>{x.quality}</td><td>{x.time}</td><td>{x.cost}</td><td>{x.needs}</td></tr>)}</tbody></table></div>
     </>
   );
+}
+
+/** One word asked of the model saved for a job. The answer says what really happened: connected, refused by a limit, no key, or served by a worker. */
+function RoleTest({ brandId, role }: { brandId: string; role: string }) {
+  const [busy, setBusy] = useState(false), [r, setR] = useState<{ ok: boolean; state: string; why?: string; model?: string; provider?: string; ms?: number; costUsd?: number | null; estimateUsd?: number | null } | null>(null);
+  const run = async () => { setBusy(true); try { setR(await api("/api/brain/routes/test", { method: "POST", json: { brandId, role } })); } catch (e) { setR({ ok: false, state: "failed", why: (e as Error).message }); } finally { setBusy(false); } };
+  const label = !r ? "" : r.ok ? `Connected: ${r.provider} ${r.model} answered in ${((r.ms ?? 0) / 1000).toFixed(1)} s${r.costUsd != null ? `, cost $${r.costUsd.toFixed(5)}` : ", cost not known"}` : r.state === "credentials_required" ? `No key yet. ${r.why}` : r.state === "worker" ? r.why : r.state === "not_allowed" ? `Not allowed by your limits. ${r.why}` : `Failed. ${r.why}`;
+  return <div style={{ flex: "1 1 100%" }} className="row"><button type="button" disabled={busy} onClick={run}>{busy ? "Testing…" : "Test"}</button>{r && <span className="small" role="status" style={{ marginLeft: 8 }}><span className={`badge ${r.ok ? "ok" : r.state === "failed" ? "err" : ""}`}>{r.ok ? "Connected" : r.state === "worker" ? "Worker" : r.state === "credentials_required" ? "Credentials required" : r.state === "not_allowed" ? "Not allowed" : "Failed"}</span> {label}</span>}</div>;
 }

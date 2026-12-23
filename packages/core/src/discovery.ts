@@ -54,7 +54,12 @@ export function rightsOf(licence: string | null | undefined, what: string): Pick
 const VIDEO_RIGHTS = { rights: "The creator's own video under the platform's standard terms: link to it and learn from its structure. Do not download, re-upload or copy its script, footage or voice.", rightsUse: "reference" as const };
 const TEXT_RIGHTS = { rights: "A public discussion: link to it and quote sparingly with credit.", rightsUse: "reference" as const };
 
-async function json<T>(url: string, max = 1_500_000): Promise<T> { return JSON.parse((await readPublicPage(url, max)).html) as T; }
+async function json<T>(url: string, max = 1_500_000): Promise<T> {
+  // Update 011: GitHub is asked with the owner's token when one is saved (5,000 requests an hour instead of 60). The address is GitHub's own, never one a user typed.
+  if (url.startsWith("https://api.github.com/")) { const { getSecretSetting } = await import("./settings"), token = (await getSecretSetting("github.token")) ?? process.env.GITHUB_TOKEN;
+    if (token) { const r = await fetch(url, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "igerald-discovery" }, redirect: "error", signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`GitHub answered ${r.status}.`); const t = await r.text(); if (t.length > max) throw new Error("GitHub's answer was too large."); return JSON.parse(t) as T; } }
+  return JSON.parse((await readPublicPage(url, max)).html) as T;
+}
 const fig = (name: string, value: unknown, source: string, at: Date): Figure[] => (typeof value === "number" && Number.isFinite(value) ? [{ name, value, source, observedAt: at.toISOString() }] : []);
 
 type HnHit = { objectID: string; title?: string; url?: string | null; author?: string; points?: number; num_comments?: number; created_at_i?: number; story_text?: string | null };

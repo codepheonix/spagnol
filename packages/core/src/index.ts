@@ -54,3 +54,5 @@ export * from "./autonomy";
 export * from "./comparison";
 export * from "./technical";
 export * from "./evaluation";
+export * from "./language";
+export * from "./integration-states";

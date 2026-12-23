@@ -32,12 +32,14 @@ export function RunProvider({ brandId, id, disabled }: { brandId: string; id: st
   </>);
 }
 
-export function ProviderKey({ provider }: { provider: "youtube" | "reddit" }) {
+export function ProviderKey({ provider }: { provider: "youtube" | "reddit" | "github" | "instagram" }) {
   const { busy, err, done, act } = useAct(), [a, setA] = useState(""), [b, setB] = useState("");
+  const first = { youtube: "YouTube Data API key", reddit: "Reddit application client id", github: "GitHub token", instagram: "Instagram access token" }[provider], second = { youtube: null, github: null, reddit: "Client secret", instagram: "Instagram account id (numbers)" }[provider];
+  const body = provider === "youtube" || provider === "github" ? { provider, apiKey: a } : provider === "reddit" ? { provider, clientId: a, clientSecret: b } : { provider, apiKey: a, clientId: b };
   return (
-    <form style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end", marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); void act(async () => { const r = await api("/api/continuous/credentials", { method: "POST", json: provider === "youtube" ? { provider, apiKey: a } : { provider, clientId: a, clientSecret: b } }); setA(""); setB(""); return r; }); }}>
-      <label style={{ flex: "1 1 220px" }}>{provider === "youtube" ? "YouTube Data API key" : "Reddit application client id"}<input type="password" autoComplete="off" required value={a} onChange={(e) => setA(e.target.value)} /></label>
-      {provider === "reddit" && <label style={{ flex: "1 1 220px" }}>Client secret<input type="password" autoComplete="off" required value={b} onChange={(e) => setB(e.target.value)} /></label>}
+    <form style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end", marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); void act(async () => { const r = await api("/api/continuous/credentials", { method: "POST", json: body }); setA(""); setB(""); return r; }); }}>
+      <label style={{ flex: "1 1 220px" }}>{first}<input type="password" autoComplete="off" required value={a} onChange={(e) => setA(e.target.value)} /></label>
+      {second && <label style={{ flex: "1 1 220px" }}>{second}<input type={provider === "reddit" ? "password" : "text"} inputMode={provider === "instagram" ? "numeric" : undefined} autoComplete="off" required value={b} onChange={(e) => setB(e.target.value)} /></label>}
       <button disabled={busy}>{busy ? "Checking with the provider…" : "Check and save"}</button>
       {done !== null && <div className="msg ok" role="status" style={{ flexBasis: "100%" }}>Accepted by the provider and stored encrypted.</div>}
       {err && <div className="msg err" role="alert" style={{ flexBasis: "100%" }}>{/recent|password/i.test(err) ? <>{err} <a href="/account">Enter it in Account</a>, then come back.</> : err}</div>}

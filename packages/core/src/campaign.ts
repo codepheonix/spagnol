@@ -26,13 +26,14 @@ import { runDiscovery, KIND_LABEL, type Figure, type Kind } from "./discovery";
 import { chooseMethod, productionSchema, type Available } from "./production";
 import { footageBrief, footageNotes } from "./understanding";
 import { evaluate, evaluationLine, type Judged } from "./evaluation";
+import { EDITOR_ROLE, editRefused, editRequest } from "./language";
 import { technicalBoard, technicalChecks, technicalContent, technicalShape, technicalText, type Technical } from "./technical";
 import { AUDIENCES_DEFAULT, EDU_SERIES_DEFAULT, audienceSchema, checkLesson, demoLogSchema, eduReview, eduSeriesSchema, groundLesson, LEGAL_KINDS, legalCheck, legalClaimSchema, lessonRequest, lessonSchema, pruneUnsupported, reviewerAnswer, reviewerRequest, settleTutorial, stepsBrief, teachingVoice, tidyTutorial, tutorialBoard, tutorialContent, tutorialRules, tutorialShape, tutorialText, type DemoLog, type EduReview, type LegalClaim, type Lesson, type LessonSource, type Tutorial } from "./education";
 import { AI_MADE, AI_WORD, backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
 import { diversityReport, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
 
 const J = (v: unknown) => v as Prisma.InputJsonValue;
-export const MODEL_ROLES = { research: "Research", trends: "Trend discovery", video_understanding: "Video understanding", strategy: "Strategic planning", creative: "Creative direction", writing: "Scriptwriting", image: "Image generation", video: "Video generation", voice: "Voice generation", translation: "Translation", italian_review: "Italian language review", qa: "Quality control", technical_analysis: "Technical analysis (advanced pieces and comparisons)", fact_check: "Fact checking (the second reader)" } as const;
+export const MODEL_ROLES = { research: "Research", trends: "Trend discovery", video_understanding: "Video understanding", strategy: "Editorial director (planning)", creative: "Creative direction", writing: "Scriptwriter", image: "Image generation", video: "Video generation", voice: "Voice generation", translation: "Translation", italian_review: "Italian editor", english_review: "English editor", qa: "Quality control", technical_analysis: "Technical analyst (advanced pieces and comparisons)", fact_check: "Independent reviewer (the second reader)" } as const;
 export type ModelRole = keyof typeof MODEL_ROLES;
 
 export const autopilotSchema = z.object({
@@ -692,6 +693,19 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
           // The second model may be busy or not loaded yet: the script is kept, the other pieces go on, and this one continues when the review arrives.
           if (rt === null) { await prisma.campaignItem.update({ where: { id: item.id }, data: { attempts: tries, aiModel: model, content: J(got.content), qc: J(got.qc), error: null } }); item.content = got.content as never; waitingFor.push(rk); continue; }
           try { reviewer = { model: `${judgeModel.provider}: ${judgeModel.model}`, ...reviewerAnswer.parse(parseJson(rt)) }; got = judge((c.answers as unknown as Answers)[tries === 2 ? `${key}.fix` : key]!.text); } catch (e) { if (!(e instanceof z.ZodError) && !(e instanceof SyntaxError)) throw e; }
+        }
+      }
+      // Update 011: a language editor, when the owner gave that language its own model. It proposes; the rules in language.ts and the same quality control decide.
+      const edRole = EDITOR_ROLE[item.language as "it" | "en"];
+      if (edRole && !("error" in got) && got.qc.ok && a.routes[edRole]) {
+        const editor = await modelFor(edRole, a, c.brandId), en = `${editor.provider}: ${editor.model}`;
+        if (en !== model) {
+          const ek = `edit${item.index + 1}${tries === 2 ? ".fix" : ""}`, before = JSON.stringify(got.content), et = await ask(c, editor, ek, editRequest(before, item.language));
+          if (et === null) { await prisma.campaignItem.update({ where: { id: item.id }, data: { attempts: tries, aiModel: model, content: J(got.content), qc: J(got.qc), error: null } }); item.content = got.content as never; waitingFor.push(ek); continue; }
+          let why: string | null = null, ed: ReturnType<typeof judge> | null = null;
+          try { ed = judge(et); why = editRefused(before, JSON.stringify(ed.content)) ?? (ed.qc.ok ? null : "the edited text did not pass quality control"); } catch (e) { if (!(e instanceof z.ZodError) && !(e instanceof SyntaxError) && !(e instanceof AppError)) throw e; why = "its answer could not be read"; }
+          if (!why && ed) { got = ed; got.qc.checks.push({ name: "Language editor", level: "advice", ok: true, detail: `${LANG[item.language] ?? item.language} corrected by ${en}. Numbers, links and hashtags are unchanged.` }); }
+          else got.qc.checks.push({ name: "Language editor", level: "advice", ok: true, detail: `${en} read the piece; its version was not used because ${why}.` });
         }
       }
       if ("error" in got) { await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "held", attempts: tries, aiModel: model, error: `The writer's answer could not be used: ${got.error}`.slice(0, 500), qc: J({ ok: false, checks: [{ name: "Readable answer", level: "critical", ok: false, detail: got.error }] }) } }); item.status = "held"; continue; }

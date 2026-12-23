@@ -123,7 +123,7 @@ describe("licences are reported as written", () => {
   it("lists every provider with what it cannot do", () => {
     const ids = c.DISCOVERY_PROVIDERS.map((p) => p.id);
     for (const id of ["rss", "hackernews", "github", "huggingface", "arxiv", "youtube", "reddit", "instagram", "tiktok"]) expect(ids).toContain(id);
-    expect(c.DISCOVERY_PROVIDERS.find((p) => p.id === "tiktok")!.needs).toBe("approval"); expect(c.DISCOVERY_PROVIDERS.find((p) => p.id === "youtube")!.needs).toBe("credentials");
+    expect(c.DISCOVERY_PROVIDERS.find((p) => p.id === "tiktok")!.needs).toBe("unavailable"); expect(c.DISCOVERY_PROVIDERS.find((p) => p.id === "instagram")!.needs).toBe("approval");   // Update 011: TikTok's research tools are closed to a commercial product expect(c.DISCOVERY_PROVIDERS.find((p) => p.id === "youtube")!.needs).toBe("credentials");
     for (const p of c.DISCOVERY_PROVIDERS) expect(p.cannot.length).toBeGreaterThan(0);
   });
 });
@@ -157,10 +157,11 @@ describe.skipIf(!dbOk)("the continuous service on a workspace", () => {
   afterAll(async () => { if (brandId) await prisma.brand.delete({ where: { id: brandId } }).catch(() => undefined); if (owner) await prisma.user.delete({ where: { id: owner } }).catch(() => undefined); await prisma.$disconnect(); });
 
   it("a provider that needs approval or credentials is recorded as such and finds nothing", async () => {
-    const t = await c.runProvider(brandId, "tiktok", "6h", { now }); expect(t.status).toBe("needs_approval"); expect(t.found).toBe(0);
+    const t = await c.runProvider(brandId, "instagram", "6h", { now }); expect(t.status).toBe("needs_approval"); expect(t.found).toBe(0);
+    const k = await c.runProvider(brandId, "tiktok", "6h", { now }); expect(k.status).toBe("unavailable"); expect(k.found).toBe(0);
     const y = await c.runProvider(brandId, "youtube", "6h", { now }); expect(y.status).toBe("needs_credentials");
     const board = await c.providerBoard(brandId);
-    expect(board.find((p) => p.id === "tiktok")!.state).toBe("approval_required"); expect(board.find((p) => p.id === "youtube")!.state).toBe("credentials_required");
+    expect(board.find((p) => p.id === "instagram")!.state).toBe("approval_required"); expect(board.find((p) => p.id === "tiktok")!.state).toBe("unavailable"); expect(board.find((p) => p.id === "reddit")!.state).toBe("approval_required"); expect(board.find((p) => p.id === "youtube")!.state).toBe("credentials_required");
     expect(board.find((p) => p.id === "arxiv")!.state).toBe("not_run"); expect(board.find((p) => p.id === "arxiv")!.lastResults).toBeNull();
     expect(await prisma.researchItem.count({ where: { brandId } })).toBe(0);   // nothing was put in their place
   });
