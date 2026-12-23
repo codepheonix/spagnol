@@ -84,11 +84,18 @@ export function technicalChecks(x: Technical, o: { measured: string; sources: Ar
 }
 
 /** The request for one technical piece: the catalogue, what is on file, and the three ways of knowing. */
+const KEEP = new Set(["type", "properties", "required", "items", "enum", "minItems", "maxItems", "maxLength", "minLength", "anyOf", "additionalProperties"]);
+const prune = (x: unknown, inProps = false): unknown => Array.isArray(x) ? x.map((v) => prune(v)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x as Record<string, unknown>).filter(([k]) => inProps || KEEP.has(k)).map(([k, v]) => [k, k === "properties" ? prune(v, true) : k === "maxLength" && typeof v === "number" && v > 240 ? undefined : prune(v)]).filter(([, v]) => v !== undefined)) : x;
+/** A scene's data rules as a JSON Schema a local model server can build a grammar from: lengths and counts are kept, number ranges and defaults are left to the check that reads the answer. */
+export function dataShape(beat: TechBeat): unknown { return prune(z.toJSONSchema(TECH_SCENES[beat].data, { io: "input" })); }
+
 export function technicalShape(o: { measured: string[]; registry: string[]; sources: Array<{ title: string; url: string }>; durationSec?: number }) {
   // A local model server turns maxLength into a grammar nested one level per character and refuses past 256 levels (seen in the Update 011 run: it crashed on a 500-character caption).
   // Longer limits are left out of the shape; the text is still checked against them when the answer is read.
   const cap = (n: number) => (n <= 240 ? { type: "string", maxLength: n } : { type: "string" });
-  const sceneSchema = { type: "object", additionalProperties: false, required: ["beat", "say", "data"], properties: { beat: { type: "string", enum: [...TECH_BEAT_NAMES] }, say: cap(210), data: { type: "object" } } };
+  // Each scene's own data rules go into the shape, so that a model held to the shape cannot write a label longer than the scene can draw.
+  // (Seen in the Update 011 run: with "data" left open, both editions of a technical piece were lost to a label a few characters too long.)
+  const sceneSchema = { anyOf: TECH_BEAT_NAMES.map((b) => ({ type: "object", additionalProperties: false, required: ["beat", "say", "data"], properties: { beat: { type: "string", enum: [b] }, say: cap(210), data: dataShape(b) } })) };
   const schema = { type: "object", additionalProperties: false, required: ["title", "mode", "hook", "scenes", "close", "outro", "next", "caption", "hashtags"], properties: { title: cap(80), mode: { type: "string", enum: Object.keys(EVIDENCE_MODES) }, hook: { type: "object", additionalProperties: false, required: ["say"], properties: { say: cap(150) } }, scenes: { type: "array", minItems: 3, maxItems: 5, items: sceneSchema }, close: { type: "object", additionalProperties: false, required: ["say", "limit", "heading"], properties: { say: cap(210), limit: cap(150), heading: cap(56) } }, outro: cap(130), next: cap(56), caption: cap(500), hashtags: { type: "array", minItems: 3, maxItems: 6, items: cap(40) } } };
   const shape = [
     'One JSON object: {"title":"","mode":"measured | published | architecture","hook":{"say":"the technical question, in one sentence"},"scenes":[{"beat":"a scene from the catalogue","say":"what the narrator says while it is on screen, one or two sentences","data":{…the fields of that scene…}}],"close":{"heading":"3 to 6 words","say":"what this means in practice","limit":"one thing it costs or cannot do"},"outro":"one sentence: what the viewer can now explain to someone else","next":"the subject of the next piece, or empty","caption":"","hashtags":["#…"]}',
