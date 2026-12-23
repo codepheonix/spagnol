@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ABSOLUTES, PRIVACY_CLAIM, absolutePromise, groundLesson, pruneUnsupported, settleTutorial, unnamedButtons, teachingVoice, strayClaims, strayFigures, strayInstructions, strayQuotes, checkLesson, demoLogSchema, eduReview, legalCheck, legalClaimSchema, lessonRequest, stepsBrief, tutorialBoard, tutorialContent, tutorialShape, tutorialText, type Lesson } from "./education.js";
+import { ABSOLUTES, PRIVACY_CLAIM, absolutePromise, groundLesson, tidyTutorial, pruneUnsupported, settleTutorial, unnamedButtons, teachingVoice, strayClaims, strayFigures, strayInstructions, strayQuotes, checkLesson, demoLogSchema, eduReview, legalCheck, legalClaimSchema, lessonRequest, stepsBrief, tutorialBoard, tutorialContent, tutorialShape, tutorialText, type Lesson } from "./education.js";
 import { allot, autopilotSchema, lessonChecks, readLineup, statedPieces } from "./campaign.js";
 import { footagePlanSchema } from "./beats.js";
 
@@ -109,6 +109,14 @@ describe("the script's steps are given, not chosen", () => {
     // a field made only of an unsupported claim is left for the check to refuse: nothing is invented to fill it
     const only = pruneUnsupported({ ...script, context: { say: "It works offline." } }, LOG); expect(only.script.context.say).toBe("It works offline."); expect(eduReview({ lesson: LESSON, log: LOG, language: "en", qcCritical: [], sources: [], writer: "w", script: only.script }).mandatory.join(" ")).toMatch(/works without the internet/);
   });
+  it("tidies what changes no meaning: a sentence cut off by its limit, a stray letter of another script, trailing dots", () => {
+    // found in the first Italian edition: "…per il download ma保"
+    const x = settleTutorial(tutorialContent.parse({ ...draft, context: { say: "Puoi installare un modello sul tuo PC. Questo metodo richiede spazio e tempo per il download ma保" }, steps: { ...draft.steps, s5: { say: "Scrivi la richiesta…", chip: "Scrivi la richiesta..." } } }), LOG);
+    const it = tidyTutorial(x, LOG, "it"), en = tidyTutorial(x, LOG, "en");
+    expect(it.context.say).toBe("Puoi installare un modello sul tuo PC."); expect(it.steps[2]).toMatchObject({ say: "Scrivi la richiesta.", chip: "Scrivi la richiesta" });
+    expect(en.steps[0]!.chip).toBe("Click “Let's start”"); expect(it.steps[0]!.chip).toBe("Click “Let's start”");   // the draft's own chip here; a short English label replaces it only in English
+    expect(JSON.stringify(tidyTutorial(it, LOG, "it"))).toBe(JSON.stringify(it));   // doing it twice changes nothing
+  });
   it("refuses a line that does not name the button its step clicks", () => {
     const x = settleTutorial(tutorialContent.parse({ ...draft, steps: { ...draft.steps, s3: { say: "Now get the model.", chip: "Get the model" } } }), LOG);
     expect(unnamedButtons(x, LOG)).toEqual(["the line for step 3 does not name “Download”"]);
@@ -179,9 +187,13 @@ describe("statements about the law", () => {
   const CLAIM = legalClaimSchema.parse({ claim: "In intellectual professions AI may be used only for support activities, and the client is told about it.", kind: "enacted", source: "Gazzetta Ufficiale", url: "https://www.gazzettaufficiale.it/eli/id/2025/09/25/25G00143/sg", lawTitle: "Legge 23 settembre 2025, n. 132", article: "Art. 13", paragraph: "commi 1 e 2", published: "25 September 2025", applicableFrom: "10 October 2025", jurisdiction: "Italy", affects: "Members of intellectual professions", exceptions: "", lastVerified: "2026-12-23" });
   it("needs a stored source for every sentence about the law, and reads article numbers and amounts against it", () => {
     expect(legalCheck("Open the app and type your request.", [])).toMatchObject({ needed: false, verified: true });
+    // found in the first Italian edition: "Alla fine vedrai…" (at the end you will see) was taken for a fine
+    for (const t of ["Alla fine vedrai il PC generare una email.", "Il modello legge il file e risponde.", "Write an article about your results.", "It works fine on this computer."]) expect(legalCheck(t, []).needed, t).toBe(false);
+    for (const t of ["Per legge il professionista informa il cliente.", "L'art. 13 della legge 132/2025 riguarda i professionisti.", "The fine of € 500 applies.", "È un obbligo per i professionisti."]) expect(legalCheck(t, []).needed, t).toBe(true);
     expect(legalCheck("Article 13 of Law 132/2025 says professionals must tell clients.", [])).toMatchObject({ needed: true, verified: false });
     expect(legalCheck("Article 13 of Law 132/2025 covers intellectual professions.", [CLAIM])).toMatchObject({ needed: true, verified: true });
     expect(legalCheck("Art. 13 della legge 132/2025 riguarda le professioni intellettuali.", [CLAIM]).verified).toBe(true);
+    expect(legalCheck("Law 132 of 23 September 2025 came into force on 10/10/2025. Article 13 covers intellectual professions.", [CLAIM])).toMatchObject({ needed: true, verified: true });   // a date is not a law number
     const fine = legalCheck("Under Law 132/2025 the fine is € 20.000 for professionals.", [CLAIM]); expect(fine.verified).toBe(false); expect(fine.unsupported[0]).toMatch(/20\.000/);
     expect(legalCheck("Article 22 of Law 132/2025 obliges every company.", [CLAIM]).verified).toBe(false);
   });

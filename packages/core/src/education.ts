@@ -38,8 +38,9 @@ export type Audience = z.infer<typeof audienceSchema>;
 export type EduSeries = z.infer<typeof eduSeriesSchema>;
 
 // ---------- the recording's own log ----------
-const stepSchema = z.object({ n: z.number().int().min(1).max(200), t0: z.number().min(0), t1: z.number().min(0), action: z.enum(["click", "type", "key", "show", "check", "system"]), label: txt(200),
-  at: z.number().optional(), x: z.number().optional(), y: z.number().optional(), rect: z.array(z.number()).length(4).nullable().optional(), note: txt(300, 0).optional(), text: txt(400, 0).optional(), read: txt(1200, 0).optional(), result: txt(400, 0).optional(), code: z.number().optional() });
+const stepSchema = z.object({ n: z.number().int().min(1).max(200), t0: z.number().min(0), t1: z.number().min(0), action: z.enum(["click", "type", "key", "scroll", "show", "check", "system"]), label: txt(200),
+  at: z.number().optional(), x: z.number().optional(), y: z.number().optional(), rect: z.array(z.number()).length(4).nullable().optional(), note: txt(300, 0).optional(), text: txt(400, 0).optional(), read: txt(1200, 0).optional(), result: txt(400, 0).optional(), code: z.number().optional(),
+  /** Set by whoever made the recording on a step where nothing is pressed but something must be explained (the document, the text of a law). */ teach: z.boolean().optional() });
 export const demoLogSchema = z.object({ program: txt(80, 0).optional(), version: txt(40, 0).optional(), system: txt(200, 0).optional(), screen: z.tuple([z.number().int().min(64).max(8000), z.number().int().min(64).max(8000)]), recordedAt: z.string().max(40).optional(),
   synthetic: txt(300, 0).optional(), notes: z.array(txt(300)).max(8).default([]), steps: z.array(stepSchema).min(1).max(60),
   /** Stated by whoever made the recording, from what was measured: real limits, what the viewer needs, and what was not recorded. */
@@ -52,10 +53,12 @@ export type DemoLog = z.infer<typeof demoLogSchema>;
 export type DemoStep = DemoLog["steps"][number];
 
 /** The recording as a model is told about it: what was really done, in order, and nothing else. */
+/** What a step is to a lesson: something the viewer does, something done beside the program (a test, a switch), something to explain, or only something to see. */
+export const stepKind = (s: DemoStep) => (["click", "type", "key", "scroll"].includes(s.action) ? "[the viewer does this]" : s.action === "check" || s.action === "system" ? "[done beside the program]" : s.teach ? "[worth explaining]" : "[the program shows this]");
 export function stepsBrief(log: DemoLog): string {
   const secs = (s: DemoStep) => Math.max(1, Math.round(s.t1 - s.t0));
   return [`Recording of ${log.program ?? "the program"}${log.version ? ` ${log.version}` : ""}${log.system ? ` on ${log.system}` : ""}. Every step below was really performed and is on the recording:`,
-    ...log.steps.map((s) => `  ${s.n}. ${["click", "type", "key"].includes(s.action) ? "[the viewer does this]" : "[the program shows this]"} ${s.label} (${secs(s)} s)${s.note ? ` Note: ${s.note}` : ""}${s.result ? ` Result: ${s.result.slice(0, 160)}` : ""}${s.read ? ` On screen afterwards: "${s.read.slice(0, 420)}"` : ""}`),
+    ...log.steps.map((s) => `  ${s.n}. ${stepKind(s)} ${s.label} (${secs(s)} s)${s.action === "type" && s.text ? ` Typed, exactly: "${s.text.slice(0, 200)}"` : ""}${s.note ? ` Note: ${s.note}` : ""}${s.result ? ` Result: ${s.result.slice(0, 160)}` : ""}${s.read ? ` On screen afterwards: "${s.read.slice(0, 420)}"` : ""}`),
     ...(log.checks?.length ? [`Checked by rule after the recording: ${log.checks.map((c) => `${c.label}: expected "${c.want}", got "${c.got}" (${c.ok ? "correct" : "WRONG"})`).join("; ")}.`] : []),
     ...(log.notes.length ? [`About this recording: ${log.notes.join(" ")}`] : []), ...(log.synthetic ? [`Data on screen: ${log.synthetic}`] : [])].join("\n");
 }
@@ -135,7 +138,7 @@ export function checkLesson(l: Lesson, log: DemoLog, known: { audiences: string[
   if (new Set(l.actions.map((a) => a.step)).size < Math.min(2, log.steps.length)) bad.push("The lesson needs at least two different recorded steps.");
   if (l.actions.some((a, i) => i > 0 && a.step < l.actions[i - 1]!.step)) bad.push("The actions are not in the order they were recorded.");
   // A lesson that stops half way teaches half the task: the chosen steps must reach the last things the viewer does on the recording.
-  const done = log.steps.filter((x) => ["click", "type", "key"].includes(x.action)), lastDone = done.at(-1), typed = done.filter((x) => x.action === "type"), chosen = new Set(l.actions.map((a) => a.step));
+  const done = log.steps.filter((x) => ["click", "type", "key", "scroll"].includes(x.action)), lastDone = done.at(-1), typed = done.filter((x) => x.action === "type"), chosen = new Set(l.actions.map((a) => a.step));
   if (lastDone && done.length >= 3 && Math.max(0, ...l.actions.map((a) => a.step)) < done[Math.max(0, done.length - 2)]!.n) bad.push(`The chosen steps stop at step ${Math.max(0, ...l.actions.map((a) => a.step))}, and the viewer still has things to do until step ${lastDone.n}. Include the last actions (and leave out steps where the program only shows something).`);
   else if (typed.length && !typed.some((x) => chosen.has(x.n))) bad.push(`The recording shows something being typed (step ${typed[0]!.n}) and the plan leaves it out. Include it: the viewer has to do it.`);
   // The rest of the plan stands on the recording too: its figures, the names it quotes, and the kind of instruction it gives.
@@ -162,7 +165,7 @@ export function lessonRequest(o: { subject: string; about?: string; platform: st
     "You plan ONE lesson for a short educational video. A viewer must finish it able to do one specific thing. You do not write the script.",
     "The lesson is built on a real screen recording. Its steps are the ONLY actions the lesson may show. Use the step numbers exactly as listed.",
     "Rules: no slogans (never 'unlock', 'revolution', 'the future of'). The problem is one a real person has. The objective starts with a verb of doing. The verification says how the viewer sees that it worked. Each limitation is a true disadvantage or precaution that follows from what the recording shows or its notes; never a legal statement, never a guarantee.",
-    "Choose the steps marked [the viewer does this], up to the last one, at most 7. Leave out steps marked [the program shows this]: the result is shown separately.",
+    "Choose the steps marked [the viewer does this], [done beside the program] and [worth explaining], in order, up to the last one, at most 7. Leave out steps marked [the program shows this]: the result is shown separately.",
     "actions = the numbers of the recorded steps the lesson shows, in order. You only choose the numbers; their wording is taken from the recording. Every figure, every quoted name and every instruction in the other fields must be on the recording: do not add commands, installers, restarts, menus, versions or durations that are not listed.",
     "What the viewer needs, what they will see, how they check it and the limits are taken from the recording itself: do not write them. In problem, objective and takeaway give no figure, no duration and no claim that the recording does not show.",
     `audience is one of: ${o.audiences.map((a) => `${a.id} (${a.name}: ${a.topics.slice(0, 5).join(", ")})`).join("; ")}.`,
@@ -210,6 +213,15 @@ export function tutorialShape(log: DemoLog, lesson: Lesson | null): { schema: ob
       ...(checked ? { verify: obj({ say }) } : {}), limitation: obj({ heading: cap(44), say }), closing: obj({ say: cap(150), next: cap(64) }), caption: { type: "string" }, hashtags: list(cap(30), 0, 5) }),
     shape: `{"title":"what the viewer will be able to do, at most 9 words","opening":{"say":"one sentence that states the result the viewer will reach, 6 to 14 words"},"context":{"say":"why the viewer should care: one or two short sentences"},"steps":{${steps.map((n) => `"s${n}":{"say":"…","chip":"…"}`).join(",")}},"result":{"say":"what the viewer now sees on the screen"},${checked ? '"verify":{"say":"how the result was checked, with the outcome of the check"},' : ""}"limitation":{"heading":"the limit in at most 5 words","say":"one true disadvantage or precaution, one or two short sentences"},"closing":{"say":"one sentence inviting the viewer to follow for the next lesson","next":"the title of the next lesson"},"caption":"the text posted with the video, without hashtags","hashtags":["#…"]}\nThe steps are fixed. Write exactly one "say" for each, about that step and nothing else:\n${steps.map((n) => `  s${n} = ${label.get(n)}`).join("\n")}\n"say" = what to do at that step and what happens, one or two short spoken sentences, naming the button or the text exactly as written above. "chip" = the same action in at most 6 words, printed on screen.` };
 }
+/** Tidying that changes no meaning: in English the on-screen label is the recorder's own when it is short; trailing dots become a full stop. */
+export function tidyTutorial(x: Tutorial, log: DemoLog, language: "en" | "it"): Tutorial {
+  const by = new Map(log.steps.map((s) => [s.n, s.label])), dots = (t: string) => t.replace(/\s*(…|\.{3,})\s*/g, (m, _d, i: number, all: string) => (i + m.length >= all.length ? "." : ". ")).replace(/\.\s*\./g, ".").trim(), chip = (t: string) => t.replace(/\s*(…|\.{2,})\s*$/g, "").trim();
+  // A line cut off by its length limit loses the unfinished sentence when a whole one stands before it; letters of another script that slipped in are taken out.
+  const latin = (t: string) => t.replace(/[^\p{Script=Latin}\p{N}\p{P}\p{Zs}\p{Sc}\p{Sm}\n#@%°+=<>~^|]/gu, "").replace(/\s{2,}/g, " ").trim();
+  const whole = (t: string) => { const v = dots(latin(t)); if (/[.!?"”’)]$/.test(v)) return v; const cut = v.search(/[.!?](?=[^.!?]*$)/); return cut > 20 ? v.slice(0, cut + 1) : `${v.replace(/[,;:\s]+$/, "")}.`; };
+  return { ...x, title: latin(x.title), opening: { ...x.opening, say: whole(x.opening.say) }, context: { say: whole(x.context.say) }, result: { ...x.result, say: whole(x.result.say) }, ...(x.verify ? { verify: { say: whole(x.verify.say) } } : {}), limitation: { heading: chip(latin(x.limitation.heading)), say: whole(x.limitation.say) }, closing: { next: latin(x.closing.next), say: whole(x.closing.say) }, caption: x.caption ? whole(x.caption) : x.caption,
+    steps: x.steps.map((k) => { const label = by.get(k.step); return { ...k, say: whole(k.say), chip: language === "en" && label && label.length <= 52 ? label : chip(latin(k.chip)) || (label ?? "").slice(0, 52) }; }) };
+}
 /** The pictures a script opens and ends on are the recording's result, unless a valid step was given. */
 export function settleTutorial(x: Tutorial, log: DemoLog): Tutorial {
   const ns = new Set(log.steps.map((s) => s.n)), end = (log.steps.filter((s) => s.action === "show").at(-1) ?? log.steps.at(-1)!).n;
@@ -234,6 +246,7 @@ export function tutorialRules(log: DemoLog, lesson: Lesson | null, sources: Less
     "This is a TUTORIAL built on a real screen recording. The viewer watches the recording while you speak. Structure, in this order: opening (the result or the problem), context (why care), the demonstration step by step, the result, one limitation, the closing with the next lesson.",
     "You may describe ONLY what the recording shows. The steps you write a line for are fixed and given to you with their keys; never describe a click, a menu or a setting that is not in the recording. Say the exact words of the buttons as they are written.",
     "Each \"say\" is spoken aloud while its step plays: short sentences, plain words, second person. No greeting, no \"in this video\". Name the program and its version once. If a step took long on the recording, say so honestly (for example that the answer takes time on a small computer).",
+    "The program on the recording is in English. Whatever language you write in, the names of its buttons and the text that was typed stay EXACTLY as written in the steps, in English, never translated (write: clicca “Download”, not “Scarica”). Do not put anything else in quotation marks.",
     "Say only what this recording shows. If the recording does not show the program working without the internet, do not say it does. Give no duration, size or speed that is not written in the steps below.",
     "Never promise speed, safety, privacy or savings. Never say something is guaranteed, automatic, instant or complete. Never mention a law unless a law is in the sources.",
     stepsBrief(log),
@@ -263,11 +276,12 @@ export function tutorialBoard(x: Tutorial, log: DemoLog, o: { clipId: string; la
     { ...demo(shown, x.opening.say, { focus: null, title: x.title }), from: Math.max(shown.t0, +(shown.t1 - 3.2).toFixed(2)), clicks: [] },
     { ...demo(first, x.context.say, { focus: null, chip: o.series ?? "" }), to: +(first.t0 + 2.5).toFixed(2), from: Math.max(0, +(first.t0 - 2).toFixed(2)), clicks: [] },
     // In English the label on screen is the recorder's own wording when it is short enough; a model's wording is used only where it must be (another language, a long label).
-    ...x.steps.map((s, i) => { const st = need(s.step); return demo(st, s.say, { chip: o.language === "en" && st.label.length <= 52 ? st.label : s.chip, n: String(i + 1) }); }),
+    // A key press leaves nothing to look at once it is done, so its scene stays on the moment of the press.
+    ...x.steps.map((s, i) => { const st = need(s.step); return { ...demo(st, s.say, { chip: o.language === "en" && st.label.length <= 52 ? st.label : s.chip, n: String(i + 1) }), ...(st.action === "key" ? { to: +Math.min(st.t1, (st.at ?? st.t0) + 0.4).toFixed(2) } : {}) }; }),
     demo(res, x.result.say, { chip: "", box: true, zoomOut: false, from: Math.max(res.t0, +(res.t1 - 4).toFixed(2)), clicks: [] }),
     ...(x.verify && log.checks?.length ? [{ beat: "check", say: x.verify.say, kicker: W.checked, heading: x.title, cols: [...W.cols], rows: log.checks.slice(0, 6) }] : []),
     { beat: "card", say: x.limitation.say, kind: "limit", kicker: W.know, heading: x.limitation.heading, lines: sentences(x.limitation.say).slice(0, 2).map((l) => l.slice(0, 160)), ...(o.legalSource ? { source: o.legalSource } : {}) },
-    { beat: "lesson_end", say: x.closing.say, line: x.closing.next, sub: `${W.next}${o.series ? ` · ${o.series}` : ""}`.slice(0, 120), url: (o.brandUrl ?? "").replace(/^https?:\/\//, "").replace(/\/$/, "").slice(0, 120) },
+    { beat: "lesson_end", say: x.closing.say, line: x.closing.next, sub: `${W.next}${o.series ? ` · ${o.series}` : ""}`.slice(0, 120), url: (o.brandUrl ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").slice(0, 120) },
   ];
   return { variants: [{ angle: (o.angle ?? x.title).slice(0, 190), title: x.title, voice: o.voice ?? (o.language === "en" ? "am_michael" : "im_nicola"), mood: "night", speed: 1.0, keywords: (o.keywords ?? []).slice(0, 6), lesson: true, lang: o.language, grade: "clean", thumbAt: 1.6,
     subs: { subBottom: 1884, size: 60, maxChars: 30 }, beats, captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
@@ -328,7 +342,7 @@ export function eduReview(o: { lesson: Lesson | null; script: Tutorial; log: Dem
   if (rv) { add("usefulness", "A viewer could repeat the task", 5, rv.canRepeat, "reviewer", `Judged by ${rv.model}.`); add("usefulness", "It teaches one thing", 3, rv.teachesOneThing, "reviewer", `Judged by ${rv.model}.`); }
   else { add("usefulness", "A viewer could repeat the task", 5, 0, "reviewer", "Not assessed: no reviewer other than the writer's own model was available."); add("usefulness", "It teaches one thing", 3, 0, "reviewer", "Not assessed."); }
   // 2. practical demonstration, 20
-  const cited = x.steps.filter((s) => steps.has(s.step)).length, acts = x.steps.filter((s) => ["click", "type", "key"].includes(steps.get(s.step)?.action ?? "")).length;
+  const cited = x.steps.filter((s) => steps.has(s.step)).length, acts = x.steps.filter((s) => ["click", "type", "key", "scroll", "check", "system"].includes(steps.get(s.step)?.action ?? "")).length;
   add("demonstration", "Every scripted step is on the recording", 8, cited === x.steps.length ? 8 : 0, "evidence", `${cited} of ${x.steps.length} steps are recorded steps.`);
   add("demonstration", "Real actions, not only looking", 5, acts >= 2 ? 5 : acts * 2, "evidence", `${acts} step${acts === 1 ? "" : "s"} where something is pressed or typed.`);
   add("demonstration", "The result is shown", 4, steps.has(x.result.step) && steps.has(x.opening.step), "evidence", `Result picture: step ${x.result.step}.`);
@@ -399,7 +413,8 @@ export const legalClaimSchema = z.object({
   /** At most a few of the law's own words, as they are written. */ wording: txt(160, 0).default(""),
 });
 export type LegalClaim = z.infer<typeof legalClaimSchema>;
-export const LEGAL_WORDS = /\b(law|legge|decreto|regulation|regolamento|directive|direttiva|article|articolo|art\.|gdpr|ai act|legal(ly)?|legale|obbligo|obblig\w+|obligation|must by law|compliance|conformit\w+|fine[sd]?|sanzion\w+|penalt\w+|garante|liable|responsabilit\w+)\b/i;
+/** Words that make a sentence one about the law. Kept narrow where a word is ordinary in another sense: "alla fine" (at the end), "legge" (reads), "an article". */
+export const LEGAL_WORDS = /\b(law|laws|(?:la|della|dalla|alla|nella|per|una|di|in|questa) legge|legge (?:n\.|\d)|decreto (?:legislativo|legge)|d\.\s?lgs|regulation|regolamento|directive|direttiva|art(?:icle|icolo|\.)\s*\d+|gdpr|ai act|legal(?:ly)?|legale|legali|obbligo|obblighi|obligation\w*|must by law|compliance|conformit\w+|fines|fined|(?:a|the|any|no) fine|fine of|multa|multe|sanzion\w+|penalt\w+|garante|liable)\b/i;
 /** Sentences of a text that speak about the law, and whether each one names something a stored claim covers. */
 export function legalCheck(text: string, claims: LegalClaim[]): { needed: boolean; verified: boolean; unsupported: string[] } {
   const said = text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => s.length > 12 && LEGAL_WORDS.test(s));
@@ -410,9 +425,11 @@ export function legalCheck(text: string, claims: LegalClaim[]): { needed: boolea
   const laws = new Set(claims.flatMap((c) => { const t = all(c), n = /\bn\.?\s*(\d+)/i.exec(c.lawTitle)?.[1], y = /\b((?:19|20)\d{2})\b/.exec(c.lawTitle)?.[1]; return [...(t.match(/\b\d{2,4}\/\d{2,4}\b/g) ?? []), ...(n && y ? [`${n}/${y}`, `${y}/${n}`] : [])]; }));
   const amounts = new Set(claims.flatMap((c) => (all(c).match(/\d[\d.,]*/g) ?? []).map((n) => n.replace(/[.,]/g, ""))));
   const unsupported = said.filter((x) => {
-    const a = [...x.matchAll(/\bart(?:icolo|icle|\.)?\s*(\d+)/gi)].map((m) => m[1]!), l = x.match(/\b\d{2,4}\/\d{2,4}\b/g) ?? [], m = [...x.matchAll(/(?:€\s?(\d[\d.,]*))|(?:(\d[\d.,]*)\s?(?:euro|€|%|per cento|percent))/gi)].map((q) => (q[1] ?? q[2])!.replace(/[.,]/g, ""));
+    const a = [...x.matchAll(/\bart(?:icolo|icle|\.)?\s*(\d+)/gi)].map((m) => m[1]!), l = x.replace(/\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}\b/g, " ").match(/\b\d{2,4}\/\d{2,4}\b/g) ?? [], m = [...x.matchAll(/(?:€\s?(\d[\d.,]*))|(?:(\d[\d.,]*)\s?(?:euro|€|%|per cento|percent))/gi)].map((q) => (q[1] ?? q[2])!.replace(/[.,]/g, ""));
     return a.some((n) => !arts.has(n)) || l.some((n) => !laws.has(n)) || m.some((n) => !amounts.has(n));
   });
-  const lower = text.toLowerCase(), named = [...laws].some((k) => lower.includes(k)) || claims.some((c) => lower.includes(c.lawTitle.toLowerCase().slice(0, 24)) || /\b(gdpr|ai act)\b/i.test(c.lawTitle) && new RegExp(`\\b(${/gdpr/i.test(c.lawTitle) ? "gdpr" : "ai act"})\\b`, "i").test(text));
+  // A law is named by "132/2025", by its title, or by its number and year in one sentence ("Law 132 of 23 September 2025").
+  const numbered = claims.some((c) => { const n = /\bn\.?\s*(\d+)/i.exec(c.lawTitle)?.[1], y = /\b((?:19|20)\d{2})\b/.exec(c.lawTitle)?.[1]; return Boolean(n && y) && said.some((x) => new RegExp(`\\b${n}\\b[^.!?]{0,60}\\b${y}\\b`).test(x)); });
+  const lower = text.toLowerCase(), named = numbered || [...laws].some((k) => lower.includes(k)) || claims.some((c) => lower.includes(c.lawTitle.toLowerCase().slice(0, 24)) || /\b(gdpr|ai act)\b/i.test(c.lawTitle) && new RegExp(`\\b(${/gdpr/i.test(c.lawTitle) ? "gdpr" : "ai act"})\\b`, "i").test(text));
   return { needed: true, verified: claims.length > 0 && named && unsupported.length === 0, unsupported: claims.length && named ? unsupported : said.slice(0, 3) };
 }

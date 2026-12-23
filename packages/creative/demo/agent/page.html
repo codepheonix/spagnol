@@ -15,7 +15,7 @@
   ol { list-style:none; margin:0; padding:0; counter-reset: s; } li { counter-increment: s; border-top: 2px solid var(--line); padding: 10px 0 10px 46px; position: relative; }
   li:first-child { border-top: 0; } li::before { content: counter(s); position:absolute; left:0; top:10px; width:32px; height:32px; border-radius:50%; background:var(--tool); color:#fff; font-weight:700; text-align:center; line-height:32px; font-size:18px; }
   .what { font-weight: 700; font-size: 22px; } .what code { background:#e8eef5; color:var(--tool); padding:2px 8px; border-radius:6px; font: 700 21px "DejaVu Sans Mono", monospace; }
-  .res { color: var(--soft); font-size: 17px; white-space: pre-wrap; max-height: 132px; overflow: hidden; margin-top: 4px; border-left: 4px solid var(--line); padding-left: 10px; }
+  .res { color: var(--soft); font-size: 17px; white-space: pre-wrap; max-height: 104px; overflow: hidden; margin-top: 4px; border-left: 4px solid var(--line); padding-left: 10px; }
   .t { position:absolute; right:0; top:12px; color:var(--soft); font-size:15px; }
   #answer { font-size: 23px; font-weight: 600; } .wait { color: var(--soft); font-style: italic; }
   table { width:100%; border-collapse:collapse; font-size:19px; } td, th { text-align:left; padding:7px 8px; border-top:2px solid var(--line); vertical-align:top; } th { color:var(--soft); font-size:15px; border-top:0; }
@@ -48,7 +48,6 @@ async function tick() {
   $("go").disabled = s.status !== "ready"; $("status").textContent = s.status === "working" ? L.thinking : s.status === "done" ? L.done(s.seconds) : "";
   if (s.answer) { $("ans").hidden = false; $("answer").textContent = s.answer; }
   if (s.check) { $("chk").hidden = false; $("rows").innerHTML = s.check.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.want)}</td><td>${esc(r.got)}</td><td class="${r.ok ? "ok" : "bad"}">${r.ok ? "✓ " + L.ok : "✗ " + L.bad}</td></tr>`).join(""); }
-  if (s.status === "working" || s.status === "done") window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
 }
 $("go").addEventListener("click", async () => { $("go").disabled = true; await fetch("/start", { method: "POST" }); });
 setInterval(tick, 700); tick();

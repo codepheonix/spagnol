@@ -75,6 +75,10 @@ def agent():
         rule = json.load(open(CHECK, encoding="utf-8")); rows = []
         for r in rule["rows"]:
             where = state["answer"] or "" if r["in"] == "answer" else (open(os.path.join(FOLDER, r["in"]), encoding="utf-8").read() if os.path.isfile(os.path.join(FOLDER, r["in"])) else "")
+            if r.get("numbers"):   # amounts are compared as numbers: 860.5 is 860.50
+                found = {round(float(n.replace(",", ".")), 2) for n in __import__("re").findall(r"\d+(?:[.,]\d+)?", where)}
+                got = [f"{n:.2f}" for n in r["numbers"] if round(float(n), 2) in found]; bad = []
+                rows.append({"label": r["label"], "want": ", ".join(f"{n:.2f}" for n in r["numbers"]), "got": ", ".join(got) or "nothing found", "ok": len(got) == len(r["numbers"])}); continue
             got = [w for w in r["want"] if w.lower() in where.lower()]; bad = [w for w in r.get("not", []) if w.lower() in where.lower()]
             rows.append({"label": r["label"], "want": ", ".join(r["want"]) + (" (and not: " + ", ".join(r["not"]) + ")" if r.get("not") else ""), "got": (", ".join(got) or "nothing found") + (" + wrongly: " + ", ".join(bad) if bad else ""), "ok": len(got) == len(r["want"]) and not bad})
         state["check"] = rows

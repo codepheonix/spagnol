@@ -25,7 +25,7 @@ import { completeRouted, routeFor, type Routed } from "./routing";
 import { runDiscovery, KIND_LABEL, type Figure, type Kind } from "./discovery";
 import { chooseMethod, productionSchema, type Available } from "./production";
 import { footageBrief, footageNotes } from "./understanding";
-import { AUDIENCES_DEFAULT, EDU_SERIES_DEFAULT, audienceSchema, checkLesson, demoLogSchema, eduReview, eduSeriesSchema, groundLesson, LEGAL_KINDS, legalCheck, legalClaimSchema, lessonRequest, lessonSchema, pruneUnsupported, reviewerAnswer, reviewerRequest, settleTutorial, stepsBrief, teachingVoice, tutorialBoard, tutorialContent, tutorialRules, tutorialShape, tutorialText, type DemoLog, type EduReview, type LegalClaim, type Lesson, type LessonSource, type Tutorial } from "./education";
+import { AUDIENCES_DEFAULT, EDU_SERIES_DEFAULT, audienceSchema, checkLesson, demoLogSchema, eduReview, eduSeriesSchema, groundLesson, LEGAL_KINDS, legalCheck, legalClaimSchema, lessonRequest, lessonSchema, pruneUnsupported, reviewerAnswer, reviewerRequest, settleTutorial, stepsBrief, teachingVoice, tidyTutorial, tutorialBoard, tutorialContent, tutorialRules, tutorialShape, tutorialText, type DemoLog, type EduReview, type LegalClaim, type Lesson, type LessonSource, type Tutorial } from "./education";
 import { AI_MADE, AI_WORD, backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
 import { diversityReport, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
 
@@ -268,7 +268,7 @@ export function fingerprint(i: Pick<CampaignItem, "id" | "platform" | "format" |
 }
 
 /** Adds the checks of Update 009 to a piece's review: statements about the law against stored official sources, and for a tutorial the educational review. */
-export function lessonChecks(base: { ok: boolean; checks: Check[] }, o: { text: string; legal: LegalClaim[]; tutorial: null | { script: Tutorial; log: DemoLog; lesson: Lesson | null; sources: LessonSource[]; language: "it" | "en"; writer: string; reviewer?: Parameters<typeof eduReview>[0]["reviewer"]; render?: Parameters<typeof eduReview>[0]["render"] } }): { ok: boolean; checks: Check[]; legal?: { needed: boolean; verified: boolean; unsupported: string[]; claims: Array<Pick<LegalClaim, "lawTitle" | "article" | "paragraph" | "url" | "source" | "kind" | "applicableFrom" | "lastVerified">> }; education?: EduReview; /** The second model's own answers, kept so the review can be completed after rendering. */ review?: NonNullable<Parameters<typeof eduReview>[0]["reviewer"]> } {
+export function lessonChecks(base: { ok: boolean; checks: Check[] }, o: { text: string; legal: LegalClaim[]; tutorial: null | { script: Tutorial; log: DemoLog; lesson: Lesson | null; sources: LessonSource[]; language: "it" | "en"; writer: string; /** A second model is set for checking and has not read this script yet. */ reviewerExpected?: boolean; reviewer?: Parameters<typeof eduReview>[0]["reviewer"]; render?: Parameters<typeof eduReview>[0]["render"] } }): { ok: boolean; checks: Check[]; legal?: { needed: boolean; verified: boolean; unsupported: string[]; claims: Array<Pick<LegalClaim, "lawTitle" | "article" | "paragraph" | "url" | "source" | "kind" | "applicableFrom" | "lastVerified">> }; education?: EduReview; /** The second model's own answers, kept so the review can be completed after rendering. */ review?: NonNullable<Parameters<typeof eduReview>[0]["reviewer"]> } {
   const checks = base.checks.filter((k) => k.name !== "Statements about the law" && k.name !== "Educational review" && k.name !== "Teaching voice"), lc = legalCheck(o.text, o.legal);
   if (lc.needed) checks.push({ name: "Statements about the law", level: "critical", ok: lc.verified, detail: lc.verified ? "Every statement about the law names something a stored, approved official source covers. A person must still approve this piece: it is never published automatically." : o.legal.length ? `Not covered by a stored official source: ${lc.unsupported.slice(0, 2).map((x) => `“${x.slice(0, 120)}”`).join(" ") || "the law is spoken about without being named"}.` : "The piece speaks about the law and no approved official source is stored in the AI Brain." });
   if (o.tutorial) { const v = teachingVoice(o.text); checks.push({ name: "Teaching voice", level: "critical", ok: v.length === 0, detail: v.length ? `A lesson is taught calmly. Remove: ${v.slice(0, 6).join("; ")}.` : "Calm and plain: no hype words, exclamation marks, markdown or placeholders." }); }
@@ -277,7 +277,7 @@ export function lessonChecks(base: { ok: boolean; checks: Check[] }, o: { text: 
     const t = o.tutorial, critical = checks.filter((k) => k.level === "critical" && k.ok === false).map((k) => k.name);
     education = eduReview({ lesson: t.lesson, script: t.script, log: t.log, language: t.language, qcCritical: critical, sources: t.sources, writer: t.writer, reviewer: t.reviewer ?? null, render: t.render ?? null, legal: { needed: lc.needed, verified: lc.verified, approved: false } });
     // Before rendering the picture and sound points are still open; a script that cannot reach the threshold even with all of them is refused now.
-    const open = education.lines.filter((l) => l.by === "render" && !t.render).reduce((n, l) => n + l.of, 0), own = education.mandatory.filter((m) => !m.startsWith("Factual check failed"));
+    const open = education.lines.filter((l) => (l.by === "render" && !t.render) || (l.by === "reviewer" && t.reviewerExpected && !t.reviewer)).reduce((n, l) => n + l.of, 0), own = education.mandatory.filter((m) => !m.startsWith("Factual check failed"));
     const low = education.score + open < education.threshold, lost = education.lines.filter((l) => l.points < l.of && (t.render || l.by !== "render")).sort((x, y) => (y.of - y.points) - (x.of - x.points)).slice(0, 4).map((l) => `${l.name} (${l.points}/${l.of}): ${l.detail}`);
     checks.push({ name: "Educational review", level: "critical", ok: !own.length && !low, detail: own.length ? `Refused whatever the score: ${own.join("; ")}.` : low ? `${education.score}${open ? ` of ${100 - open} so far` : " out of 100"}; it cannot reach ${education.threshold}. Lost on: ${lost.join(" | ")}` : `${education.score}${open ? ` of ${100 - open} so far (the picture and the sound are scored after rendering)` : " out of 100"}. An editorial assessment, not a forecast of views.` });
   }
@@ -644,15 +644,18 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
       if (item.status === "planned") await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "writing" } });
       const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n"); const recordings = w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows).join("\n") || undefined;
       let reviewer: Parameters<typeof eduReview>[0]["reviewer"] = null;
+      const second = tutorial ? await modelFor("qa", a, c.brandId) : null, secondReader = Boolean(second && `${second.provider}: ${second.model}` !== `${writer.provider}: ${writer.model}`);
       const judge = (text: string) => {
         let content = (CONTENT[item.format as FormatId] as z.ZodType).parse(parseJson(text)) as unknown, cut: string[] = [];
         // A lesson's pictures are settled from the recording, and sentences the recording does not support are taken out by rule and listed.
-        if (tutorial) { const pr = pruneUnsupported(settleTutorial(content as Tutorial, log!), log!); content = pr.script; cut = pr.removed; }
+        if (tutorial) { const pr = pruneUnsupported(tidyTutorial(settleTutorial(content as Tutorial, log!), log!, item.language as "en" | "it"), log!); content = pr.script; cut = pr.removed; }
+        // Too few hashtags is not a reason to write a lesson again: the series and the program recorded are added, which are facts of the piece.
+        if (tutorial) { const t = content as Tutorial, min = AGENTS[item.platform as AgentPlatform].hashtags[0], tag = (v: string) => `#${v.replace(/[^\p{L}\p{N}]+/gu, "")}`, extra = [brief.edu?.series, log!.program].filter((v): v is string => Boolean(v)).map(tag).filter((h) => h.length > 2 && !t.hashtags.some((k) => k.toLowerCase() === h.toLowerCase())); if (t.hashtags.length < min) content = { ...t, hashtags: [...t.hashtags, ...extra].slice(0, Math.max(min, t.hashtags.length + extra.length)).slice(0, AGENTS[item.platform as AgentPlatform].hashtags[1]) }; }
         const p = pieceOf(item.format as FormatId, content);
         const concept = brief.editionOf ?? item.index, others = c.items.filter((o) => o.id !== item.id && o.content && ((o.brief as unknown as Brief).editionOf ?? o.index) !== concept).map(fingerprint);
         const base = reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources: tutorial ? `${sources}\n${stepsBrief(log!)}` : sources, recordings, ...p }, { facts: w.facts, excluded: a.excluded, history: [...others, ...w.history], rejected: w.rejected });
         if (cut.length) base.checks.push({ name: "Unsupported sentences removed", level: "advice", ok: true, detail: `Taken out by rule, because the recording does not show it or nobody can promise it: ${cut.map((x) => `“${x.slice(0, 120)}”`).join(" ")}` });
-        return { content, qc: lessonChecks(base, { text: p.text, legal: w.legal, tutorial: tutorial ? { script: content as Tutorial, log: log!, lesson: brief.edu ?? null, sources: brief.sources ?? [], language: item.language as "it" | "en", writer: `${writer.provider}: ${writer.model}`, reviewer } : null }) };
+        return { content, qc: lessonChecks(base, { text: p.text, legal: w.legal, tutorial: tutorial ? { script: content as Tutorial, log: log!, lesson: brief.edu ?? null, sources: brief.sources ?? [], language: item.language as "it" | "en", writer: `${writer.provider}: ${writer.model}`, reviewer, reviewerExpected: secondReader } : null }) };
       };
       const attempt = async (step: string, r: Ask): Promise<{ content: unknown; qc: { ok: boolean; checks: Check[] } } | { error: string } | null> => {
         const text = await ask(c, writer, step, r); if (text === null) return null;
@@ -818,11 +821,16 @@ async function ownedItem(userId: string, id: string) { const i = await prisma.ca
 export async function recheckCampaign(userId: string, campaignId: string): Promise<{ checked: number; held: number; reread: number }> {
   const c = await prisma.campaign.findFirst({ where: { id: campaignId, brand: { ownerId: userId, archivedAt: null } }, include: { brand: true, items: { orderBy: { index: "asc" } } } });
   if (!c) throw new AppError("Campaign not found.", 404, "not_found");
-  const w = await world(c), done = c.items.filter((i) => i.content !== null); let held = 0, restarted = 0;
+  const w = await world(c), done = c.items.filter((i) => i.content !== null); let held = 0, restarted = 0, reread = 0;
   for (const item of done) {
     const brief = item.brief as unknown as Brief, p = pieceOf(item.format as FormatId, item.content);
     const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n"); const recordings = w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows).join("\n") || undefined;
     const qc = reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources, recordings, ...p }, { facts: w.facts, excluded: w.a.excluded, history: [...done.filter((o) => o.id !== item.id && ((o.brief as unknown as Brief).editionOf ?? o.index) !== (brief.editionOf ?? item.index)).map(fingerprint), ...w.history], rejected: w.rejected });
+    // A piece quality control held, with no files yet, is read again from its stored answers by today's rules: no new answer is asked for unless a correction is still owed.
+    if (item.status === "held" && !item.projectId && !item.mediaIds.length && /^Held back by quality control/.test(item.error ?? "") && (c.answers as unknown as Answers)[`item${item.index + 1}`]) { await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "writing", error: null } }); reread++; continue; }
+    // A lesson whose stored text today's tidying rules would change (an unfinished sentence, a stray letter of another script) is read again and its video made again.
+    const lessonLog = item.format === "video_tutorial" ? w.clips.find((x) => brief.clips.includes(x.id) && x.log)?.log : null;
+    if (lessonLog && ["ready", "producing", "held"].includes(item.status) && (c.answers as unknown as Answers)[`item${item.index + 1}`] && JSON.stringify(tidyTutorial(item.content as unknown as Tutorial, lessonLog, item.language as "en" | "it")) !== JSON.stringify(item.content)) { await dropWork(item); await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "writing", error: null, projectId: null, mediaIds: [] } }); reread++; continue; }
     const hold = !qc.ok && ["ready", "producing"].includes(item.status);
     await prisma.campaignItem.update({ where: { id: item.id }, data: { qc: J(qc), ...(hold ? { status: "held", error: "Held back by quality control when the week was checked again." } : {}) } });
     if (hold) { held++; await dropWork(item); }
@@ -832,11 +840,14 @@ export async function recheckCampaign(userId: string, campaignId: string): Promi
   await audit({ actorUserId: userId, brandId: c.brandId, action: "campaign.recheck", targetType: "Campaign", targetId: c.id, details: { checked: done.length, held } });
   // A held piece with no text is one whose answer could not be read. Its stored answers are read again by today's reader; no new answer is asked for.
   const unread = c.items.filter((i) => i.status === "held" && i.content === null && (c.answers as unknown as Answers)[`item${i.index + 1}`]);
-  if (unread.length && ["review", "producing", "writing"].includes(c.status) && !w.a.paused) {
+  if ((unread.length || reread) && ["review", "producing", "writing"].includes(c.status) && !w.a.paused) {
     await prisma.$transaction([prisma.campaignItem.updateMany({ where: { id: { in: unread.map((i) => i.id) } }, data: { status: "planned", error: null } }), prisma.campaign.update({ where: { id: c.id }, data: { status: "writing" } })]);
     await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:reread:${Date.now()}`, brandId: c.brandId, maxAttempts: 2 });
   } else if (held || restarted) { if (restarted) await prisma.campaign.updateMany({ where: { id: c.id, status: "review" }, data: { status: "producing" } }); await settleCampaign(c.id); }
-  return { checked: done.length, held, reread: unread.length };
+  // A week that stopped half way with nothing in flight (a worker or a server went away) is picked up where it was.
+  if (!unread.length && !reread && ["planning", "writing"].includes(c.status) && !w.a.paused && !(await prisma.creativeJob.findFirst({ where: { campaignId: c.id, status: { in: ["queued", "running"] } } })) && !(await prisma.job.findFirst({ where: { type: "campaign_run", status: { in: ["queued", "running"] }, payload: { path: ["campaignId"], equals: c.id } } })))
+    await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:resume:${Date.now()}`, brandId: c.brandId, maxAttempts: 2 });
+  return { checked: done.length, held, reread: unread.length + reread };
 }
 
 /**

@@ -89,12 +89,12 @@ class Recorder:
         self.p, self.out, self.log, self.t0, self.n = proc, out, [], None, 0
         os.makedirs(out, exist_ok=True)
 
-    def now(self): return round(time.time() - self.t0, 2)
+    def now(self): return round(time.time() - self.t0, 2) if self.t0 else 0.0
 
     def start_screen(self):
         w, h = self.p["screen"]
         sh("pkill", "-f", f"Xvfb {DISPLAY}"); time.sleep(0.5)
-        subprocess.Popen(["Xvfb", DISPLAY, "-screen", "0", f"{w}x{h}x24", "-nolisten", "tcp"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1.5)
+        subprocess.Popen(["Xvfb", DISPLAY, "-screen", "0", f"{w}x{h}x24", "-nolisten", "tcp", "-ac"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1.5)
         if shutil.which("xsetroot"): sh("xsetroot", "-solid", self.p.get("desktop", "#e9e9ec"))
 
     def launch(self, cmd, env=None, wait=0):
@@ -103,11 +103,11 @@ class Recorder:
         time.sleep(wait)
 
     def fit(self, name):
-        w, h = self.p["screen"]
+        w, h = self.p["screen"]; x, y, w, h = self.p.get("window_rect") or [0, 0, w, h]   # the program's place on the screen; the whole screen unless said
         for _ in range(40):
             ids = sh("xdotool", "search", "--name", name).stdout.split()
             if ids:
-                sh("xdotool", "windowmove", ids[-1], "0", "0", "windowsize", ids[-1], str(w), str(h)); return True
+                sh("xdotool", "windowmove", ids[-1], str(x), str(y), "windowsize", ids[-1], str(w), str(h)); return True
             time.sleep(1)
         return False
 
@@ -138,7 +138,8 @@ class Recorder:
             sh("xdotool", "mousemove", str(round(cx + (x - cx) * k)), str(round(cy + (y - cy) * k))); time.sleep(secs / steps)
 
     def add(self, action, label, t0, **more):
-        self.n += 1; row = {"n": self.n, "t0": t0, "t1": self.now(), "action": action, "label": label, **more}; self.log.append(row); print(json.dumps(row), flush=True); return row
+        if not self.t0: return None   # getting to the starting point is not part of the recording
+        self.n += 1; row = {"n": self.n, "t0": t0, "t1": self.now(), "action": action, "label": label, **more, **({"teach": True} if getattr(self, "teach", False) else {})}; self.log.append(row); print(json.dumps(row), flush=True); return row
 
     def wait_text(self, text, timeout=180, region=None, gone=False):
         end = time.time() + timeout
@@ -163,6 +164,7 @@ class Recorder:
         raise RuntimeError(f"The screen kept changing for {timeout} s.")
 
     def run(self, s):
+        self.teach = bool(s.get("teach"))
         k, t0 = s["do"], self.now() if self.t0 else 0
         if k == "wait_text": self.wait_text(s["text"], s.get("timeout", 180), s.get("region"), s.get("gone", False)); return
         if k == "wait": time.sleep(s["seconds"]); return
@@ -184,6 +186,10 @@ class Recorder:
             if "until_gone" in s: self.wait_text(s["until_gone"], s.get("timeout", 300), s.get("region"), gone=True)
             time.sleep(s.get("seconds", 1.5)); box = find(s["find"], region=s.get("region")) if s.get("find") else None
             self.add("show", s["label"], t0, rect=s.get("rect") or (box and [box[0] - 30, box[1] - 20, box[2] + 60, box[3] + 40]), **({"note": s["note"]} if s.get("note") else {}), **({"read": " ".join(w["text"] for w in words(s["read"]))[:900]} if s.get("read") else {})); return
+        if k == "scroll":   # the wheel, with the pointer over the thing that scrolls
+            x, y = s["at"]; self.move(x, y); time.sleep(0.3)
+            for _ in range(int(s.get("clicks", 3))): sh("xdotool", "click", "5" if s.get("down", True) else "4"); time.sleep(0.25)
+            time.sleep(s.get("after", 0.8)); self.add("scroll", s["label"], t0, rect=s.get("rect")); return
         if k == "shell":   # a command beside the program (cutting the network, a connection test); its result is kept
             r = subprocess.run(s["cmd"], shell=True, capture_output=True, text=True, timeout=s.get("timeout", 60)); time.sleep(s.get("after", 0.5))
             self.add("check" if s.get("check") else "system", s["label"], t0, result=(r.stdout + r.stderr).strip()[-300:], code=r.returncode, **({"note": s["note"]} if s.get("note") else {})); return
@@ -205,7 +211,13 @@ def main():
         err = str(e); grab(os.path.join(out, "failed.png"))
     r.stop_video()
     for post in proc.get("after", []): subprocess.run(post, shell=True, env=ENV)
-    json.dump({"program": proc.get("program"), "version": proc.get("version"), "system": proc.get("system"), "screen": proc["screen"], "recordedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "synthetic": proc.get("synthetic", "Invented documents and data only."), "notes": proc.get("notes", []), **{k: proc[k] for k in ("limits", "needs", "untested") if proc.get(k)}, **({"sources": proc["sources"]} if proc.get("sources") else {}), "error": err, "steps": r.log}, open(os.path.join(out, "steps.json"), "w"), indent=1, ensure_ascii=False)
+    # A rule (a command), not a model, compares the result with what was expected: it prints rows of {label, want, got, ok}.
+    checks = None
+    if proc.get("checks"):
+        c = subprocess.run(proc["checks"], shell=True, capture_output=True, text=True, timeout=120, env=ENV)
+        try: checks = json.loads(c.stdout)
+        except Exception: err = err or f"The check command did not print rows: {(c.stdout + c.stderr)[-200:]}"
+    json.dump({"program": proc.get("program"), "version": proc.get("version"), "system": proc.get("system"), "screen": proc["screen"], "recordedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "synthetic": proc.get("synthetic", "Invented documents and data only."), "notes": proc.get("notes", []), **({"checks": checks} if checks else {}), **{k: proc[k] for k in ("limits", "needs", "untested") if proc.get(k)}, **({"sources": proc["sources"]} if proc.get("sources") else {}), "error": err, "steps": r.log}, open(os.path.join(out, "steps.json"), "w"), indent=1, ensure_ascii=False)
     if not proc.get("keep_running"): sh("pkill", "-f", proc.get("kill", "Jan-Desktop"))
     print("ERROR " + err if err else "done", flush=True); sys.exit(1 if err else 0)
 
