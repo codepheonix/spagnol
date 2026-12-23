@@ -46,7 +46,7 @@ export async function updateWorker(userId: string, id: string, action: "pause" |
 // Jobs (owner side)
 // ---------------------------------------------------------------------------------------------
 
-export async function enqueueCreative(input: { ownerId: string; brandId: string; kind: "render" | "analyse" | "write" | "design"; payload: unknown; variantId?: string; referenceId?: string; projectId?: string; campaignId?: string; itemId?: string }): Promise<CreativeJob> {
+export async function enqueueCreative(input: { ownerId: string; brandId: string; kind: "render" | "analyse" | "write" | "design" | "measure"; payload: unknown; variantId?: string; referenceId?: string; projectId?: string; campaignId?: string; itemId?: string }): Promise<CreativeJob> {
   return prisma.creativeJob.create({ data: { ownerId: input.ownerId, brandId: input.brandId, kind: input.kind, payload: J(input.payload), variantId: input.variantId, referenceId: input.referenceId, projectId: input.projectId, campaignId: input.campaignId, itemId: input.itemId } });
 }
 
@@ -101,7 +101,7 @@ export async function authenticateWorker(header: string | null): Promise<Creativ
 
 export const claimSchema = z.object({
   /** What this worker can do right now. Empty is allowed: the worker is alive but can take nothing (its text model is not running, say). */
-  kinds: z.array(z.enum(["render", "analyse", "write", "design"])).max(4),
+  kinds: z.array(z.enum(["render", "analyse", "write", "design", "measure"])).max(5),
   /** The names of the text models this worker answers to. When given, it is handed only writing jobs for one of them, so a second model can check what the first one wrote. */
   models: z.array(z.string().trim().min(1).max(160)).max(12).optional(),
   stats: z.object({ cpu: z.number(), memUsedGb: z.number(), memTotalGb: z.number(), diskFreeGb: z.number().nullable(), platform: z.string().max(80), gpu: z.string().max(120).nullable(), version: z.string().max(20) }).partial().optional(),
@@ -166,6 +166,7 @@ export async function putWorkerUpload(w: CreativeWorker, id: string, mediaId: st
 /** The file a job analyses. Only a file the owner marked as theirs or licensed ever gets here. */
 export async function workerInput(w: CreativeWorker, id: string): Promise<{ bytes: Buffer; mimeType: string }> {
   const j = await held(w, id);
+  if (j.kind === "measure") { const v = j.variantId ? await prisma.videoVariant.findFirst({ where: { id: j.variantId, project: { brandId: j.brandId } }, select: { mediaId: true } }) : null, m = v?.mediaId ? await prisma.mediaAsset.findFirst({ where: { id: v.mediaId, brandId: j.brandId, status: "ready" } }) : null; if (!m) throw new AppError("This job has no file.", 404, "not_found"); return { bytes: await getStorage().get(m.storageKey), mimeType: m.mimeType }; }
   const ref = j.referenceId ? await prisma.videoReference.findFirst({ where: { id: j.referenceId, brandId: j.brandId, rights: { in: ["owned", "licensed"] } } }) : null;
   const a = ref?.mediaId ? await prisma.mediaAsset.findFirst({ where: { id: ref.mediaId, brandId: j.brandId, status: "ready" } }) : null;
   if (!a) throw new AppError("This job has no file.", 404, "not_found");
@@ -277,6 +278,13 @@ export async function completeCreativeJob(w: CreativeWorker, id: string, input: 
     await saveLocalAnswer(j.projectId, String((j.payload as { step?: string }).step ?? "plan1"), input.text, input.model ?? "local model", input.ms ?? 0);
     return { status: "written" };
   }
+  if (j.kind === "measure") {   // Update 011: a video rendered before the measurements existed is looked at now. Its state is not changed; what was measured is added.
+    const look = (input.report as { look?: LookReport } | null)?.look; if (!look || !j.variantId) throw new AppError("The measurements are missing.", 400, "creative_no_look");
+    const v = await prisma.videoVariant.findUniqueOrThrow({ where: { id: j.variantId } }), q = (v.qc ?? {}) as { ok?: boolean; checks?: Array<{ name: string; ok: boolean; detail?: string }> }, names = new Set(["words readable on a phone", "the picture keeps moving", "the frame is used", "no dead air", "seen as on a phone"]);
+    await prisma.videoVariant.update({ where: { id: v.id }, data: { qc: J({ ...q, checks: [...(q.checks ?? []).filter((c) => !names.has(c.name)), ...lookChecks(look)], look, measuredLater: new Date().toISOString() }) } });
+    await prisma.creativeJob.update({ where: { id: j.id }, data: { status: "succeeded", progress: 100, stage: null, finishedAt: new Date(), result: J({ look }) } });
+    return { status: "measured" };
+  }
   if (!input.analysis || !j.referenceId) throw new AppError("The analysis is missing.", 400, "creative_no_analysis");
   await prisma.videoReference.update({ where: { id: j.referenceId }, data: { status: "analysed", analysis: J(input.analysis), sheetMediaId: image?.status === "ready" ? image.id : null, error: null } });
   await prisma.creativeJob.update({ where: { id: j.id }, data: { status: "succeeded", progress: 100, stage: null, finishedAt: new Date() } });
@@ -290,4 +298,12 @@ export async function failCreativeJob(w: CreativeWorker, id: string, message: st
   await prisma.creativeJob.update({ where: { id: j.id }, data: dead ? { status: "failed", error: message.slice(0, 1000), finishedAt: new Date(), stage: null } : { status: "queued", error: message.slice(0, 1000), workerId: null, heartbeatAt: null, stage: null, progress: 0 } });
   if (dead) await reflect(j, "failed", message);
   return { retry: !dead };
+}
+
+/** Asks a worker to look at a finished video that was rendered before the measurements existed. */
+export async function measureVariant(userId: string, variantId: string) {
+  const v = await prisma.videoVariant.findFirst({ where: { id: variantId, project: { brand: { ownerId: userId } } }, include: { project: { select: { brandId: true, id: true } } } });
+  if (!v || !v.mediaId) throw new AppError("That video was not found or has no file.", 404, "not_found");
+  const open = await prisma.creativeJob.findFirst({ where: { variantId, kind: "measure", status: { in: ["queued", "running"] } } });
+  return open ?? enqueueCreative({ ownerId: userId, brandId: v.project.brandId, kind: "measure", variantId, projectId: v.project.id, payload: {} });
 }
