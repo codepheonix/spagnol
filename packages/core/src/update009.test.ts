@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ABSOLUTES, PRIVACY_CLAIM, absolutePromise, groundLesson, teachingVoice, strayClaims, strayFigures, strayInstructions, strayQuotes, checkLesson, demoLogSchema, eduReview, legalCheck, legalClaimSchema, lessonRequest, stepsBrief, tutorialBoard, tutorialContent, tutorialShape, tutorialText, type Lesson } from "./education.js";
+import { ABSOLUTES, PRIVACY_CLAIM, absolutePromise, groundLesson, pruneUnsupported, settleTutorial, unnamedButtons, teachingVoice, strayClaims, strayFigures, strayInstructions, strayQuotes, checkLesson, demoLogSchema, eduReview, legalCheck, legalClaimSchema, lessonRequest, stepsBrief, tutorialBoard, tutorialContent, tutorialShape, tutorialText, type Lesson } from "./education.js";
 import { allot, autopilotSchema, lessonChecks, readLineup, statedPieces } from "./campaign.js";
 import { footagePlanSchema } from "./beats.js";
 
@@ -32,7 +32,7 @@ describe("a lesson is planned on what was recorded", () => {
     const brief = stepsBrief(LOG); expect(brief).toContain("Jan 0.8.8"); expect(brief).toContain("2. [the viewer does this] Click “Let's start”"); expect(brief).toContain("3 tokens/sec");
     const q = lessonRequest({ subject: "Install a local AI", platform: "tiktok", log: LOG, audiences: [{ id: "private", name: "Private individuals", topics: ["Offline AI"] }], series: [{ name: "Local AI Academy", audiences: [], about: "" }], episodes: [], business: "" });
     expect(JSON.stringify(q.schema)).toContain('"enum":[1,2,3,4,5,6]'); expect(q.system).toMatch(/ONLY actions/);
-    expect(JSON.stringify(tutorialShape(LOG, LESSON).schema)).toContain('"enum":[2,3,5]');
+    expect(Object.keys((tutorialShape(LOG, LESSON).schema as { properties: { steps: { properties: object } } }).properties.steps.properties)).toEqual(["s2", "s3", "s5"]);
   });
 });
 
@@ -47,17 +47,25 @@ describe("a plan and a script stand on the recording, not on what a model rememb
     const g = groundLesson({ ...LESSON, actions: [{ step: 2, text: "Open a terminal and run sudo apt install jan-desktop" }, { step: 3, text: "Restart the computer" }] }, LOG);
     expect(g.actions).toEqual([{ step: 2, text: "Click “Let's start”" }, { step: 3, text: "Click “Download”" }]);
   });
-  it("refuses a plan with a duration, a quoted text or an instruction the recording does not have", () => {
+  it("refuses a plan whose own sentences carry a figure, a quoted text or an instruction the recording does not have", () => {
     // found in the first real run: the model planned "sudo apt install", a restart, "~8 minutes" and a text nobody typed
-    const bad = checkLesson({ ...LESSON, prerequisites: ["Ubuntu 24.04 with a terminal"], expectedResult: "A reply within ~8 minutes from first launch.", verification: "A response appears after typing ‘Subject: Request for Invoice #2041’ and pressing Enter." }, LOG, KNOWN).join(" ");
-    expect(bad).toMatch(/figures are not on the recording: 24\.04/); expect(bad).toMatch(/instructions the recording does not show \(terminal\)/); expect(bad).toMatch(/quoted names or texts are not on the recording/);
-    expect(checkLesson({ ...LESSON, limitations: ["The download is 2.8 GB and the answer came at 3 tokens/sec on 2 cores."] }, LOG, KNOWN)).toEqual([]);
+    const bad = checkLesson({ ...LESSON, problem: "You have Ubuntu 24.04 and a terminal but no idea how to start.", objective: "Get a reply within 8 minutes, 45 seconds from first launch.", takeaway: "Type ‘hello there’ and press Enter." }, LOG, KNOWN).join(" ");
+    expect(bad).toMatch(/figures are not on the recording: 24\.04, 45/); expect(bad).toMatch(/instructions the recording does not show \(terminal\)/); expect(bad).toMatch(/quoted names or texts are not on the recording/);
+  });
+  it("takes what the viewer needs, sees and checks, the limits and what was not recorded from the log, never from the model", () => {
+    const log = { ...LOG, limits: ["On 2 cores the answer came at 3 tokens a second."], needs: ["8 GB of memory"], untested: ["The Windows installer was not recorded."] };
+    const g = groundLesson({ ...LESSON, prerequisites: ["Ubuntu 24.04 with a terminal"], expectedResult: "A reply within 8 minutes.", verification: "It responds immediately.", limitations: ["None, it is perfect."], untested: [] }, log);
+    expect(g).toMatchObject({ prerequisites: ["8 GB of memory"], expectedResult: "The model writes its answer on this computer", limitations: ["On 2 cores the answer came at 3 tokens a second."], untested: ["The Windows installer was not recorded."] });
+    expect(g.verification).toBe("The screen shows what the recording ends on: the model writes its answer on this computer.");
+    expect(groundLesson(LESSON, { ...LOG, checks: [{ label: "Total", want: "2.244,80", got: "2.244,80", ok: true }, { label: "Date", want: "12/11/2026", got: "21/11/2026", ok: false }] }).verification).toMatch(/1 of 2 correct/);
+    expect(checkLesson(g, log, KNOWN)).toEqual([]);
   });
   it("refuses claims the recording does not show, and does not take a step number for a figure", () => {
     // found in the second real run: "in 10 minutes or less", "no internet connection needed", "responds immediately"
-    const bad = checkLesson({ ...LESSON, objective: "Set up your first local AI model in 45 minutes or less.", takeaway: "A working chat with no internet connection needed after setup.", verification: "The chat opens and the local AI responds immediately to your message." }, LOG, KNOWN).join(" ");
+    const bad = checkLesson({ ...LESSON, objective: "Set up your first local AI model in 45 minutes or less.", takeaway: "A working chat with no internet connection needed after setup.", problem: "You want a local AI that responds immediately to your message." }, LOG, KNOWN).join(" ");
     expect(bad).toMatch(/figures are not on the recording: 45/); expect(bad).toMatch(/works without the internet/); expect(bad).toMatch(/answers come at once/);
-    expect(strayFigures("Ready in 6 steps and 12 minutes.", "1. a 2. b 12. c".replace(/\d+\. /g, ""))).toEqual(["12"]);
+    expect(strayFigures("The download took over 10 minutes.", "The model downloads (110 s), 2.8 GB")).toEqual(["10"]);   // "10" is not "110"
+    expect(strayClaims("Your PC is slow or offline, so you cannot use cloud AI.", "Jan 0.8.8")).toEqual([]);   // describes the viewer, claims nothing
     expect(strayClaims("It works offline.", "Step: the network is cut; Jan still answers offline")).toEqual([]);
     expect(strayClaims("Use AI without sending data or relying on the internet.", "Jan 0.8.8")).toEqual(["that it works without the internet"]);
   });
@@ -79,6 +87,32 @@ describe("a plan and a script stand on the recording, not on what a model rememb
     expect(eduReview({ ...base, script: SCRIPT }).mandatory).toEqual([]);
     // a figure the plan invented is not a source for the script
     expect(eduReview({ ...base, lesson: { ...LESSON, expectedResult: "Ready in 8 minutes, 45 seconds." }, script: { ...SCRIPT, result: { say: "It is ready in 45 seconds.", step: 6 } } }).mandatory.join(" ")).toMatch(/Figures with no source: 45/);
+  });
+});
+
+describe("the script's steps are given, not chosen", () => {
+  // found in the sixth real run: lines out of order, on the wrong steps, and "works offline after setup" twice
+  const draft = { title: "run AI locally", opening: { say: "This answer was written on this computer." }, context: { say: "Here is how to set it up. It also works without an internet connection after setup." },
+    steps: { s5: { say: "Type your request in the message box.", chip: "Type a request" }, s2: { say: "Click “Let's start” to begin.", chip: "Click “Let's start”" }, s3: { say: "Click “Download” to get the model, a 2.8 GB file.", chip: "Click “Download”" } },
+    result: { say: "The model writes its answer here. You now have a tool that works offline after setup." }, limitation: { heading: "Slow on small computers", say: "On 2 cores this took about a minute." }, closing: { say: "Follow for the next lesson.", next: "Choosing a model" }, caption: "A local model, step by step. #LocalAI #OfflineTools", hashtags: ["#LocalAI", "#OfflineTools"] };
+  it("asks for one line under each given step, and reads them back in the recorded order", () => {
+    const shape = tutorialShape(LOG, LESSON); expect(JSON.stringify(shape.schema)).toContain('"s2"'); expect(JSON.stringify(shape.schema)).not.toContain('"enum":[2,3,5]');
+    expect(shape.shape).toContain("s3 = Click “Download”"); expect((shape.schema as { properties: { steps: { required: string[] } } }).properties.steps.required).toEqual(["s2", "s3", "s5"]);
+    const x = settleTutorial(tutorialContent.parse(draft), LOG);
+    expect(x.steps.map((k) => k.step)).toEqual([2, 3, 5]); expect(x.title).toBe("Run AI locally"); expect(x.opening.step).toBe(6); expect(x.result.step).toBe(6); expect(x.caption).toBe("A local model, step by step.");
+  });
+  it("takes out sentences the recording does not support, and says which", () => {
+    const { script, removed } = pruneUnsupported(settleTutorial(tutorialContent.parse(draft), LOG), LOG);
+    expect(script.context.say).toBe("Here is how to set it up."); expect(script.result.say).toBe("The model writes its answer here."); expect(script.hashtags).toEqual(["#LocalAI"]);
+    expect(removed).toEqual(["#OfflineTools", "It also works without an internet connection after setup.", "You now have a tool that works offline after setup."].sort((a, b) => removed.indexOf(a) - removed.indexOf(b)));
+    expect(eduReview({ lesson: LESSON, log: LOG, language: "en", qcCritical: [], sources: [], writer: "w", script }).mandatory).toEqual([]);
+    // a field made only of an unsupported claim is left for the check to refuse: nothing is invented to fill it
+    const only = pruneUnsupported({ ...script, context: { say: "It works offline." } }, LOG); expect(only.script.context.say).toBe("It works offline."); expect(eduReview({ lesson: LESSON, log: LOG, language: "en", qcCritical: [], sources: [], writer: "w", script: only.script }).mandatory.join(" ")).toMatch(/works without the internet/);
+  });
+  it("refuses a line that does not name the button its step clicks", () => {
+    const x = settleTutorial(tutorialContent.parse({ ...draft, steps: { ...draft.steps, s3: { say: "Now get the model.", chip: "Get the model" } } }), LOG);
+    expect(unnamedButtons(x, LOG)).toEqual(["the line for step 3 does not name “Download”"]);
+    expect(eduReview({ lesson: LESSON, log: LOG, language: "en", qcCritical: [], sources: [], writer: "w", script: x }).mandatory.join(" ")).toMatch(/does not name “Download”/);
   });
 });
 

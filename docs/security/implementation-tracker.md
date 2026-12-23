@@ -172,3 +172,16 @@ security architecture diagrams.
 - Two new critical checks: absolute promises ("no latency", "zero exposure", "guaranteed"…) and claims that local AI settles the law. Tested in English and Italian.
 - A worker can be limited to named models (`IGERALD_WORKER_MODEL`), so a second model reviews what the first wrote. The limit is applied in the claim query on the server.
 - Not tested: the log upload in a browser; a recording made on Windows, macOS or a phone (not built).
+
+## Update 009: keys for an outside assistant (23 Dec 2026)
+- Two new tables, `ApiToken` and `ApiCall` (migration `20261223110000_api_tokens`), each with row level security on and no privilege for the platform's public roles. Applied to the local test database only.
+- A key is 32 random bytes shown once; only its SHA-256 is stored. Unknown, expired and revoked keys and keys of an archived workspace get the same 401. Creating a key needs a recently entered password; revoking does not.
+- `/api/mcp` and `/api/v1/tools/*` are called by servers, not browsers: they are exempt from the same-origin rule and authenticate only by the key, never by a session cookie. Requests are capped at 100 kB and 60 calls a minute per key, counted in the database.
+- A key works in one workspace: every tool resolves the campaign or piece inside that workspace and its owner, and another workspace's ids answer "not found" (tested).
+- Scopes are checked before arguments are read. A refused call is recorded and audited.
+- Rehearsal is the default. A rehearsal key runs the same checks as a real send and creates no post (tested: the post count does not change).
+- Tools that change something need an idempotency key; the same key returns the first answer, and the same key with another request is refused (tested).
+- A key cannot approve a piece that speaks about the law or one quality control held (tested). Scheduling needs a piece that is already approved.
+- The key's monthly allowance is checked before content is started (tested). It does not interrupt a run already working.
+- Not tested: a real Claude client; the key screen in a browser; many keys calling at once.
+- Not built: OAuth sign-in for assistants; per-user roles.

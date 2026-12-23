@@ -205,7 +205,7 @@ def main():
         err = str(e); grab(os.path.join(out, "failed.png"))
     r.stop_video()
     for post in proc.get("after", []): subprocess.run(post, shell=True, env=ENV)
-    json.dump({"program": proc.get("program"), "version": proc.get("version"), "system": proc.get("system"), "screen": proc["screen"], "recordedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "synthetic": proc.get("synthetic", "Invented documents and data only."), "notes": proc.get("notes", []), **({"sources": proc["sources"]} if proc.get("sources") else {}), "error": err, "steps": r.log}, open(os.path.join(out, "steps.json"), "w"), indent=1, ensure_ascii=False)
+    json.dump({"program": proc.get("program"), "version": proc.get("version"), "system": proc.get("system"), "screen": proc["screen"], "recordedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "synthetic": proc.get("synthetic", "Invented documents and data only."), "notes": proc.get("notes", []), **{k: proc[k] for k in ("limits", "needs", "untested") if proc.get(k)}, **({"sources": proc["sources"]} if proc.get("sources") else {}), "error": err, "steps": r.log}, open(os.path.join(out, "steps.json"), "w"), indent=1, ensure_ascii=False)
     if not proc.get("keep_running"): sh("pkill", "-f", proc.get("kill", "Jan-Desktop"))
     print("ERROR " + err if err else "done", flush=True); sys.exit(1 if err else 0)
 

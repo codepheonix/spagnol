@@ -25,7 +25,7 @@ import { completeRouted, routeFor, type Routed } from "./routing";
 import { runDiscovery, KIND_LABEL, type Figure, type Kind } from "./discovery";
 import { chooseMethod, productionSchema, type Available } from "./production";
 import { footageBrief, footageNotes } from "./understanding";
-import { AUDIENCES_DEFAULT, EDU_SERIES_DEFAULT, audienceSchema, checkLesson, demoLogSchema, eduReview, eduSeriesSchema, groundLesson, LEGAL_KINDS, legalCheck, legalClaimSchema, lessonRequest, lessonSchema, reviewerAnswer, reviewerRequest, stepsBrief, teachingVoice, tutorialBoard, tutorialContent, tutorialRules, tutorialShape, tutorialText, type DemoLog, type EduReview, type LegalClaim, type Lesson, type LessonSource, type Tutorial } from "./education";
+import { AUDIENCES_DEFAULT, EDU_SERIES_DEFAULT, audienceSchema, checkLesson, demoLogSchema, eduReview, eduSeriesSchema, groundLesson, LEGAL_KINDS, legalCheck, legalClaimSchema, lessonRequest, lessonSchema, pruneUnsupported, reviewerAnswer, reviewerRequest, settleTutorial, stepsBrief, teachingVoice, tutorialBoard, tutorialContent, tutorialRules, tutorialShape, tutorialText, type DemoLog, type EduReview, type LegalClaim, type Lesson, type LessonSource, type Tutorial } from "./education";
 import { AI_MADE, AI_WORD, backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
 import { diversityReport, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
 
@@ -645,9 +645,13 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
       const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n"); const recordings = w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows).join("\n") || undefined;
       let reviewer: Parameters<typeof eduReview>[0]["reviewer"] = null;
       const judge = (text: string) => {
-        const content = (CONTENT[item.format as FormatId] as z.ZodType).parse(parseJson(text)), p = pieceOf(item.format as FormatId, content);
+        let content = (CONTENT[item.format as FormatId] as z.ZodType).parse(parseJson(text)) as unknown, cut: string[] = [];
+        // A lesson's pictures are settled from the recording, and sentences the recording does not support are taken out by rule and listed.
+        if (tutorial) { const pr = pruneUnsupported(settleTutorial(content as Tutorial, log!), log!); content = pr.script; cut = pr.removed; }
+        const p = pieceOf(item.format as FormatId, content);
         const concept = brief.editionOf ?? item.index, others = c.items.filter((o) => o.id !== item.id && o.content && ((o.brief as unknown as Brief).editionOf ?? o.index) !== concept).map(fingerprint);
         const base = reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources: tutorial ? `${sources}\n${stepsBrief(log!)}` : sources, recordings, ...p }, { facts: w.facts, excluded: a.excluded, history: [...others, ...w.history], rejected: w.rejected });
+        if (cut.length) base.checks.push({ name: "Unsupported sentences removed", level: "advice", ok: true, detail: `Taken out by rule, because the recording does not show it or nobody can promise it: ${cut.map((x) => `“${x.slice(0, 120)}”`).join(" ")}` });
         return { content, qc: lessonChecks(base, { text: p.text, legal: w.legal, tutorial: tutorial ? { script: content as Tutorial, log: log!, lesson: brief.edu ?? null, sources: brief.sources ?? [], language: item.language as "it" | "en", writer: `${writer.provider}: ${writer.model}`, reviewer } : null }) };
       };
       const attempt = async (step: string, r: Ask): Promise<{ content: unknown; qc: { ok: boolean; checks: Check[] } } | { error: string } | null> => {
