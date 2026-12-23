@@ -20,7 +20,7 @@ export function addLearn(SCENES, { $, css, esc, E, P, clamp }) {
    * read { label, text, code }, speed, chip, n, title.
    */
   SCENES.demo = (root, p, dur, cue) => {
-    const [sw, sh] = p.size, A = p.auto || {}, read = p.read && p.read.text ? p.read : null, WH = read ? 720 : 900;
+    const [sw, sh] = p.size, A = p.auto || {}, read = p.read && p.read.text ? p.read : null, WH = read ? 830 : 1010;   // the window takes the height the phone gives: the read panel and the subtitles sit under it, above the area the apps cover
     // close enough to read: the program's words must stand about 44 px tall on the 1080-wide frame
     const zr = clamp(44 / (A.wordPx || 18), WIN.w / sw, 3.4);
     const win = $(`<div class="learn-win v2" style="left:${WIN.x}px;top:${WIN.y}px;width:${WIN.w}px;height:${WH}px"></div>`); root.appendChild(win);
@@ -77,14 +77,16 @@ export function addLearn(SCENES, { $, css, esc, E, P, clamp }) {
     const src = p.source ? `<div class="src"><b>${esc(p.source.title)}</b>${p.source.ref ? `<em>${esc(p.source.ref)}</em>` : ""}${p.source.url ? `<span>${esc(p.source.url)}</span>` : ""}${p.source.date ? `<small>${esc(p.source.date)}</small>` : ""}</div>` : "";
     const el = $(`<div class="learn-card ${esc(p.kind || "limit")}"><div class="k">${esc(p.kicker || "")}</div><h2>${esc(p.heading || "")}</h2>${(p.lines || []).map((l) => `<p>${esc(l)}</p>`).join("")}${src}</div>`); root.appendChild(el);
     const parts = [...el.children]; cue(0.2, "whoosh");
-    return (t) => parts.forEach((c, i) => css(c, { opacity: `${P(t, 0.15 + i * 0.22, 0.45 + i * 0.22)}`, transform: `translateY(${(1 - E.out(P(t, 0.15 + i * 0.22, 0.7 + i * 0.22))) * 36}px)` }));
+    // The kicker and heading come at once; each further line arrives in its own share of the scene, so a card is read as it is spoken and never held as a finished picture.
+    const body = Math.max(0, parts.length - 2), step = body ? Math.min(3.2, Math.max(0.22, (dur - 2.4) / body)) : 0, at = (i) => (i < 2 ? 0.15 + i * 0.22 : 0.6 + (i - 2) * step);
+    return (t) => { el.style.transformOrigin = "50% 40%"; el.style.transform = `scale(${1 + 0.035 * P(t, 0, dur)})`; parts.forEach((c, i) => css(c, { opacity: `${P(t, at(i), at(i) + 0.3)}`, transform: `translateY(${(1 - E.out(P(t, at(i), at(i) + 0.55))) * 36}px)` })); };
   };
 
   /** A result checked line by line. params: kicker, heading, cols [a, b], rows [{ label, want, got, ok }], foot */
   SCENES.check = (root, p, dur, cue) => {
     const el = $(`<div class="learn-check"><div class="k">${esc(p.kicker || "")}</div><h2>${esc(p.heading || "")}</h2><div class="t"><div class="r h"><span></span><span>${esc(p.cols?.[0] || "")}</span><span>${esc(p.cols?.[1] || "")}</span><span></span></div>${(p.rows || []).map((r) => `<div class="r ${r.ok ? "ok" : "no"}"><span>${esc(r.label)}</span><span>${esc(r.want)}</span><span>${esc(r.got)}</span><b>${r.ok ? "✓" : "✗"}</b></div>`).join("")}</div>${p.foot ? `<p class="f">${esc(p.foot)}</p>` : ""}</div>`); root.appendChild(el);
-    const rows = [...el.querySelectorAll(".r:not(.h)")], gap = Math.min(0.5, (dur - 1.6) / Math.max(1, rows.length)); rows.forEach((_, i) => cue(0.7 + i * gap + 0.25, "pop"));
-    return (t) => { css(el.children[0], { opacity: `${P(t, 0.05, 0.3)}` }); css(el.children[1], { opacity: `${P(t, 0.15, 0.45)}` });
+    const rows = [...el.querySelectorAll(".r:not(.h)")], gap = Math.min(3.5, Math.max(0.5, (dur - 2.6) / Math.max(1, rows.length))); rows.forEach((_, i) => cue(0.7 + i * gap + 0.25, "pop"));   // each result arrives while it is spoken, so the table is never a finished picture held for seconds
+    return (t) => { css(el.children[0], { opacity: `${P(t, 0.05, 0.3)}` }); css(el.children[1], { opacity: `${P(t, 0.15, 0.45)}` }); el.style.transformOrigin = "50% 40%"; el.style.transform = `scale(${1 + 0.035 * P(t, 0, dur)})`;
       rows.forEach((r, i) => { const a = 0.7 + i * gap; css(r, { opacity: `${P(t, a, a + 0.25)}`, transform: `translateX(${(1 - E.out(P(t, a, a + 0.4))) * 40}px)` }); r.lastElementChild.style.transform = `scale(${E.back(P(t, a + 0.2, a + 0.55))})`; });
       const f = el.querySelector(".f"); if (f) f.style.opacity = `${P(t, 0.9 + rows.length * gap, 1.3 + rows.length * gap)}`; };
   };
