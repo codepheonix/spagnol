@@ -7,7 +7,8 @@
  * picture is reported as missing. It is never filled with something unrelated.
  */
 import { z } from "zod";
-import { prisma, type FootageClip, type VideoGeneration } from "@sm/db";
+import { prisma, type FootageClip, type Prisma, type VideoGeneration } from "@sm/db";
+import { demoLogSchema, type DemoLog } from "./education";
 import { AppError } from "./connections";
 import { audit } from "./audit";
 import { createMediaFromBytes } from "./media";
@@ -30,6 +31,7 @@ export const addClipSchema = z.object({
   brandId: z.string().min(1), mediaId: z.string().min(1),
   shows: z.string().trim().min(5, "Say in a few words what the clip shows.").max(300),
   rights: z.enum(["mine", "licensed"]),
+  /** For a screen recording: the recorder's log of actions, as its JSON text. */ steps: z.string().max(200_000).optional(),
   licence: z.string().trim().max(120).optional(), sourceUrl: z.string().url().startsWith("https://").max(500).optional(), author: z.string().trim().max(120).optional(), creditRequired: z.boolean().default(false),
 }).refine((x) => x.rights === "mine" || x.licence, { message: "Name the licence that lets you use it.", path: ["licence"] });
 
@@ -40,7 +42,14 @@ export async function addUploadedClip(userId: string, i: z.infer<typeof addClipS
   if (!m?.mimeType.startsWith("video/")) throw new AppError("Add a finished video upload of this workspace.", 400, "bad_media");
   const p = await probeVideo(await getStorage().get(m.storageKey));
   if (!p.ok || !p.video || !p.durationSec || p.durationSec < 1.5) throw new AppError("That file does not play as a video of at least 1.5 seconds.", 422, "bad_video");
-  const c = await prisma.footageClip.upsert({ where: { brandId_source_externalId: { brandId: b.id, source: "upload", externalId: m.id } }, update: { shows: i.shows }, create: { brandId: b.id, mediaId: m.id, source: "upload", externalId: m.id, sourceUrl: i.sourceUrl ?? null, author: i.author ?? null, licence: i.rights === "mine" ? "Own footage" : i.licence!, creditRequired: i.creditRequired, shows: i.shows, seconds: p.durationSec, width: p.width, height: p.height, createdById: userId } });
+  let steps: DemoLog | null = null;
+  if (i.steps) {
+    let raw: unknown; try { raw = JSON.parse(i.steps); } catch { throw new AppError("The log of actions is not a JSON file.", 400, "bad_steps"); }
+    const r = demoLogSchema.safeParse(raw); if (!r.success) throw new AppError(`The log of actions cannot be read: ${r.error.issues[0]?.path.join(".")} ${r.error.issues[0]?.message}`.slice(0, 300), 400, "bad_steps");
+    if (r.data.steps.some((x) => x.t1 > p.durationSec! + 2)) throw new AppError("The log of actions is longer than the video. It belongs to another recording.", 400, "bad_steps");
+    steps = r.data;
+  }
+  const c = await prisma.footageClip.upsert({ where: { brandId_source_externalId: { brandId: b.id, source: "upload", externalId: m.id } }, update: { shows: i.shows, ...(steps ? { steps: steps as unknown as Prisma.InputJsonValue } : {}) }, create: { ...(steps ? { steps: steps as unknown as Prisma.InputJsonValue } : {}), brandId: b.id, mediaId: m.id, source: "upload", externalId: m.id, sourceUrl: i.sourceUrl ?? null, author: i.author ?? null, licence: i.rights === "mine" ? "Own footage" : i.licence!, creditRequired: i.creditRequired, shows: i.shows, seconds: p.durationSec, width: p.width, height: p.height, createdById: userId } });
   await audit({ actorUserId: userId, brandId: b.id, action: "footage.added", targetType: "footage_clip", targetId: c.id, details: { source: "upload", licence: c.licence } });
   return c;
 }

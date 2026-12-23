@@ -1091,6 +1091,8 @@ model FootageClip {
   creditRequired Boolean  @default(false)
   /// What the pictures show, in plain words. Used to match a clip to the script.
   shows          String   @default("")
+  /// For a screen recording: the log of every action performed in it (time, place, words), written by the recorder.
+  steps          Json?
   seconds        Float?
   width          Int?
   height         Int?

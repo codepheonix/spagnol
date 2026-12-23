@@ -102,6 +102,8 @@ export async function authenticateWorker(header: string | null): Promise<Creativ
 export const claimSchema = z.object({
   /** What this worker can do right now. Empty is allowed: the worker is alive but can take nothing (its text model is not running, say). */
   kinds: z.array(z.enum(["render", "analyse", "write", "design"])).max(4),
+  /** The names of the text models this worker answers to. When given, it is handed only writing jobs for one of them, so a second model can check what the first one wrote. */
+  models: z.array(z.string().trim().min(1).max(160)).max(12).optional(),
   stats: z.object({ cpu: z.number(), memUsedGb: z.number(), memTotalGb: z.number(), diskFreeGb: z.number().nullable(), platform: z.string().max(80), gpu: z.string().max(120).nullable(), version: z.string().max(20) }).partial().optional(),
 });
 
@@ -124,7 +126,9 @@ export async function claimCreativeJob(w: CreativeWorker, input: z.infer<typeof 
   const rows = await prisma.$queryRaw<CreativeJob[]>`
     UPDATE "CreativeJob" SET status = 'running', "workerId" = ${w.id}, attempts = attempts + 1, progress = 0, stage = 'starting',
       "heartbeatAt" = (now() AT TIME ZONE 'UTC'), "startedAt" = COALESCE("startedAt", (now() AT TIME ZONE 'UTC')), "updatedAt" = (now() AT TIME ZONE 'UTC')
-    WHERE id = (SELECT id FROM "CreativeJob" WHERE status = 'queued' AND "ownerId" = ${w.ownerId} AND kind = ANY(${input.kinds}) ORDER BY "createdAt" ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
+    WHERE id = (SELECT id FROM "CreativeJob" WHERE status = 'queued' AND "ownerId" = ${w.ownerId} AND kind = ANY(${input.kinds})
+        AND (kind <> 'write' OR ${!input.models?.length} OR NOT (payload ? 'model') OR payload->>'model' = ANY(${input.models ?? []}))
+      ORDER BY "createdAt" ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING *`;
   const j = rows[0];
   if (!j) return { paused: false, job: null };
@@ -188,7 +192,7 @@ export const completeSchema = z.object({
   analysis: z.record(z.string(), z.unknown()).optional(),
 });
 
-interface RenderReport { duration?: number; probe?: { video?: { width: number; height: number } | null; audio?: unknown; duration?: number | null; loudnessLufs?: number | null }; narration?: { voice?: string; worstLetterErrorRate?: number }; qc?: Record<string, boolean> }
+interface RenderReport { duration?: number; probe?: { video?: { width: number; height: number } | null; audio?: unknown; duration?: number | null; loudnessLufs?: number | null }; narration?: { voice?: string; worstLetterErrorRate?: number }; qc?: Record<string, boolean>; scenes?: Array<{ type: string; dur: number; narration?: { text?: string; spoken?: string; seconds: number } | null }> }
 
 /** The line the voice did not say clearly, so the owner knows what to reword. */
 function unclear(report: unknown): string {
@@ -212,7 +216,7 @@ export async function completeCreativeJob(w: CreativeWorker, id: string, input: 
     ];
     const ok = checks.every((c) => c.ok);
     await prisma.mediaAsset.update({ where: { id: m.id }, data: { width: r.probe?.video?.width ?? undefined, height: r.probe?.video?.height ?? undefined, durationMs: r.probe?.duration ? Math.round(r.probe.duration * 1000) : undefined } });
-    const v = await prisma.videoVariant.update({ where: { id: j.variantId }, data: { status: ok ? "awaiting_approval" : "failed", qc: J({ ok, checks }), mediaId: m.id, thumbnailMediaId: image?.status === "ready" ? image.id : null, renderMs: input.ms, error: ok ? null : `Quality check failed: ${checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`, finishedAt: new Date() } });
+    const v = await prisma.videoVariant.update({ where: { id: j.variantId }, data: { status: ok ? "awaiting_approval" : "failed", qc: J({ ok, checks, scenes: (r.scenes ?? []).map((x) => ({ type: x.type, dur: x.dur, ...(x.narration ? { seconds: x.narration.seconds, words: String(x.narration.spoken ?? x.narration.text ?? "").split(/\s+/).filter(Boolean).length } : {}) })) }), mediaId: m.id, thumbnailMediaId: image?.status === "ready" ? image.id : null, renderMs: input.ms, error: ok ? null : `Quality check failed: ${checks.filter((c) => !c.ok).map((c) => c.name).join(", ")}`, finishedAt: new Date() } });
     await prisma.creativeJob.update({ where: { id: j.id }, data: { status: "succeeded", progress: 100, stage: null, finishedAt: new Date(), result: J(input.report ?? {}) } });
     const { settleProject } = await import("./studio");
     await settleProject(v.projectId);

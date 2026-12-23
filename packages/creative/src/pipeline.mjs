@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { openStage, filmScene, ffmpegPath, SCENES_DIR } from "./capture.mjs";
-import { clipFrames, siteFrames } from "./frames.mjs";
+import { clipFrames, demoFrames, siteFrames } from "./frames.mjs";
 import { buildAss } from "./subtitles.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -91,7 +91,7 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
   // 3. film the scenes
   let stage = null;
   const cues = [];
-  const code = sha((await Promise.all(["stage.js", "stage.css", "sites.js"].map((f) => readFile(path.join(SCENES_DIR, f), "utf8")))).join(""));
+  const code = sha((await Promise.all(["stage.js", "stage.css", "sites.js", "lab.js", "learn.js"].map((f) => readFile(path.join(SCENES_DIR, f), "utf8")))).join(""));
   try {
     for (const x of tl) {
       await step(`scene ${x.i + 1}/${tl.length} ${x.s.type} ${x.dur.toFixed(2)}s`);
@@ -102,6 +102,13 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
         const dir = `frames${x.i + 1}`, key = params.file ? sha(JSON.stringify([sha(await readFile(params.file)), params.start, params.frame, x.dur])) : sha(JSON.stringify([params.url, params.site, x.dur]));
         const { value: count } = await cached(path.join(outDir, `${dir}.json`), key, (n) => [path.join(outDir, dir, `${String(n).padStart(4, "0")}.jpg`)], () => params.file ? clipFrames(params.file, path.join(outDir, dir), { start: params.start, dur: x.dur, frame: params.frame, fps }) : siteFrames(params.url, path.join(outDir, dir), { kind: params.site, dur: x.dur, fps }));
         params = { frame: params.frame, labels: params.labels, cls: params.cls, top: params.top, enter: params.enter, hideStatus: Boolean(params.file) && params.frame === "phone", dir, count, source: key };
+      }
+      if (x.s.type === "demo") {
+        // clicks are given in the recording's own seconds; the scene needs them on its own clock
+        const dir = `frames${x.i + 1}`, still = params.to == null || params.to <= params.from, key = sha(JSON.stringify([sha(await readFile(params.file)), params.from, params.to, x.dur, "demo"]));
+        const { value: got } = await cached(path.join(outDir, `${dir}.json`), key, (v) => [path.join(outDir, dir, `${String(v.count).padStart(4, "0")}.jpg`)], () => demoFrames(params.file, path.join(outDir, dir), { from: params.from, to: params.to, dur: x.dur, fps, still }));
+        const { file: _f, from: _a, to: _b, clicks = [], ...rest } = params;
+        params = { ...rest, dir, count: got.count, speed: got.speed, clicks: clicks.map((c) => ({ x: c.x, y: c.y, t: (c.at - 0.25 - params.from) / got.speed })).filter((c) => c.t >= 0 && c.t < x.dur - 0.2), source: key };
       }
       const spec = { type: x.s.type, dur: x.dur, params, overlay, camera: x.s.camera, t0: x.start, bg: x.s.bg };
       const { value: r } = await cached(`${x.clip}.json`, sha(JSON.stringify([spec, fps, code])), () => [x.clip], async () => {

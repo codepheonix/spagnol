@@ -33,6 +33,11 @@ export const BEATS = {
   footage_phone: "Real footage or a screen recording playing on a phone held upright. Needs visual.",
   footage_laptop: "Real footage or a screen recording playing on a laptop. Needs visual.",
   end_card: "Closing card with the brand, one line and a button.",
+  // Lessons (written by the app from a recording's own log of actions, never chosen freely by a model)
+  demo: "A stretch of a real screen recording with the camera on what matters: from/to seconds, focus, clicks, chip.",
+  card: "One limit, one reason or one source, in words.",
+  check: "A result checked line by line against what was expected.",
+  lesson_end: "Closing card of a lesson: the next lesson and the brand.",
 } as const;
 export type BeatName = keyof typeof BEATS;
 const names = Object.keys(BEATS) as [BeatName, ...BeatName[]];
@@ -54,7 +59,16 @@ export const beatSchema = z.object({
   clip: s(40).optional(),
   line: s(70).optional(),
   button: s(34).optional(),
+  // Lesson beats. The numbers come from the recording's log, in the recording's own seconds and pixels.
+  from: z.number().min(0).max(36_000).optional(), to: z.number().min(0).max(36_000).nullable().optional(), size: z.tuple([z.number().int().min(64).max(8000), z.number().int().min(64).max(8000)]).optional(),
+  focus: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullable().optional(), box: z.boolean().optional(), steady: z.boolean().optional(), maxZoom: z.number().min(1).max(4).optional(), zoomOut: z.boolean().optional(), minSeconds: z.number().min(1).max(30).optional(),
+  clicks: z.array(z.object({ at: z.number(), x: z.number(), y: z.number() })).max(12).optional(),
+  chip: s(90).optional(), n: s(6).optional(), title: s(90).optional(), fastLabel: s(20).optional(), subtitles: z.boolean().optional(),
+  kind: z.enum(["limit", "source", "why"]).optional(), kicker: s(40).optional(), heading: s(90).optional(), lines: z.array(s(160)).max(4).optional(), sub: s(120).optional(), url: s(120).optional(),
+  source: z.object({ title: s(160), ref: s(120).optional(), url: s(300).optional(), date: s(80).optional() }).nullable().optional(),
+  cols: z.array(s(40)).max(2).optional(), rows: z.array(z.object({ label: s(40), want: s(60), got: s(60), ok: z.boolean() })).max(8).optional(), foot: s(160).optional(),
 });
+export const LESSON_BEATS: ReadonlySet<string> = new Set(["demo", "card", "check", "lesson_end"]);
 /** A figure followed by what it promises: "in 24 ore", "+30%", "10 clienti", "da 99 euro". */
 export const PROMISE = /\d+\s*(ore|ora|giorni|giorno|settimane|minuti|mesi|%|per cento|€|euro|clienti|contatti|vendite|hours?|days?|weeks?|customers|leads|percent)(?![\p{L}])/iu;
 export const footagePlanSchema = z.object({
@@ -64,8 +78,20 @@ export const footagePlanSchema = z.object({
   mood: z.enum(["uplift", "tension", "night"]).default("uplift"),
   bpm: z.number().int().min(70).max(140).default(100),
   keywords: z.array(s(30)).max(12).default([]),
-  beats: z.array(beatSchema).min(3).max(10),
+  beats: z.array(beatSchema).min(3).max(18),
+  /** A lesson is built by the app from a recording's log: its scenes are demo, card, check and lesson_end only. */
+  lesson: z.boolean().optional(), lang: z.enum(["en", "it"]).optional(), grade: z.enum(["film", "clean"]).optional(), thumbAt: z.number().min(0).max(600).optional(),
+  subs: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(), lexicon: z.record(z.string(), z.string()).optional(),
 }).superRefine((p, ctx) => {
+  if (p.lesson) {
+    p.beats.forEach((b, i) => { if (!LESSON_BEATS.has(b.beat)) ctx.addIssue({ code: "custom", path: ["beats", i], message: "A lesson uses demo, card, check and lesson_end scenes only." }); if (b.beat === "demo" && (!b.clip || !b.size)) ctx.addIssue({ code: "custom", path: ["beats", i], message: "A demo scene names its recording and the recording's size." }); });
+    if (p.beats.filter((b) => b.beat === "demo").length < 2) ctx.addIssue({ code: "custom", message: "A lesson shows its recording in at least two scenes." });
+    if (p.beats[p.beats.length - 1]!.beat !== "lesson_end") ctx.addIssue({ code: "custom", message: "A lesson ends with lesson_end." });
+    p.beats.forEach((b, i) => { if (/\[[^\]]{1,40}\]|\{[^}]{1,40}\}|<[^>]{1,40}>/.test(b.say)) ctx.addIssue({ code: "custom", path: ["beats", i, "say"], message: "A placeholder was left in the text. Write the real words." }); });
+    return;
+  }
+  if (p.beats.length > 10) ctx.addIssue({ code: "custom", message: "At most 10 scenes." });
+  p.beats.forEach((b, i) => { if (LESSON_BEATS.has(b.beat)) ctx.addIssue({ code: "custom", path: ["beats", i], message: "Lesson scenes belong to lessons." }); });
   if (!p.beats[0]!.beat.startsWith("hook_")) ctx.addIssue({ code: "custom", message: "The first beat must be an opening (hook_…)." });
   p.beats.forEach((b, i) => { if (isFilmed(b.beat) && !b.visual) ctx.addIssue({ code: "custom", path: ["beats", i, "visual"], message: "A filmed beat must say what is seen (visual)." }); });
   if (p.beats[p.beats.length - 1]!.beat !== "end_card") ctx.addIssue({ code: "custom", message: "The last beat must be end_card." });
@@ -74,7 +100,7 @@ export const footagePlanSchema = z.object({
   if (p.beats.slice(1).some((b) => b.beat.startsWith("hook_"))) ctx.addIssue({ code: "custom", message: "An opening beat can only come first." });
 });
 /** Beats whose picture is a real clip. */
-export function isFilmed(b: string): boolean { return b === "hook_footage" || b === "footage" || b === "footage_phone" || b === "footage_laptop"; }
+export function isFilmed(b: string): boolean { return b === "hook_footage" || b === "footage" || b === "footage_phone" || b === "footage_laptop" || b === "demo"; }
 export type FootagePlan = z.infer<typeof footagePlanSchema>;
 
 /** Rules given to the AI for one footage plan. */
@@ -82,7 +108,7 @@ export function beatsPrompt(o: { hasWebsite: boolean; seconds: number; footage: 
   const words = Math.round(o.seconds * 2.1);
   return [
     "Each video is a list of beats. A beat is a moving scene. Use only these beats:",
-    ...names.filter((n) => (o.hasWebsite || !n.startsWith("my_site")) && (o.footage || !isFilmed(n))).map((n) => `- ${n}: ${BEATS[n]}`),
+    ...names.filter((n) => !LESSON_BEATS.has(n) && (o.hasWebsite || !n.startsWith("my_site")) && (o.footage || !isFilmed(n))).map((n) => `- ${n}: ${BEATS[n]}`),
     `Rules: 5 to 8 beats; the first is a hook_… beat and its "say" is the hook (max 11 words); the last is end_card (needs "line" and "button"). About ${words} spoken words in total for ${o.seconds} seconds. Write "say" the way a person talks. Labels: max 5 words. Demo sites belong to a fictional company; never present them as a real customer or a real result. Never promise a time, a price, a percentage or a number of customers.`,
     ...(o.footage ? [
       `Film first: open with hook_footage and make at least half of the beats filmed (hook_footage, footage, footage_phone, footage_laptop${o.hasWebsite ? ", my_site_tour, my_site_phone" : ""}). "visual" says in 4 to 9 plain English words what the camera sees, and it must show what "say" talks about at that moment: people, hands, places, objects, actions. No abstract ideas, no text, no brands. Do not repeat a visual.`,

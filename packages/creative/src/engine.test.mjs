@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { ffmpegPath, openStage } from "./capture.mjs";
-import { clipFrames, siteFrames } from "./frames.mjs";
+import { clipFrames, demoFrames, siteFrames } from "./frames.mjs";
 
 const grey = (jpg) => spawnSync(ffmpegPath(), ["-v", "error", "-f", "mjpeg", "-i", "-", "-vf", "scale=270:480,format=gray", "-f", "rawvideo", "-"], { input: jpg }).stdout;
 /** Mean difference of two pictures, 0 to 255. Text smoothing alone gives about 0.02. */
@@ -85,8 +85,14 @@ test("every beat really draws, with no page error, and the same moment twice loo
   const st = await openStage(dir);
   try {
     for (const name of Object.keys(PRESETS)) {
-      const s = compileBoard(beats([{ beat: name, say: "Prova di scena", labels: ["Arriva la domanda", "Il modello risponde"] }]), { id: "x", websiteUrl: "https://example.com", footage: { 0: { file: film } } }).scenes[0];
+      // the lesson scenes carry their own facts: where on the recording, what the card and the table say
+      const lesson = { demo: { size: [640, 360], from: 0, to: 3, focus: [200, 120, 240, 120], clicks: [{ at: 1.2, x: 320, y: 180 }], chip: "Click “Download”", n: "2" }, card: { kind: "limit", kicker: "Good to know", heading: "It is slow on small computers", lines: ["About a minute for one answer"] }, check: { heading: "Checked against the document", cols: ["Field", "Document", "Answer"], rows: [{ label: "Total", want: "€ 1.240,00", got: "€ 1.240,00", ok: true }, { label: "Date", want: "12 March", got: "21 March", ok: false }] }, lesson_end: { line: "Choosing a suitable model", url: "example.com" } }[name] || {};
+      const s = compileBoard(beats([{ beat: name, say: "Prova di scena", labels: ["Arriva la domanda", "Il modello risponde"], ...lesson }]), { id: "x", websiteUrl: "https://example.com", footage: { 0: { file: film } } }).scenes[0];
       if (s.type === "clip") { const { frame, labels } = s.params; s.params = { frame, labels, dir: frame, count: count[frame] }; }
+      if (s.type === "demo") {
+        const { file, from, to, clicks, ...rest } = s.params, got = await demoFrames(file, path.join(dir, "demo"), { from, to, dur: s.dur, fps: 30 });
+        s.params = { ...rest, dir: "demo", count: got.count, speed: got.speed, clicks: clicks.map((c) => ({ x: c.x, y: c.y, t: (c.at - from) / got.speed })) };
+      }
       const { cues } = await st.setup({ type: s.type, dur: s.dur, params: s.params, overlay: s.overlay && { end: s.dur, ...s.overlay }, camera: s.camera, t0: 0, bg: s.bg });
       assert.ok(cues.every((c) => c.t >= 0 && c.t <= s.dur), name);
       const a = await st.frame(s.dur * 0.6), b0 = await st.frame(s.dur * 0.2), b = await st.frame(s.dur * 0.6);

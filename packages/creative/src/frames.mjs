@@ -18,6 +18,21 @@ export async function clipFrames(file, dir, { start = 0, dur, frame = "full", fp
   return n;
 }
 
+/**
+ * A stretch of a screen recording for a lesson: from..to seconds of the file, played in `dur` seconds. When the
+ * stretch is longer than the scene it plays faster (the scene says so); when shorter it plays at its own speed
+ * and then holds its last picture. A still picture is simply held. Pictures keep the recording's own shape.
+ */
+export async function demoFrames(file, dir, { from = 0, to, dur, fps = 30, still = false }) {
+  await rm(dir, { recursive: true, force: true }); await mkdir(dir, { recursive: true });
+  const n = Math.round(dur * fps), speed = still ? 1 : Math.max(1, (to - from) / dur);
+  const vf = `${still ? "" : `setpts=(PTS-STARTPTS)/${speed.toFixed(5)},`}fps=${fps},tpad=stop_mode=clone:stop_duration=${Math.ceil(dur) + 1},setsar=1`;
+  await ff([...(still ? ["-loop", "1", "-t", String(dur + 1)] : ["-ss", String(from), "-t", String(to - from)]), "-i", file, "-an", "-vf", vf, "-frames:v", String(n), "-q:v", "2", "-start_number", "1", path.join(dir, "%04d.jpg")]);
+  const got = (await readdir(dir)).filter((x) => x.endsWith(".jpg")).length;
+  if (got < n) throw new Error(`The recording gave ${got} of ${n} pictures.`);
+  return { count: n, speed };
+}
+
 /** Visits the workspace's own public website and films it while it scrolls, as a visitor would see it. */
 export async function siteFrames(url, dir, { kind = "desktop", dur, fps = 30 }) {
   const u = new URL(url);

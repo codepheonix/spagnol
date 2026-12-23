@@ -25,6 +25,7 @@ import { completeRouted, routeFor, type Routed } from "./routing";
 import { runDiscovery, KIND_LABEL, type Figure, type Kind } from "./discovery";
 import { chooseMethod, productionSchema, type Available } from "./production";
 import { footageBrief, footageNotes } from "./understanding";
+import { AUDIENCES_DEFAULT, EDU_SERIES_DEFAULT, audienceSchema, checkLesson, demoLogSchema, eduReview, eduSeriesSchema, LEGAL_KINDS, legalCheck, legalClaimSchema, lessonRequest, lessonSchema, reviewerAnswer, reviewerRequest, stepsBrief, tutorialBoard, tutorialContent, tutorialRules, tutorialShape, tutorialText, type DemoLog, type EduReview, type LegalClaim, type Lesson, type LessonSource, type Tutorial } from "./education";
 import { AI_MADE, AI_WORD, backedOnly, reviewPiece, unbacked, type Check, type QcInput } from "./qc";
 import { diversityReport, firstSentence, similarity, wordStems, type Fingerprint } from "./similarity";
 
@@ -59,6 +60,9 @@ export const autopilotSchema = z.object({
   mix: z.object({ tutorial: z.number().min(0).max(100), experiment: z.number().min(0).max(100), demo: z.number().min(0).max(100), news: z.number().min(0).max(100), commercial: z.number().min(0).max(100) }).default({ tutorial: 40, experiment: 20, demo: 15, news: 15, commercial: 10 }),
   series: z.array(z.string().trim().min(2).max(60)).max(20).default([]),
   level: z.number().int().min(0).max(4).default(2),
+  /** Who lessons are for, and the series they belong to (Update 009). The planner chooses among these. */
+  audiences: z.array(audienceSchema).max(12).default(AUDIENCES_DEFAULT.map((x) => ({ ...x, topics: [...x.topics] }))),
+  eduSeries: z.array(eduSeriesSchema).max(24).default(EDU_SERIES_DEFAULT.map((x) => ({ ...x, audiences: [...x.audiences] }))),
   /** How videos are made: the tier, and for Custom the method. */
   production: productionSchema.default({ tier: "economy" }),
   /** Further limits in US dollars; 0 means "no separate limit": per day, and per piece of content. */
@@ -167,8 +171,11 @@ export const TREATMENTS: Record<string, { hook: string[]; body: string[]; scenes
   video_experiment: { hook: ["hook_kinetic"], body: ["kinetic", "diagram", "footage", "footage_laptop"], scenes: 4, filmedAt: [1, 2], minClips: 1, brief: "An experiment told in the first person: what you tried, what happened on screen, what surprised you, what it means. The recordings are the proof." },
   video_explainer: { hook: ["hook_kinetic"], body: ["kinetic", "diagram"], scenes: 4, filmedAt: [], minClips: 0, brief: "One concept explained as if to a friend, with animated words and one or two diagrams. No recordings." },
   video_demo: { hook: ["hook_kinetic"], body: ["kinetic", "diagram", "footage_laptop", "footage_phone", "footage"], scenes: 4, filmedAt: [1, 2], minClips: 1, brief: "A demonstration: say what the viewer will learn, show the tool being used step by step, sum it up." },
+  video_tutorial: { hook: [], body: [], scenes: 0, filmedAt: [], minClips: 1, brief: "A lesson built on a real screen recording that comes with its log of actions: the result first, why it matters, the actions one by one exactly as recorded, the result, one limit, the next lesson." },
 };
 const FILMED = new Set(["hook_footage", "footage", "footage_laptop", "footage_phone"]);
+/** A piece is about the law when its subject, its instruction or its series says so. */
+const LEGAL_TOPIC = /\b(law|legge|legal\w*|legale|normativ\w*|regulat\w*|regolament\w*|gdpr|ai act|art(icle|icolo|\.)\s*\d+|132\/2025|garante|compliance|conformit\w+|obblig\w+|obligation\w*)\b/i;
 const PAGE_VISUALS = ["none", "steps", "versus", "checklist", "flow"] as const;
 
 const carouselContent = z.object({ title: t(90), cover: z.object({ heading: t(80), sub: t(140, 0).default("") }), pages: z.array(z.object({ heading: t(70), text: fitText(420, 0).default(""), visual: z.enum(PAGE_VISUALS).default("none").catch("none"), items: z.array(t(60)).max(4).default([]).catch([]) })).min(3).max(10), closing: z.object({ heading: t(80), text: t(180, 0).default(""), action: t(70) }), caption: t(1800, 0).default(""), hashtags: tags });
@@ -185,13 +192,14 @@ export const CONTENT = {
   story: z.object({ slides: z.array(z.object({ heading: t(70), text: t(160, 0).default("") })).min(1).max(3) }),
   thumbnail: z.object({ headline: t(44), sub: t(70, 0).default("") }),
   carousel: carouselContent, pdf_carousel: carouselContent,
-  video_showcase: videoContent, video_transformation: videoContent, video_experiment: videoContent, video_explainer: videoContent, video_demo: videoContent,
+  video_showcase: videoContent, video_transformation: videoContent, video_experiment: videoContent, video_explainer: videoContent, video_demo: videoContent, video_tutorial: tutorialContent,
 } as const satisfies Record<FormatId, z.ZodType>;
 
 export interface Brief { subject: string; why: string; audience: string; angle: string; about?: string; clips: string[]; source: { title: string; url: string; summary: string; from: string } | null; pages?: number; posts?: number; /** Why an earlier version of this piece was refused, when it is being written again. */ redo?: string;
   /** The piece is another language's edition of the piece with this number (counted from 0). */ editionOf?: number;
+  /** The lesson plan of an educational piece, and what its recording really shows. */ edu?: Lesson; /** Official pages and references the piece may rely on. */ sources?: LessonSource[];
   /** How this video is made, and what else was possible. */ production?: { method: string; label: string; tier: string; why: string; time: string; cost: string; alternatives: Array<{ label: string; state: string; why: string }> } }
-interface Clip { id: string; shows: string; wide: boolean }
+interface Clip { id: string; shows: string; wide: boolean; /** A screen recording's own log of actions, when it has one. */ log?: DemoLog | null }
 
 /** The shape a model is held to for one piece, and how to describe it in the prompt. */
 export function contentShape(format: FormatId, brief: Brief, clips: Clip[]): { schema: object; shape: string; maxTokens: number } {
@@ -210,6 +218,7 @@ export function contentShape(format: FormatId, brief: Brief, clips: Clip[]): { s
     return { schema: obj({ title: cap(90), cover: obj({ heading: cap(80), sub: cap(140) }), pages: list(page, n), closing: obj({ heading: cap(80), text: cap(180), action: cap(70) }), caption: str, hashtags }), maxTokens: 1700,
       shape: `{"title":"","cover":{"heading":"the promise of the carousel, at most 9 words","sub":"who it is for, one line"},"pages":[exactly ${n} pages, ONE concept each: {"heading":"at most 7 words","text":"one or two short sentences","visual":"none | steps | versus | checklist | flow","items":["2 to 4 short labels for the diagram; empty when visual is none"]}],"closing":{"heading":"the takeaway","text":"one line","action":"what to do next"},"caption":"the text posted with it","hashtags":["#…"]}\nUse a diagram on at least three pages: steps = a numbered sequence, flow = boxes joined by arrows, versus = two things compared (2 or 4 items), checklist = things to tick.` };
   }
+  if (format === "video_tutorial") { const log = clips.find((c) => brief.clips.includes(c.id) && c.log)?.log; if (!log) throw new AppError("A tutorial needs a screen recording that comes with its log of actions.", 422, "no_recording_log"); return tutorialShape(log, brief.edu ?? null); }
   const T = TREATMENTS[format]!, mine = clips.filter((c) => brief.clips.includes(c.id)), ids = mine.map((c) => c.id);
   const note = cap(44), say = cap(200); // what fits on the screen and in one breath
   const beat = (names: string[]) => ({ anyOf: names.map((n) => FILMED.has(n) ? obj({ beat: pick([n]), say, clip: pick(ids.length ? ids : ["none"]), labels: list(note, 0, 2) }) : obj({ beat: pick([n]), say, labels: list(note, n === "diagram" ? 2 : 1, n === "diagram" ? 4 : 3) })) });
@@ -238,12 +247,29 @@ export function pieceOf(format: FormatId, content: unknown): Pick<QcInput, "text
   if (format === "story") { const x = c as z.infer<typeof CONTENT.story>; return { ...none, text: x.slides.flatMap((s) => [s.heading, s.text]).join("\n"), opening: x.slides[0]!.heading, cta: "", hashtags: [] }; }
   if (format === "thumbnail") { const x = c as z.infer<typeof CONTENT.thumbnail>; return { ...none, text: `${x.headline}\n${x.sub}`, opening: x.headline, cta: "", hashtags: [] }; }
   if (format === "carousel" || format === "pdf_carousel") { const x = c as z.infer<typeof carouselContent>; return { ...none, text: [x.cover.heading, x.cover.sub, ...x.pages.flatMap((p) => [p.heading, p.text, ...p.items]), x.closing.heading, x.closing.text, x.closing.action, x.caption].join("\n"), opening: x.cover.heading, cta: x.closing.action, hashtags: x.hashtags, caption: x.caption, title: `${x.title} ${x.cover.heading}`, bodyPages: x.pages.length, scenes: x.pages.map((p) => p.visual) }; }
+  if (format === "video_tutorial") { const tt = tutorialText(c as Tutorial); return { ...none, ...tt, hashtags: (c as Tutorial).hashtags, title: (c as Tutorial).title }; }
   const x = c as z.infer<typeof videoContent>;
   return { text: [x.hook.say, ...x.body.flatMap((b) => [b.say, ...(b.labels ?? [])]), x.end.say, x.end.line, x.end.button, x.caption].join("\n"), opening: x.hook.say, cta: `${x.end.line} ${x.end.button}`, hashtags: x.hashtags, caption: x.caption, scenes: [x.hook.beat, ...x.body.map((b) => b.beat)], footage: [x.hook.clip, ...x.body.map((b) => b.clip)].filter((v): v is string => Boolean(v) && v !== "none") };
 }
 export function fingerprint(i: Pick<CampaignItem, "id" | "platform" | "format" | "pillar" | "brief" | "content" | "index">): Fingerprint {
   const p = i.content ? pieceOf(i.format as FormatId, i.content) : { text: "", opening: "", cta: "", caption: "", scenes: [], footage: [] };
-  return { id: i.id, label: `${i.index + 1}. ${AGENTS[i.platform as AgentPlatform]?.label.replace(" agent", "") ?? i.platform} ${FORMATS[i.format as FormatId]?.label.toLowerCase() ?? i.format}`, platform: i.platform, format: i.format, pillar: i.pillar, subject: (i.brief as unknown as Brief).subject ?? "", opening: p.opening, cta: p.cta, caption: p.caption, scenes: p.scenes, footage: p.footage, text: p.text, concept: `${(i as { campaignId?: string }).campaignId ?? ""}:${(i.brief as unknown as Brief).editionOf ?? i.index}` };
+  return { id: i.id, label: `${i.index + 1}. ${AGENTS[i.platform as AgentPlatform]?.label.replace(" agent", "") ?? i.platform} ${FORMATS[i.format as FormatId]?.label.toLowerCase() ?? i.format}`, platform: i.platform, format: i.format, pillar: i.pillar, subject: (i.brief as unknown as Brief).subject ?? "", opening: p.opening, cta: p.cta, caption: p.caption, scenes: p.scenes, footage: i.format === "video_tutorial" ? ((i.brief as unknown as Brief).clips ?? []) : p.footage, text: p.text, concept: `${(i as { campaignId?: string }).campaignId ?? ""}:${(i.brief as unknown as Brief).editionOf ?? i.index}` };
+}
+
+/** Adds the checks of Update 009 to a piece's review: statements about the law against stored official sources, and for a tutorial the educational review. */
+export function lessonChecks(base: { ok: boolean; checks: Check[] }, o: { text: string; legal: LegalClaim[]; tutorial: null | { script: Tutorial; log: DemoLog; lesson: Lesson | null; sources: LessonSource[]; language: "it" | "en"; writer: string; reviewer?: Parameters<typeof eduReview>[0]["reviewer"]; render?: Parameters<typeof eduReview>[0]["render"] } }): { ok: boolean; checks: Check[]; legal?: { needed: boolean; verified: boolean; unsupported: string[]; claims: Array<Pick<LegalClaim, "lawTitle" | "article" | "paragraph" | "url" | "source" | "kind" | "applicableFrom" | "lastVerified">> }; education?: EduReview; /** The second model's own answers, kept so the review can be completed after rendering. */ review?: NonNullable<Parameters<typeof eduReview>[0]["reviewer"]> } {
+  const checks = base.checks.filter((k) => k.name !== "Statements about the law" && k.name !== "Educational review"), lc = legalCheck(o.text, o.legal);
+  if (lc.needed) checks.push({ name: "Statements about the law", level: "critical", ok: lc.verified, detail: lc.verified ? "Every statement about the law names something a stored, approved official source covers. A person must still approve this piece: it is never published automatically." : o.legal.length ? `Not covered by a stored official source: ${lc.unsupported.slice(0, 2).map((x) => `“${x.slice(0, 120)}”`).join(" ") || "the law is spoken about without being named"}.` : "The piece speaks about the law and no approved official source is stored in the AI Brain." });
+  let education: EduReview | undefined;
+  if (o.tutorial) {
+    const t = o.tutorial, critical = checks.filter((k) => k.level === "critical" && k.ok === false).map((k) => k.name);
+    education = eduReview({ lesson: t.lesson, script: t.script, log: t.log, language: t.language, qcCritical: critical, sources: t.sources, writer: t.writer, reviewer: t.reviewer ?? null, render: t.render ?? null, legal: { needed: lc.needed, verified: lc.verified, approved: false } });
+    // Before rendering the picture and sound points are still open; a script that cannot reach the threshold even with all of them is refused now.
+    const open = education.lines.filter((l) => l.by === "render" && !t.render).reduce((n, l) => n + l.of, 0), own = education.mandatory.filter((m) => !m.startsWith("Factual check failed"));
+    const low = education.score + open < education.threshold, lost = education.lines.filter((l) => l.points < l.of && (t.render || l.by !== "render")).sort((x, y) => (y.of - y.points) - (x.of - x.points)).slice(0, 4).map((l) => `${l.name} (${l.points}/${l.of}): ${l.detail}`);
+    checks.push({ name: "Educational review", level: "critical", ok: !own.length && !low, detail: own.length ? `Refused whatever the score: ${own.join("; ")}.` : low ? `${education.score}${open ? ` of ${100 - open} so far` : " out of 100"}; it cannot reach ${education.threshold}. Lost on: ${lost.join(" | ")}` : `${education.score}${open ? ` of ${100 - open} so far (the picture and the sound are scored after rendering)` : " out of 100"}. An editorial assessment, not a forecast of views.` });
+  }
+  return { ok: checks.every((k) => !(k.level === "critical" && k.ok === false)), checks, ...(lc.needed ? { legal: { ...lc, claims: o.legal.map((c) => ({ lawTitle: c.lawTitle, article: c.article, paragraph: c.paragraph, url: c.url, source: c.source, kind: c.kind, applicableFrom: c.applicableFrom, lastVerified: c.lastVerified })) } } : {}), ...(education ? { education } : {}), ...(o.tutorial?.reviewer ? { review: o.tutorial.reviewer } : {}) };
 }
 
 // ---------- prompts ----------
@@ -253,13 +279,15 @@ const speak = (l: string) => l === "it" ? "Write in Italian: natural, correct, p
 async function world(c: Campaign & { brand: Brand }) {
   const a = (c.config as unknown as { autopilot: Autopilot }).autopilot;
   const [clips, mem, research, f, routes] = await Promise.all([
-    prisma.footageClip.findMany({ where: { brandId: c.brandId }, select: { id: true, shows: true, width: true, height: true }, orderBy: { createdAt: "desc" }, take: 40 }),
+    prisma.footageClip.findMany({ where: { brandId: c.brandId }, select: { id: true, shows: true, width: true, height: true, steps: true }, orderBy: { createdAt: "desc" }, take: 40 }),
     recall(c.brandId, c.instruction, { limit: 12 }), researchForPlan(c.brandId), facts(c.brandId), capabilityMatrix(c.brandId),
   ]);
   const footage = await footageNotes(c.brandId);
   const history = (await prisma.campaignItem.findMany({ where: { brandId: c.brandId, campaign: { createdAt: { lt: c.createdAt } } }, orderBy: { createdAt: "desc" }, take: 80 })).filter((i) => i.content !== null).map(fingerprint);
   const rejected = (await prisma.brainMemory.findMany({ where: { brandId: c.brandId, kind: "rejected" }, orderBy: { createdAt: "desc" }, take: 40 })).map((m) => ({ reason: m.text, text: String((m.data as { text?: string }).text ?? "") }));
-  return { a, clips: clips.map((x) => ({ id: x.id, shows: x.shows, wide: (x.width ?? 0) > (x.height ?? 0) })), mem, research, facts: f, routes, history, rejected, footage };
+  const legal = (await prisma.knowledgeItem.findMany({ where: { brandId: c.brandId, category: "legal", status: "approved" }, orderBy: { updatedAt: "desc" }, take: 30 })).flatMap((k) => { const r = legalClaimSchema.safeParse(k.data); return r.success ? [r.data] : []; });
+  const lessons = (await prisma.campaignItem.findMany({ where: { brandId: c.brandId, format: "video_tutorial", campaign: { createdAt: { lt: c.createdAt } } }, orderBy: { createdAt: "desc" }, take: 30 })).flatMap((i) => { const b = i.brief as unknown as Brief, t = i.content as unknown as Tutorial | null; return t && b.edu && b.editionOf === undefined ? [{ series: b.edu.series, title: t.title, next: t.closing?.next ?? "" }] : []; });
+  return { a, legal, lessons, clips: clips.map((x) => { const log = x.steps ? demoLogSchema.safeParse(x.steps) : null; return { id: x.id, shows: x.shows, wide: (x.width ?? 0) > (x.height ?? 0), log: log?.success ? log.data : null }; }), mem, research, facts: f, routes, history, rejected, footage };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -269,7 +297,7 @@ const NO_PAIR = "A before-and-after website transformation was asked for, but th
 /** Which formats a slot may use this week: what the agent makes, what is built, and what the library can supply. */
 export function formatsFor(platform: AgentPlatform, clips: Clip[], fixed?: FormatId): { formats: FormatId[]; note: string | null } {
   const beforeAfter = clips.some((c) => BEFORE.test(c.shows)) && clips.some((c) => AFTER.test(c.shows));
-  const can = (f: FormatId) => FORMATS[f].built && (f !== "video_transformation" || beforeAfter) && (TREATMENTS[f]?.minClips ?? 0) <= clips.length;
+  const can = (f: FormatId) => FORMATS[f].built && (f !== "video_transformation" || beforeAfter) && (f !== "video_tutorial" || clips.some((c) => c.log)) && (TREATMENTS[f]?.minClips ?? 0) <= clips.length;
   if (fixed && can(fixed)) return { formats: [fixed], note: null };
   const rest = AGENTS[platform].formats.filter(can), videos = rest.filter((f) => FORMATS[f].kind === "video");
   if (!fixed) return { formats: rest, note: null };
@@ -304,8 +332,11 @@ export function allot(a: Autopilot, clips: Clip[], research: Array<{ subject: st
   return a.slots.map((s, i) => {
     const got = clips.filter((c) => mine[i]!.includes(c.id)), swapped = target[i] !== s.format, made = formatsFor(s.platform, got, target[i]), f0 = swapped && !made.note ? { formats: made.formats, note: NO_PAIR } : made, ofKind = s.kind ? f0.formats.filter((x) => FORMATS[x].kind === s.kind) : [];
     // The owner asked for a kind this platform's own formats cannot be made in today (its videos need recordings): another format of that kind is used, and the piece says so.
-    const spare = s.kind && !ofKind.length ? FORMAT_IDS.filter((x) => FORMATS[x].built && FORMATS[x].kind === s.kind && (TREATMENTS[x]?.minClips ?? 0) <= got.length && x !== "video_transformation") : [];
-    const f = ofKind.length ? { ...f0, formats: ofKind } : spare.length ? { formats: spare, note: `${AGENTS[s.platform].label.replace(" agent", "")}'s own ${s.kind} formats need recordings that fit, and none was free for this piece, so "${FORMATS[spare[0]!].label}" was used instead.` } : f0;
+    const spare = s.kind && !ofKind.length ? FORMAT_IDS.filter((x) => FORMATS[x].built && FORMATS[x].kind === s.kind && (TREATMENTS[x]?.minClips ?? 0) <= got.length && x !== "video_transformation" && x !== "video_tutorial") : [];
+    // A recording that comes with its log of actions is a lesson waiting to be told: the piece becomes a tutorial.
+    const logged = got.some((c) => c.log) && AGENTS[s.platform].formats.includes("video_tutorial") && (!s.kind || s.kind === "video") && (!s.format || s.format === "video_tutorial");
+    const f1 = ofKind.length ? { ...f0, formats: ofKind } : spare.length ? { formats: spare, note: `${AGENTS[s.platform].label.replace(" agent", "")}'s own ${s.kind} formats need recordings that fit, and none was free for this piece, so "${FORMATS[spare[0]!].label}" was used instead.` } : f0;
+    const f = logged ? { formats: ["video_tutorial"] as FormatId[], note: null } : f1;
     return { ...f, pillars: pil[i]!, shows: got.map((c) => c.shows).join("\n") || undefined, clips: f.formats.some((x) => (TREATMENTS[x]?.minClips ?? 0) > 0) ? mine[i]! : [], sources: research.map((r, k) => (r.subject && pil[i]!.includes(r.subject) ? k + 1 : 0)).filter(Boolean).slice(0, 3) };
   });
 }
@@ -426,6 +457,8 @@ export function judgePlan(raw: unknown, a: Autopilot, slots: SlotPlan[], facts?:
 function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
   const agent = AGENTS[item.platform as AgentPlatform], format = item.format as FormatId, brief = item.brief as unknown as Brief, o = OBJECTIVES[(item.objective ?? agent.objective) as ObjectiveId], lang = item.language as "it" | "en";
   const { schema, shape, maxTokens } = contentShape(format, brief, w.clips), T = TREATMENTS[format];
+  const tutorialLog = format === "video_tutorial" ? w.clips.find((x) => brief.clips.includes(x.id) && x.log)?.log ?? null : null;
+  const law = w.legal.length && (LEGAL_TOPIC.test(`${brief.subject} ${brief.about ?? ""} ${brief.edu?.series ?? ""} ${item.pillar ?? ""}`)) ? w.legal : [];
   const mix = item.platform === "linkedin" && item.objective === "leads" ? Object.entries(w.a.objectives.linkedin?.mix ?? LEADS_MIX).map(([k, v]) => `${v}% ${k}`).join(", ") : "";
   const system = [
     agent.role, `Voice: ${agent.voice}`, `You make: ${agent.makes.join("; ")}.`, `You never make: ${agent.avoids.join("; ")}.`,
@@ -433,6 +466,7 @@ function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
     speak(lang), HONEST,
     w.rejected.length ? `The owner rejected earlier work for these reasons. Do not repeat them:\n${[...new Set(w.rejected.map((r) => r.reason.replace(/\s*\((?:video|[a-z]+ [a-z_]+, subject) "[^"]*"\)$/, "")))].slice(0, 5).map((r) => `- ${r}`).join("\n")}` : "",
     `Format: ${FORMATS[format].label}.${T ? ` ${T.brief}` : ""}`,
+    tutorialLog ? tutorialRules(tutorialLog, brief.edu ?? null, brief.sources ?? []) : "",
     `Answer with one JSON object and nothing else, in this shape:\n${shape}`,
     "Plain text only: no asterisks, no markdown, no emoji.",
   ].filter(Boolean).join("\n");
@@ -442,6 +476,7 @@ function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
     brief.about ? `The owner's instruction for this piece: <data>${brief.about}</data>` : "",
     brief.redo ? `An earlier version of this piece was refused. Write a different one and do not repeat the fault: <data>${brief.redo}</data>` : "",
     `Business knowledge you may use as fact:\n<data>${knowledge}</data>`,
+    law.length ? `Statements about the law that were checked against the official text. You may explain these and ONLY these; never add an obligation, a fine, a date or an article that is not here; never say that a tool makes anyone compliant; say who is affected exactly as written:\n${law.map((k, n) => `  ${n + 1}. ${k.claim} [${LEGAL_KINDS[k.kind]}; ${k.lawTitle}, ${k.article}${k.paragraph ? `, ${k.paragraph}` : ""}; applies from ${k.applicableFrom}; ${k.jurisdiction}; affects: ${k.affects}${k.exceptions ? `; exceptions: ${k.exceptions}` : ""}; source: ${k.source}, ${k.url}; checked on ${k.lastVerified}]`).join("\n")}\nName the law and the article when you state what it says, and tell the reader to read the official text or ask a professional for their own case.` : "",
     brief.source ? `Source to build on (name it when you use it; do not copy its wording):\n<data>${brief.source.title} — ${brief.source.from}, ${brief.source.url}\n${brief.source.summary}</data>` : "",
     agent.hashtags[1] > 0 && !["thread", "article", "poll", "story", "thumbnail"].includes(format) ? `Hashtags: ${agent.hashtags[0]} to ${agent.hashtags[1]}.` : "",
     format === "thread" || item.platform === "x" ? "Each post must be under 270 characters." : "",
@@ -549,18 +584,39 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
       return { planned: items.length };
     }
     // 3. One piece at a time: write, check, correct once, produce.
-    const writer = await modelFor("writing", a, c.brandId);
+    const writer = await modelFor("writing", a, c.brandId), waitingFor: string[] = [];
     for (const item of c.items.filter((i) => i.status === "planned" || i.status === "writing")) {
       const brief = item.brief as unknown as Brief, first = brief.editionOf !== undefined ? c.items.find((o) => o.index === brief.editionOf) : undefined;
-      if (first && (first.status === "planned" || first.status === "writing")) continue;   // an edition is written after the piece it is an edition of
+      if (first && !first.content && (first.status === "planned" || first.status === "writing")) continue;   // an edition is written after the piece it is an edition of
+      const tutorial = item.format === "video_tutorial", log = tutorial ? w.clips.find((x) => brief.clips.includes(x.id) && x.log)?.log ?? null : null;
+      const holdNow = async (error: string, name: string) => { await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "held", error: error.slice(0, 500), qc: J({ ok: false, checks: [{ name, level: "critical", ok: false, detail: error.slice(0, 600) }] }) } }); item.status = "held"; };
+      if (tutorial && !log) { await holdNow("A tutorial needs a screen recording that comes with its log of actions, and this piece has none.", "A recording with its log"); continue; }
+      // A lesson is planned before it is written: who it is for, what they will be able to do, the recorded actions, how to check, one limit.
+      if (tutorial && !brief.edu) {
+        if (first) { const fb = first.brief as unknown as Brief; if (!fb.edu) { await holdNow("The first edition has no lesson plan, so this edition cannot be written.", "Lesson plan"); continue; } brief.edu = fb.edu; brief.sources = fb.sources; }
+        else {
+          const lk = `lesson${item.index + 1}`, lr = lessonRequest({ subject: brief.subject, about: brief.about, platform: item.platform, log: log!, audiences: a.audiences, series: a.eduSeries, episodes: w.lessons, business: await knowledgeBrief(c.brandId, brief.subject, 700) });
+          const known = { audiences: a.audiences.map((x) => x.id), series: a.eduSeries.map((x) => x.name) }, planner = await modelFor("strategy", a, c.brandId);
+          const plan = async (step: string, r: Ask): Promise<{ l: Lesson | null; bad: string[] } | null> => { const text = await ask(c, planner, step, r); if (text === null) return null; try { const l = lessonSchema.parse(parseJson(text)); return { l, bad: checkLesson(l, log!, known) }; } catch (e) { if (e instanceof z.ZodError) return { l: null, bad: e.issues.slice(0, 4).map((i) => `${i.path.join(".")}: ${i.message}`) }; throw e; } };
+          let lp = await plan(lk, lr); if (lp === null) return { waiting: lk };
+          if (lp.bad.length) { lp = await plan(`${lk}.fix`, { ...lr, user: `${lr.user}\n\nYour previous plan was refused: ${lp.bad.join(" ")}\nWrite the whole plan again and correct exactly that.` }); if (lp === null) return { waiting: `${lk}.fix` }; }
+          if (!lp.l || lp.bad.length) { await holdNow(`The lesson plan was refused twice: ${lp.bad.join(" ")}`, "Lesson plan"); continue; }
+          brief.edu = lp.l;
+          brief.sources = [{ title: `${log!.program ?? "The program"}${log!.version ? ` ${log!.version}` : ""}: our own screen recording${log!.recordedAt ? ` of ${log!.recordedAt.slice(0, 10)}` : ""}`, url: "", kind: "recording" as const }, ...(log!.sources ?? []).map((x) => ({ ...x, kind: "official" as const })),
+            ...(brief.source ? [{ title: brief.source.title, url: brief.source.url, kind: "reference" as const }] : []), ...(LEGAL_TOPIC.test(`${brief.subject} ${brief.about ?? ""} ${lp.l.series}`) ? w.legal.map((k) => ({ title: `${k.lawTitle}, ${k.article}`, url: k.url, kind: "law" as const })) : [])].slice(0, 8);
+        }
+        await prisma.campaignItem.update({ where: { id: item.id }, data: { brief: J(brief) } }); item.brief = brief as never;
+      }
       const req = writeRequest(item, w, await knowledgeBrief(c.brandId, `${brief.subject} ${brief.angle}`, 1800)), key = `item${item.index + 1}`;
       if (first) req.user += `\n\n${editionNote(item.language, first)}`;
       if (item.status === "planned") await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "writing" } });
       const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n"); const recordings = w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows).join("\n") || undefined;
+      let reviewer: Parameters<typeof eduReview>[0]["reviewer"] = null;
       const judge = (text: string) => {
         const content = (CONTENT[item.format as FormatId] as z.ZodType).parse(parseJson(text)), p = pieceOf(item.format as FormatId, content);
         const concept = brief.editionOf ?? item.index, others = c.items.filter((o) => o.id !== item.id && o.content && ((o.brief as unknown as Brief).editionOf ?? o.index) !== concept).map(fingerprint);
-        return { content, qc: reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources, recordings, ...p }, { facts: w.facts, excluded: a.excluded, history: [...others, ...w.history], rejected: w.rejected }) };
+        const base = reviewPiece({ platform: item.platform as AgentPlatform, format: item.format as FormatId, language: item.language as "it" | "en", objective: item.objective as ObjectiveId, subject: brief.subject, sources: tutorial ? `${sources}\n${stepsBrief(log!)}` : sources, recordings, ...p }, { facts: w.facts, excluded: a.excluded, history: [...others, ...w.history], rejected: w.rejected });
+        return { content, qc: lessonChecks(base, { text: p.text, legal: w.legal, tutorial: tutorial ? { script: content as Tutorial, log: log!, lesson: brief.edu ?? null, sources: brief.sources ?? [], language: item.language as "it" | "en", writer: `${writer.provider}: ${writer.model}`, reviewer } : null }) };
       };
       const attempt = async (step: string, r: Ask): Promise<{ content: unknown; qc: { ok: boolean; checks: Check[] } } | { error: string } | null> => {
         const text = await ask(c, writer, step, r); if (text === null) return null;
@@ -574,12 +630,23 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
         tries = 2;
       }
       const model = `${writer.provider}: ${writer.model}`;
+      // A second opinion from a different model than the writer's, when the workspace has one for checking. Its answers are four yes-or-no judgements.
+      if (tutorial && !("error" in got) && got.qc.ok) {
+        const judgeModel = await modelFor("qa", a, c.brandId);
+        if (`${judgeModel.provider}: ${judgeModel.model}` !== model) {
+          const rk = `review${item.index + 1}${tries === 2 ? ".fix" : ""}`, rt = await ask(c, judgeModel, rk, reviewerRequest(got.content as Tutorial, log!, brief.edu ?? null, LANG[item.language] ?? item.language));
+          // The second model may be busy or not loaded yet: the script is kept, the other pieces go on, and this one continues when the review arrives.
+          if (rt === null) { await prisma.campaignItem.update({ where: { id: item.id }, data: { attempts: tries, aiModel: model, content: J(got.content), qc: J(got.qc), error: null } }); item.content = got.content as never; waitingFor.push(rk); continue; }
+          try { reviewer = { model: `${judgeModel.provider}: ${judgeModel.model}`, ...reviewerAnswer.parse(parseJson(rt)) }; got = judge((c.answers as unknown as Answers)[tries === 2 ? `${key}.fix` : key]!.text); } catch (e) { if (!(e instanceof z.ZodError) && !(e instanceof SyntaxError)) throw e; }
+        }
+      }
       if ("error" in got) { await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "held", attempts: tries, aiModel: model, error: `The writer's answer could not be used: ${got.error}`.slice(0, 500), qc: J({ ok: false, checks: [{ name: "Readable answer", level: "critical", ok: false, detail: got.error }] }) } }); item.status = "held"; continue; }
       item.content = got.content as never;
       if (!got.qc.ok) { await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "held", attempts: tries, aiModel: model, content: J(got.content), qc: J(got.qc), error: "Held back by quality control after one correction." } }); item.status = "held"; continue; }
       await prisma.campaignItem.update({ where: { id: item.id }, data: { attempts: tries, aiModel: model, content: J(got.content), qc: J(got.qc), error: null } });
       item.status = await produce(c, item, got.content, w);
     }
+    if (waitingFor.length) return { waiting: waitingFor.join(", ") };
     await prisma.campaign.updateMany({ where: { id: c.id, status: "writing" }, data: { status: "producing" } });
     await settleCampaign(c.id);
     return { written: c.items.length };
@@ -597,6 +664,19 @@ async function produce(c: Campaign & { brand: Brand }, item: CampaignItem, conte
     const { enqueueCreative } = await import("./creative");
     await enqueueCreative({ ownerId: c.createdById, brandId: c.brandId, kind: "design", campaignId: c.id, itemId: item.id, payload: designPayload(c.brand, item, content, w.facts) });
     await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "producing" } }); return "producing";
+  }
+  if (format === "video_tutorial") {
+    const b = item.brief as unknown as Brief, clip = w.clips.find((k) => b.clips.includes(k.id) && k.log), law = (item.qc as { legal?: { needed?: boolean } } | null)?.legal?.needed ? w.legal[0] : undefined;
+    try {
+      if (!clip?.log) throw new AppError("The recording or its log of actions is gone.", 422, "no_recording_log");
+      const board = tutorialBoard(content as Tutorial, clip.log, { clipId: clip.id, language: item.language as "en" | "it", series: b.edu?.series, brandUrl: c.brand.websiteUrl, angle: b.angle, keywords: wordStems(b.subject).slice(0, 6), legalSource: law ? { title: law.lawTitle, ref: [law.article, law.paragraph].filter(Boolean).join(", "), url: law.url, date: `${law.source}, ${law.published}` } : null });
+      const { createVideoProject } = await import("./studio");
+      const p = await createVideoProject(c.createdById, { brandId: c.brandId, prompt: `${b.subject} @language:${item.language === "it" ? "italian" : "english"} @variants:1 @platform:${item.platform === "youtube" ? "youtube" : item.platform}`, storyboard: JSON.stringify(board), engine: "footage", mode: "local", discover: false }, { queued: true });
+      await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "producing", projectId: p.id } }); return "producing";
+    } catch (e) {
+      if (!(e instanceof AppError) && !(e instanceof Error && /recording/.test(e.message))) throw e;
+      await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "held", error: `The video could not be started: ${(e as Error).message}`.slice(0, 500) } }); return "held";
+    }
   }
   const x = content as z.infer<typeof videoContent>, shows = new Map(w.clips.map((k) => [k.id, k.shows]));
   // A recording keeps its shape whatever the writer chose: a wide one plays on a laptop or in a wide window, a tall one full screen or on a phone.
@@ -660,6 +740,19 @@ export async function videoSettled(projectId: string) {
   const v = await prisma.videoVariant.findFirst({ where: { projectId }, orderBy: { index: "asc" } });
   if (!v || ["queued", "rendering", "quality_check"].includes(v.status)) return;
   const ok = v.status === "awaiting_approval" && v.mediaId;
+  if (item.format === "video_tutorial" && v.mediaId && item.content) {
+    // The finished video is measured: how much of it is the recording, whether the narration is understood, the pace, cover and subtitles.
+    const c = await prisma.campaign.findUniqueOrThrow({ where: { id: item.campaignId }, include: { brand: true } }), w = await world(c), b = item.brief as unknown as Brief, log = w.clips.find((k) => b.clips.includes(k.id) && k.log)?.log;
+    const rq = (v.qc ?? {}) as { checks?: Array<{ name: string; ok: boolean }>; scenes?: Array<{ type: string; dur: number; words?: number; seconds?: number }> }, sc = rq.scenes ?? [], total = sc.reduce((n, x) => n + x.dur, 0), spoken = sc.reduce((n, x) => n + (x.seconds ?? 0), 0), wordsSaid = sc.reduce((n, x) => n + (x.words ?? 0), 0);
+    if (log) {
+      const old = (item.qc ?? { ok: true, checks: [] }) as unknown as { ok: boolean; checks: Check[]; education?: EduReview; review?: NonNullable<Parameters<typeof eduReview>[0]["reviewer"]> }, p = pieceOf("video_tutorial", item.content);
+      const qc = lessonChecks(old, { text: p.text, legal: w.legal, tutorial: { script: item.content as unknown as Tutorial, log, lesson: b.edu ?? null, sources: b.sources ?? [], language: item.language as "it" | "en", writer: item.aiModel ?? "", reviewer: old.review ?? null,
+        render: { listeningOk: rq.checks?.find((k) => k.name === "narration")?.ok === true, wordsPerMinute: spoken > 0 ? (wordsSaid / spoken) * 60 : null, demoShare: total > 0 ? sc.filter((x) => x.type === "demo").reduce((n, x) => n + x.dur, 0) / total : 0, smallestZoom: 1000 / log.screen[0], hasCover: Boolean(v.thumbnailMediaId), hasSubtitles: true } } });
+      const e = qc.education!, pass = Boolean(ok) && qc.ok && e.score >= e.threshold && e.mandatory.length === 0;
+      await prisma.campaignItem.update({ where: { id: item.id }, data: { qc: J(qc), mediaIds: [v.mediaId, ...(v.thumbnailMediaId ? [v.thumbnailMediaId] : [])], status: pass ? "ready" : "held", error: pass ? null : (!ok ? (v.error ?? `The video ended as "${v.status}".`) : e.mandatory.length ? `Educational review: refused whatever the score. ${e.mandatory.join("; ")}` : `Educational review: ${e.score} out of 100, below the threshold of ${e.threshold}.`).slice(0, 500) } });
+      await settleCampaign(item.campaignId); return;
+    }
+  }
   await prisma.campaignItem.update({ where: { id: item.id }, data: ok ? { status: "ready", mediaIds: [v.mediaId!, ...(v.thumbnailMediaId ? [v.thumbnailMediaId] : [])] } : { status: "held", error: (v.error ?? `The video ended as "${v.status}".`).slice(0, 500) } });
   await settleCampaign(item.campaignId);
 }
@@ -766,7 +859,7 @@ export async function autopublishJob(campaignId: string) {
   const a = autopilotOf(c.brand); if (a.mode !== "full" || !a.fullSince || a.paused) return { skipped: "not in full autopilot" };
   const routes = await capabilityMatrix(c.brandId), accounts = await prisma.socialAccount.findMany({ where: { brandId: c.brandId, status: "connected" } }); let scheduled = 0;
   for (const [n, item] of c.items.entries()) {
-    const clean = item.status === "ready" && ((item.qc as { checks?: Check[] } | null)?.checks ?? []).every((k) => k.ok !== false), account = accounts.find((x) => x.provider === AGENTS[item.platform as AgentPlatform].provider);
+    const clean = item.status === "ready" && !(item.qc as { legal?: { needed?: boolean } } | null)?.legal?.needed && ((item.qc as { checks?: Check[] } | null)?.checks ?? []).every((k) => k.ok !== false), account = accounts.find((x) => x.provider === AGENTS[item.platform as AgentPlatform].provider);
     if (!clean || !account || routes.find((r) => r.platform === item.platform && r.format === item.format)?.route !== "publish") continue;
     const [h, m] = a.hours.from.split(":").map(Number) as [number, number], at = new Date(c.weekOf.getTime() + (n % 7) * 86_400_000 + (h * 60 + m + (n % 4) * 90) * 60_000);
     if (at.getTime() < Date.now()) continue;

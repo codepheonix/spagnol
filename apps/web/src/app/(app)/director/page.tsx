@@ -1,4 +1,4 @@
-import { AGENTS, AGENT_PLATFORMS, FORMATS, KNOWLEDGE, MEMORY_KINDS, MODEL_ROLES, NOT_BUILT, OBJECTIVES, autopilotOf, capabilityMatrix, getAiConfig, latestResearch, listKnowledge, listMemory, objectiveOf } from "@sm/core";
+import { AGENTS, AGENT_PLATFORMS, FORMATS, KNOWLEDGE, LEGAL_KINDS, legalClaimSchema, MEMORY_KINDS, MODEL_ROLES, NOT_BUILT, OBJECTIVES, autopilotOf, capabilityMatrix, getAiConfig, latestResearch, listKnowledge, listMemory, objectiveOf } from "@sm/core";
 import { requireBrand, requireUser } from "@/lib/auth";
 import { KnowledgeBoard, MemoryBoard, ResearchNow } from "@/components/Brain";
 
@@ -13,7 +13,7 @@ export default async function DirectorPage() {
     <main className="page">
       <h1>AI Brain — {brand.name}</h1>
       <p className="muted" style={{ maxWidth: 720 }}>The marketing director of this workspace. It knows the business from what you approve here, remembers what worked and what you rejected, reads the sources you allow every day, and plans each week in <a href="/autopilot">Autopilot</a>.</p>
-      <KnowledgeBoard brandId={brand.id} hasSite={Boolean(brand.websiteUrl)} categories={Object.entries(KNOWLEDGE)} items={knowledge.map((k) => { const d = k.data as { price?: number; currency?: string; unit?: string; hex?: string }; return { id: k.id, category: k.category, title: k.title, body: k.body, sourceUrl: k.sourceUrl, origin: k.origin, approved: k.status === "approved", price: d.price ?? null, currency: d.currency ?? null, unit: d.unit ?? null, hex: d.hex ?? null }; })} />
+      <KnowledgeBoard brandId={brand.id} hasSite={Boolean(brand.websiteUrl)} categories={Object.entries(KNOWLEDGE)} legalKinds={Object.entries(LEGAL_KINDS)} items={knowledge.map((k) => { const d = k.data as { price?: number; currency?: string; unit?: string; hex?: string }, law = k.category === "legal" ? legalClaimSchema.safeParse(k.data) : null; return { legal: law?.success ? law.data : null, id: k.id, category: k.category, title: k.title, body: k.body, sourceUrl: k.sourceUrl, origin: k.origin, approved: k.status === "approved", price: d.price ?? null, currency: d.currency ?? null, unit: d.unit ?? null, hex: d.hex ?? null }; })} />
       <MemoryBoard brandId={brand.id} kinds={Object.entries(MEMORY_KINDS)} memories={memories.map((m) => ({ id: m.id, kind: m.kind, text: m.text, at: day(m.createdAt) }))} />
 
       <section className="card" id="research" style={{ marginTop: 16 }}>

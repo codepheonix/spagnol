@@ -4,21 +4,22 @@ import { useRouter } from "next/navigation";
 import { api } from "./api";
 import { uploadMedia } from "./MediaUploader";
 
-export interface ClipView { id: string; mediaId: string; source: string; shows: string; seconds: number | null; author: string | null; sourceUrl: string | null; licence: string; creditRequired: boolean }
+export interface ClipView { id: string; mediaId: string; source: string; shows: string; steps?: number; seconds: number | null; author: string | null; sourceUrl: string | null; licence: string; creditRequired: boolean }
 export interface StockSource { id: string; label: string; signup: string | null; ready: boolean }
 interface Found { source: string; externalId: string; title: string; seconds: number; width: number; height: number; pageUrl: string; preview: string | null; author: string; licence: string }
 const FROM: Record<string, string> = { upload: "Your upload", pexels: "Pexels", pixabay: "Pixabay", commons: "Wikimedia Commons", generated: "Made with AI" };
 
 export function AddClip({ brandId }: { brandId: string }) {
-  const router = useRouter(), file = useRef<HTMLInputElement>(null);
+  const router = useRouter(), file = useRef<HTMLInputElement>(null), log = useRef<HTMLInputElement>(null);
   const [f, setF] = useState({ name: "", shows: "", rights: "", licence: "", sourceUrl: "", author: "", credit: false });
   const [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState<string | null>(null);
   const save = async () => {
     setErr(null); setBusy("Uploading…");
     try {
+      const steps = log.current?.files?.[0] ? await log.current.files[0].text() : undefined;
       const m = await uploadMedia(brandId, file.current!.files![0]!); setBusy("Checking the clip…");
-      await api("/api/footage", { method: "POST", json: { brandId, mediaId: m.id, shows: f.shows, rights: f.rights, ...(f.rights === "licensed" ? { licence: f.licence, ...(f.sourceUrl ? { sourceUrl: f.sourceUrl } : {}), ...(f.author ? { author: f.author } : {}), creditRequired: f.credit } : {}) } });
-      setF({ name: "", shows: "", rights: "", licence: "", sourceUrl: "", author: "", credit: false }); if (file.current) file.current.value = ""; router.refresh();
+      await api("/api/footage", { method: "POST", json: { brandId, mediaId: m.id, shows: f.shows, rights: f.rights, ...(steps ? { steps } : {}), ...(f.rights === "licensed" ? { licence: f.licence, ...(f.sourceUrl ? { sourceUrl: f.sourceUrl } : {}), ...(f.author ? { author: f.author } : {}), creditRequired: f.credit } : {}) } });
+      setF({ name: "", shows: "", rights: "", licence: "", sourceUrl: "", author: "", credit: false }); if (file.current) file.current.value = ""; if (log.current) log.current.value = ""; router.refresh();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
   };
   return (
@@ -26,6 +27,9 @@ export function AddClip({ brandId }: { brandId: string }) {
       <h2 style={{ marginTop: 0 }}>Add your own clip</h2>
       <label htmlFor="clip-file">Video file</label>
       <input id="clip-file" ref={file} type="file" accept="video/mp4,video/quicktime,video/webm" onChange={(e) => setF({ ...f, name: e.target.files?.[0]?.name ?? "" })} />
+      <label htmlFor="clip-log" style={{ marginTop: 10 }}>Log of actions, for a screen recording (optional)</label>
+      <input id="clip-log" ref={log} type="file" accept="application/json,.json" />
+      <p className="small muted" style={{ margin: "4px 0 0" }}>The recorder writes this file beside the video: every click and what appeared, with its time. With it the AI Brain can make a tutorial, and a script may describe only the steps in it.</p>
       <label htmlFor="clip-shows" style={{ marginTop: 10 }}>What does it show?</label>
       <input id="clip-shows" value={f.shows} onChange={(e) => setF({ ...f, shows: e.target.value })} placeholder="tiler laying bathroom tiles by hand, close" />
       <p className="small muted" style={{ margin: "4px 0 10px" }}>Plain English words work best: the script writer uses them to choose the right moment.</p>
@@ -83,6 +87,7 @@ export function ClipGrid({ clips }: { clips: ClipView[] }) {
         <article className="card" key={c.id} style={{ padding: 12 }}>
           <video src={`/api/media/${c.mediaId}`} controls muted playsInline preload="metadata" style={{ width: "100%", aspectRatio: "9 / 14", objectFit: "cover", borderRadius: 10, background: "#000" }} />
           <p className="small" style={{ margin: "8px 0 4px" }}>{c.shows}</p>
+          {c.steps ? <p className="small" style={{ margin: "0 0 4px" }}><span className="badge ok">Screen recording with {c.steps} logged actions</span></p> : null}
           <p className="small muted" style={{ margin: 0 }}>{FROM[c.source] ?? c.source}{c.seconds ? `, ${c.seconds.toFixed(1)} s` : ""}. {c.licence}{c.author ? `, ${c.author}` : ""}{c.sourceUrl ? <> (<a href={c.sourceUrl} target="_blank" rel="noreferrer">source</a>)</> : null}</p>
           <button className="small" style={{ marginTop: 8 }} onClick={() => { if (window.confirm("Take this clip out of the library? The file stays in the Media library.")) void api(`/api/footage/${c.id}`, { method: "DELETE" }).then(() => router.refresh()); }}>Remove</button>
         </article>

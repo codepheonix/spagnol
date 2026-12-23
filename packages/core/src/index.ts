@@ -43,6 +43,7 @@ export * from "./discovery";
 export * from "./routing";
 export * from "./director";
 export * from "./production";
+export * from "./education";
 export * from "./understanding";
 export * from "./campaign";
 export * from "./leads";

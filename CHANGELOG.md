@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased — `feature/ai-content-growth-engine`
+- **Update 009, lessons**: a tutorial is built on a real screen recording that comes with a log of every action.
+  The lesson is planned before it is written; the script may describe only recorded steps. New scenes: the
+  recording with camera, highlight and click marks; a check table; a limit card; a closing card with the next lesson.
+- **Recorder** (`packages/creative/demo/record.py`): operates a desktop program on a virtual screen and writes the log.
+- **Educational review out of 100** (threshold 85) with faults that refuse a piece at any score; a second model
+  reads the script when one is set for checking.
+- **Statements about the law**: a knowledge kind with its official source and dates; such pieces always wait for a person.
+- **Audiences and series**: five audiences and eleven series, kept in the Autopilot settings.
 - **Update 008, one instruction instead of a weekly line-up**: "Make only what this instruction asks for" on
   Autopilot. The model reads which pieces and languages are asked for; subjects come from the research.
 - **Language editions**: every concept is written once per language, the second as its own edition with the

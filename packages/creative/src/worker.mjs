@@ -142,7 +142,9 @@ async function main() {
       const writes = LLM() ? await fetch(`${LLM()}/models`, { signal: AbortSignal.timeout(4000) }).then((r) => r.ok, () => false) : false;
       if (LLM() && !writes && !toldDown) { console.error("The text model on this machine is not answering. Writing jobs wait until it does."); toldDown = true; } else if (writes && toldDown) { console.error("The text model answers again."); toldDown = false; }
       const only = (process.env.IGERALD_WORKER_KINDS ?? "").split(",").map((k) => k.trim()).filter(Boolean), able = ["analyse", "design", ...(speaks ? ["render"] : []), ...(writes ? ["write"] : [])];
-      const { job, paused } = await client.claim({ kinds: only.length ? able.filter((k) => only.includes(k)) : able, stats: await machineStats(workDir) });
+      // IGERALD_WORKER_MODEL names the text model(s) this machine has loaded (comma-separated, as written in the app). Unset: any writing job is taken.
+      const models = (process.env.IGERALD_WORKER_MODEL ?? "").split(",").map((k) => k.trim()).filter(Boolean);
+      const { job, paused } = await client.claim({ kinds: only.length ? able.filter((k) => only.includes(k)) : able, ...(models.length ? { models } : {}), stats: await machineStats(workDir) });
       wait = 5;
       if (job) { console.error(`job ${job.id} (${job.kind})`); console.error(`job ${job.id}: ${await runJob(client, job, { workDir, modelDir })}`); if (!once) continue; }
       if (once) break;

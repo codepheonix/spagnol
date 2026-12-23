@@ -1,7 +1,9 @@
 // iGerald creative stage. Every scene is a pure function of its clock: __frame(t) sets every
 // moving value from t, so a frame can be filmed in any order and twice gives the same picture.
 import { oldSite, newSite, newMobile, compMobile, SEARCH_RESULTS } from "./sites.js";
-import { addLab, FULL } from "./lab.js";
+import { addLab, FULL as LAB } from "./lab.js";
+import { addLearn, LEARN } from "./learn.js";
+const FULL = { ...LAB, ...LEARN };
 
 // ---------- helpers ----------
 const $ = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; };
@@ -517,6 +519,7 @@ function hookOverlay(root, o, cue) {
 }
 
 addLab(SCENES, { $, css, esc, E, P, kf, clamp });
+addLearn(SCENES, { $, css, esc, E, P, kf, clamp });
 
 // ---------- entry points used by the capture script ----------
 let cur = null;

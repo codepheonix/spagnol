@@ -163,3 +163,12 @@ security architecture diagrams.
 - `GET /api/brain/routes` now also returns what was spent by job and the list of production methods. No key and no provider secret is in it.
 - A text that shows a recording may not credit an AI with what is seen ("Who made what is shown"): a factual rule added after the acceptance run showed the gap. Tested.
 - Not tested: the key form with a real key; the history download in a browser other than by its link.
+
+## Update 009: lessons, recordings with a log, statements about the law (23 Dec 2026)
+- One new column, `FootageClip.steps` (migration `20261223100000_footage_steps`); no new table. Applied to the local test database only.
+- The log of a recording is uploaded as text, at most 200 000 characters, parsed against a fixed shape and refused when it describes more seconds than the video has. It is shown to models as data; a script may name only step numbers that exist in it, checked by rule after the model answers.
+- Recordings are made with invented documents and a new, empty profile of the recorded program. The recorder writes what it typed into the log, so a credential must never be typed during a take; none was.
+- Statements about the law are a knowledge kind of their own. They cannot be saved without the official source, its address, the article, the dates, who is affected and the day last checked, and cannot be approved incomplete (tested). They are kept out of the general business facts. A piece that speaks about the law is never scheduled by Autopilot (tested by rule; no scheduling was run).
+- Two new critical checks: absolute promises ("no latency", "zero exposure", "guaranteed"…) and claims that local AI settles the law. Tested in English and Italian.
+- A worker can be limited to named models (`IGERALD_WORKER_MODEL`), so a second model reviews what the first wrote. The limit is applied in the claim query on the server.
+- Not tested: the log upload in a browser; a recording made on Windows, macOS or a phone (not built).

@@ -9,8 +9,9 @@ import { z } from "zod";
 import { AppError } from "./connections";
 import { audit } from "./audit";
 import { similarity } from "./similarity";
+import { legalClaimSchema } from "./education";
 
-export const KNOWLEDGE = { service: "Verified services", portfolio: "Real portfolio projects", reference: "Approved customer references", capability: "Technical capabilities", brand_colour: "Brand colours", identity: "Visual identity", founder: "Founder information", positioning: "Business positioning", industry: "Target industries", offer: "Approved offers", pricing: "Services and pricing", contact: "Contact information", prohibited: "Prohibited claims" } as const;
+export const KNOWLEDGE = { service: "Verified services", portfolio: "Real portfolio projects", reference: "Approved customer references", capability: "Technical capabilities", brand_colour: "Brand colours", identity: "Visual identity", founder: "Founder information", positioning: "Business positioning", industry: "Target industries", offer: "Approved offers", pricing: "Services and pricing", contact: "Contact information", prohibited: "Prohibited claims", legal: "Statements about the law" } as const;
 export type KnowledgeCategory = keyof typeof KNOWLEDGE;
 const CATS = Object.keys(KNOWLEDGE) as [KnowledgeCategory, ...KnowledgeCategory[]];
 
@@ -27,14 +28,16 @@ export const knowledgeSchema = z.object({
   unit: z.string().max(60).optional(),
   /** Colours only. */
   hex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-}).refine((v) => v.category !== "pricing" || !v.approved || (v.price !== undefined && v.currency), { message: "An approved price needs an amount and a currency." });
+  /** Statements about the law only: the official source and everything needed to check it again. */
+  legal: legalClaimSchema.optional(),
+}).refine((v) => v.category !== "legal" || v.legal !== undefined, { message: "A statement about the law needs its official source, the article, the dates, who it affects and the day it was last checked." }).refine((v) => v.category !== "pricing" || !v.approved || (v.price !== undefined && v.currency), { message: "An approved price needs an amount and a currency." });
 
 async function owned(userId: string, brandId: string) { const b = await prisma.brand.findFirst({ where: { id: brandId, ownerId: userId } }); if (!b) throw new AppError("Workspace not found.", 404, "not_found"); return b; }
 
 export async function listKnowledge(userId: string, brandId: string) { await owned(userId, brandId); return prisma.knowledgeItem.findMany({ where: { brandId }, orderBy: [{ category: "asc" }, { createdAt: "asc" }] }); }
 export async function saveKnowledge(userId: string, brandId: string, input: z.infer<typeof knowledgeSchema>): Promise<KnowledgeItem> {
   await owned(userId, brandId);
-  const data = { category: input.category, title: input.title, body: input.body, sourceUrl: input.sourceUrl || null, status: input.approved ? "approved" : "draft", approvedAt: input.approved ? new Date() : null, data: { ...(input.price !== undefined ? { price: input.price, currency: input.currency, unit: input.unit ?? "" } : {}), ...(input.hex ? { hex: input.hex.toLowerCase() } : {}) } as Prisma.InputJsonValue };
+  const data = { category: input.category, title: input.title, body: input.body, sourceUrl: input.sourceUrl || null, status: input.approved ? "approved" : "draft", approvedAt: input.approved ? new Date() : null, data: { ...(input.price !== undefined ? { price: input.price, currency: input.currency, unit: input.unit ?? "" } : {}), ...(input.hex ? { hex: input.hex.toLowerCase() } : {}), ...(input.category === "legal" && input.legal ? input.legal : {}) } as Prisma.InputJsonValue, ...(input.category === "legal" && input.legal ? { body: input.legal.claim, sourceUrl: input.legal.url } : {}) };
   if (input.id) {
     const have = await prisma.knowledgeItem.findFirst({ where: { id: input.id, brandId } });
     if (!have) throw new AppError("Knowledge item not found.", 404, "not_found");
@@ -47,6 +50,7 @@ export async function setKnowledgeApproved(userId: string, id: string, approved:
   const k = await prisma.knowledgeItem.findFirst({ where: { id, brand: { ownerId: userId } } });
   if (!k) throw new AppError("Knowledge item not found.", 404, "not_found");
   if (approved && k.category === "pricing" && typeof (k.data as { price?: unknown }).price !== "number") throw new AppError("Add the amount and the currency before approving a price.", 422, "knowledge_no_price");
+  if (approved && k.category === "legal" && !legalClaimSchema.safeParse(k.data).success) throw new AppError("Complete the official source, the article, the dates and the day it was last checked before approving a statement about the law.", 422, "knowledge_no_source");
   await audit({ actorUserId: userId, brandId: k.brandId, action: approved ? "knowledge.approve" : "knowledge.unapprove", targetType: "KnowledgeItem", targetId: id });
   return prisma.knowledgeItem.update({ where: { id }, data: { status: approved ? "approved" : "draft", approvedAt: approved ? new Date() : null } });
 }
@@ -131,7 +135,7 @@ export async function facts(brandId: string): Promise<Facts> {
 }
 /** The approved knowledge that bears on a subject, as lines a model can read. */
 export async function knowledgeBrief(brandId: string, query: string, maxChars = 2200): Promise<string> {
-  const k = await prisma.knowledgeItem.findMany({ where: { brandId, status: "approved", category: { not: "brand_colour" } } });
+  const k = await prisma.knowledgeItem.findMany({ where: { brandId, status: "approved", category: { notIn: ["brand_colour", "legal"] } } });
   const always = new Set<string>(["positioning", "prohibited", "contact", "pricing", "offer"]);
   const ranked = k.map((x) => ({ x, s: (always.has(x.category) ? 1 : 0) + similarity(query, `${x.title} ${x.body}`) })).sort((a, b) => b.s - a.s);
   let out = "";

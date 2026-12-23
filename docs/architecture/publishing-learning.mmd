@@ -8,6 +8,7 @@ flowchart TD
   discovery["Discovery: references kept apart by kind<br/><i>partial</i>"]:::partial
   router["Model router: provider, limit, fallback<br/><i>partial</i>"]:::partial
   production["Production router: how each video is made<br/><i>partial</i>"]:::partial
+  lessons["Lessons: tutorials built on a real recording<br/><i>partial</i>"]:::partial
   creative["Creative engine: image or video<br/><i>partial</i>"]:::partial
   validate["Quality control, then platform rules"]:::implemented
   policy{"Within the Autopilot mode?<br/><i>partial</i>"}:::partial
@@ -27,6 +28,8 @@ flowchart TD
   router --> ai
   ai --> production
   production --> creative
+  ai --> lessons
+  lessons --> creative
   ai --> creative
   creative --> validate
   validate --> policy

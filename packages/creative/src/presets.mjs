@@ -19,6 +19,11 @@ export const PRESETS = {
   my_site_phone: site("mobile"),
   hook_kinetic: { ...kin(3.2), overlay: { text: "", start: 0.1, gap: 0.09 }, subtitles: false },
   kinetic: kin(3.4),
+  // lessons: a real recording, a card with one limit or one source, a checked result, a closing card
+  demo: { type: "demo", dur: 3.2, transition: "cut", params: {} },
+  card: { type: "card", dur: 3.6, transition: "fade", params: {} },
+  check: { type: "check", dur: 4.6, transition: "fade", params: {} },
+  lesson_end: { type: "end", dur: 3.4, transition: "fade", params: { look: "terminal" } },
   diagram: { type: "diagram", dur: 4.2, transition: "zoom", camera: [[0, [1.0, 540, 900]], [4.2, [1.04, 540, 900]]], params: { nodes: [] } },
   hook_footage: { ...clip("full", 3.4), overlay: { text: "", start: 0.1, gap: 0.09 }, subtitles: false },
   footage: clip("full"),
@@ -30,15 +35,29 @@ const MATCH = new Set(["hook_old_site>old_site_tour", "hook_search>search", "sea
 
 const clean = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-const REAL = new Set(["hook_kinetic", "kinetic", "diagram", "hook_footage", "footage", "footage_phone", "footage_laptop", "my_site_tour", "my_site_phone", "end_card"]);
+const REAL = new Set(["demo", "card", "check", "lesson_end", "hook_kinetic", "kinetic", "diagram", "hook_footage", "footage", "footage_phone", "footage_laptop", "my_site_tour", "my_site_phone", "end_card"]);
 /** What the small label in the corner must say: which pictures are staged, and which were made by AI. */
 export const labelFor = (plan, footage = {}) => [plan.beats.some((b) => !REAL.has(b.beat)) && "Scene dimostrative", Object.values(footage).some((f) => f.generated) && "Immagini generate con AI"].filter(Boolean).join(" · ");
 
+const LESSON = new Set(["demo", "card", "check", "lesson_end"]);
 export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null, brandName = "" } = {}) {
   label ??= labelFor(plan, footage);
   const scenes = plan.beats.map((b, i) => {
     const base = PRESETS[b.beat];
     if (!base) throw new Error(`Unknown beat "${b.beat}"`);
+    if (LESSON.has(b.beat)) {
+      const s = structuredClone(base); s.vo = b.say; if (b.spoken) s.say = b.spoken; if (!b.say) delete s.vo;
+      if (b.beat === "demo") {
+        if (!footage[i]?.file) throw new Error(`Beat ${i + 1} shows a recording, and none was given.`);
+        if (!Array.isArray(b.size)) throw new Error(`Beat ${i + 1} needs the size of its recording.`);
+        s.params = { file: footage[i].file, from: b.from ?? 0, to: b.to ?? null, size: b.size, focus: b.focus || null, box: b.box, clicks: b.clicks || [], chip: b.chip || "", n: b.n || "", title: b.title || "", steady: Boolean(b.steady), maxZoom: b.maxZoom, zoomOut: b.zoomOut, fastLabel: b.fastLabel };
+        if (b.minSeconds) s.dur = b.minSeconds;
+      } else if (b.beat === "card") s.params = { kind: b.kind || "limit", kicker: b.kicker || "", heading: b.heading || "", lines: b.lines || [], source: b.source || null };
+      else if (b.beat === "check") s.params = { kicker: b.kicker || "", heading: b.heading || "", cols: b.cols || [], rows: b.rows || [], foot: b.foot || "" };
+      else s.params = { look: "terminal", line: b.line || b.say, sub: b.sub || "", brand: String(brandName).slice(0, 22), url: b.url || "" };
+      if (b.subtitles === false) s.subtitles = false;
+      return s;
+    }
     const s = structuredClone(base), prev = plan.beats[i - 1]?.beat, next = plan.beats[i + 1]?.beat;
     s.vo = b.say; if (b.spoken) s.say = b.spoken; else delete s.say;
     const joined = prev && MATCH.has(`${prev}>${b.beat}`);
@@ -81,5 +100,5 @@ export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null,
     delete s.stills;
     return s;
   });
-  return { id, title: plan.title, label, reference: null, voice: plan.voice, speed: plan.speed, music: { bpm: plan.bpm, mood: plan.mood, seed: [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) }, keywords: plan.keywords, scenes };
+  return { id, title: plan.title, label, reference: null, voice: plan.voice, speed: plan.speed, music: { bpm: plan.bpm, mood: plan.mood, seed: [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) }, keywords: plan.keywords, scenes, ...(plan.lang ? { lang: plan.lang } : {}), ...(plan.grade ? { grade: plan.grade } : {}), ...(plan.thumbAt != null ? { thumbAt: plan.thumbAt } : {}), ...(plan.subs ? { subs: plan.subs } : {}), ...(plan.lexicon ? { lexicon: plan.lexicon } : {}) };
 }
