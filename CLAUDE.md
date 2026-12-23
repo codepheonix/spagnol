@@ -46,6 +46,14 @@ It uses each platform's official API. Not a clone of any other product's UI or s
 - Ads: read-only by default; activation needs a fresh confirmation token minted by a user action; the write path stays disabled until read sync is LIVE_VERIFIED.
 - Implementation status per provider lives in `docs/integrations/provider-capabilities.md`. `LIVE_VERIFIED` only with evidence in `docs/test-evidence/`.
 
+## Continuous channel (Update 010)
+- `packages/core/src/continuous.ts` (discovery providers, knowledge base, time-bucketed cycles), `editorial.ts` (the director's day and week, briefs, calendar), `autonomy.ts` (per-account publishing rule, rehearsal, learning, mission, test clock), `comparison.ts` (model experiments). Screen: `/continuous`.
+- A provider says what it really answered on every run (`DiscoveryRun`). One that needs credentials or an approval finds nothing; nothing is put in its place. Never add a provider state that was not observed.
+- A model never decides alone: it proposes, rules decide. A subject needs a discovered item behind it; a tutorial needs a recording that exists; a comparison needs measurements on file (`ModelExperiment`); two sources with one firm before a brief is "researched". No model name is written in code as newest or best.
+- Statements about the law and business posts always wait for a person, in every publishing mode. An account's own rule (`PublishingPolicy`, default "approval") is checked as well as the Autopilot mode.
+- The test clock (`SystemSetting test.clock`) and test figures are refused when `env.name` is `production`. Records written under it carry `simulated`; test figures carry `test` and change no setting.
+- A test must never queue work for a workspace it did not create (`armContinuous(now, brandId)` in tests).
+
 ## Design system
 - Tokens and components are in `apps/web/src/app/globals.css` (plain CSS, no utility framework): titanium + smoked glass, one ultraviolet signal colour, Bricolage Grotesque for display and Hanken Grotesk for UI (self-hosted via `@fontsource-variable`). Dark is the default; light is supported.
 - Platform logos: Font Awesome brand glyphs through `lib/platforms.ts` and `PlatformMedal`. Never redraw, recolour inside, stretch or extrude a platform's mark — the 3D treatment belongs to the card and the disc around it. Add a platform by adding one entry to `PLATFORMS`.

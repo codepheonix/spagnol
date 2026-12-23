@@ -187,7 +187,7 @@ security architecture diagrams.
 - Not built: OAuth sign-in for assistants; per-user roles.
 
 ## Update 010: the continuous channel (23 Dec 2026)
-- Eight new tables (`DiscoveryRun`, `TechSubject`, `TechFact`, `EditorialBrief`, `CalendarEntry`, `PerformanceReview`, `PublishingPolicy`, `EditorialRun`; migrations `20261223120000_continuous` and `20261223130000_editorial_run`), each with row level security on and no privilege for the platform's public roles. Applied to the local test database only. `security.test.ts` passes with them.
+- Nine new tables (`DiscoveryRun`, `TechSubject`, `TechFact`, `EditorialBrief`, `CalendarEntry`, `PerformanceReview`, `PublishingPolicy`, `EditorialRun`, `ModelExperiment`; migrations `20261223120000_continuous` and `20261223130000_editorial_run`), each with row level security on and no privilege for the platform's public roles. Applied to the local test database only. `security.test.ts` passes with them.
 - Discovery reads only public interfaces through `readPublicPage` (public HTTPS, no redirects, capped size). No provider is reached with a browser session, a cookie or another person's credentials.
 - YouTube and Reddit credentials are checked with the provider, stored encrypted in `SystemSetting` (`youtube.apiKey`, `reddit.clientId`, `reddit.clientSecret`) and never returned; saving them needs a recently entered password. No key was entered in this work: both providers are recorded as "credentials required".
 - Instagram and TikTok discovery are not built. They are recorded as "approval required" on every cycle and nothing is put in their place.
@@ -197,3 +197,6 @@ security architecture diagrams.
 - The test clock and test figures are refused when `env.name` is `production`. Records written under the test clock carry `simulated`; test figures carry `test` and change no setting (tested).
 - A test must never queue work for a real workspace: `armContinuous` takes a workspace in tests. (My first version did not; two extra discovery cycles ran on the demo workspace and are labelled as a developer's test run.)
 - Not tested: the routes over HTTP with a second user; YouTube and Reddit with real credentials; the screen with a screen reader.
+- New critical content check, "Demonstrations that happened": a piece that tells a first-person demonstration and shows no recording of it is held. Found necessary in the autonomous run: a fabricated story had passed the earlier checks. The director's day re-checks finished, unapproved pieces by the current rules (checks only; it never writes or renders again).
+- Experiment records are validated on entry; a published figure without its source is refused (tested). Our own measurements become facts marked "our own test".
+- In the run of 23 December no key, password or token was entered, printed or stored. The run's log holds none.

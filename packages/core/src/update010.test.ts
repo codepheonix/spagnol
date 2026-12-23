@@ -65,7 +65,9 @@ describe("what the director may propose", () => {
     expect(e.clampDuration("business_post", "linkedin", 120)).toBe(0); expect(e.clampDuration("tutorial", "youtube", 20)).toBe(45); expect(e.clampDuration("explainer", "youtube", 2000)).toBe(900);
   });
   it("looks up the names in a title, and takes \"Breaking\" out of a title that is not", () => {
-    expect(e.keyTerms("Inferrax: How This Rust Engine Runs a 95B MoE Model in Just 23GB of RAM")).toEqual(["Inferrax", "95B", "MoE"]);
+    expect(e.keyTerms("Inferrax: How This Rust Engine Runs a 95B MoE Model in Just 23GB of RAM")).toEqual(["95B", "MoE", "23GB"]);
+    expect(e.keyTerms("The Offline Workspace That Could Replace Google Docs for AI Agents")).toEqual([]);   // ordinary words are not looked up
+    expect(e.keyTerms("Why Qwen4-35B is licensed differently from GLM-5.4")).toEqual(["Qwen4-35B", "GLM-5.4"]);
     expect(e.keyTerms("Nested-MoE: The Breakthrough Technique That Lets AI Models Grow Without More Memory")[0]).toBe("Nested-MoE");
     expect(e.keyTerms("Decoding Open-Source AI Model Licenses: What Your Business Needs to Know")).toEqual([]);
     const r = e.siftProposals({ briefs: [one({ title: "Breaking: Why you should move to local models", breaking: true, sources: [2] })] }, ["beginner"], material, [], { now: new Date("2026-12-23T12:00:00Z") });
@@ -92,7 +94,7 @@ describe("what the director may propose", () => {
 
 describe("a demonstration nobody filmed", () => {
   it("is recognised when it is told in the first person, in both languages", () => {
-    for (const t of ["I just asked it to back up all files in one folder.", "Alright—this is my AI agent’s workspace.", "It happily obeyed—now my data is gone!", "But here’s how I caught it: the logs show exactly what it did.", "Ho appena chiesto al modello di cancellare tutto.", "Ecco come l’ho scoperto.", "Guarda cosa succede."]) expect(STAGED.test(t), t).toBe(true);
+    for (const t of ["Ecco, provo a scrivere una nota qui sul laptop.", "Ma non c'è internet, eppure… guarda!", "Apro la stessa app sul cellulare… magicamente compare la mia nota.", "I open the same app on my phone.", "I just asked it to back up all files in one folder.", "Alright—this is my AI agent’s workspace.", "It happily obeyed—now my data is gone!", "But here’s how I caught it: the logs show exactly what it did.", "Ho appena chiesto al modello di cancellare tutto.", "Ecco come l’ho scoperto.", "Guarda cosa succede."]) expect(STAGED.test(t), t).toBe(true);
     for (const t of ["A fake prompt can tell an agent to delete files.", "The paper describes a campaign that targets AI agents.", "Check the licence before commercial use.", "Un agente può essere ingannato da un comando falso."]) expect(STAGED.test(t), t).toBe(false);
   });
 });

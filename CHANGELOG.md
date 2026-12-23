@@ -13,6 +13,10 @@
 - **How far each account may go**: drafts only, approval every time, automatic for named categories, fully automatic;
   pause per account; a rehearsal that says what would happen and sends nothing.
 - **Learning**: figures at 24 hours, 72 hours, 7 days and 30 days; test figures are marked and change no setting.
+- **Model comparisons**: experiment records with their conditions, shown side by side; no winner is named.
+- **Research step**: a proposed brief is looked up in the model registry and the paper archive before the two-source rule.
+- **New check, "Demonstrations that happened"**: a first-person demonstration with no recording behind it is held.
+- **Roles**: technical analysis (advanced pieces and comparisons) and fact checking (the second reader) can have their own model.
 - **Update 009, lessons**: a tutorial is built on a real screen recording that comes with a log of every action.
   The lesson is planned before it is written; the script may describe only recorded steps. New scenes: the
   recording with camera, highlight and click marks; a check table; a limit card; a closing card with the next lesson.

@@ -643,6 +643,8 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
       }
       const req = writeRequest(item, w, await knowledgeBrief(c.brandId, `${brief.subject} ${brief.angle}`, tutorial ? 500 : 1800)), key = `item${item.index + 1}`;
       if (first) req.user += `\n\n${editionNote(item.language, first)}`;
+      // Update 010: with no recording there was no demonstration. The writer is told so before it writes, and the check refuses it afterwards.
+      if (!tutorial && !brief.clips.length) req.user += "\n\nNothing was filmed, tested or measured for this piece. Do not tell of anything that you, we or the business did, tried, asked, saw or lost, and do not speak of \"my\" computer, files or agent. Explain what the sources say, name them, and say plainly what is not known.";
       if (item.status === "planned") await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "writing" } });
       const sources = [brief.source ? `${brief.source.title}\n${brief.source.summary}` : "", ...w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows)].join("\n"); const recordings = w.clips.filter((x) => brief.clips.includes(x.id)).map((x) => x.shows).join("\n") || undefined;
       let reviewer: Parameters<typeof eduReview>[0]["reviewer"] = null;
