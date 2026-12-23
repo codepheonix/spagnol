@@ -85,7 +85,9 @@ export function technicalChecks(x: Technical, o: { measured: string; sources: Ar
 
 /** The request for one technical piece: the catalogue, what is on file, and the three ways of knowing. */
 export function technicalShape(o: { measured: string[]; registry: string[]; sources: Array<{ title: string; url: string }>; durationSec?: number }) {
-  const cap = (n: number) => ({ type: "string", maxLength: n });
+  // A local model server turns maxLength into a grammar nested one level per character and refuses past 256 levels (seen in the Update 011 run: it crashed on a 500-character caption).
+  // Longer limits are left out of the shape; the text is still checked against them when the answer is read.
+  const cap = (n: number) => (n <= 240 ? { type: "string", maxLength: n } : { type: "string" });
   const sceneSchema = { type: "object", additionalProperties: false, required: ["beat", "say", "data"], properties: { beat: { type: "string", enum: [...TECH_BEAT_NAMES] }, say: cap(210), data: { type: "object" } } };
   const schema = { type: "object", additionalProperties: false, required: ["title", "mode", "hook", "scenes", "close", "outro", "next", "caption", "hashtags"], properties: { title: cap(80), mode: { type: "string", enum: Object.keys(EVIDENCE_MODES) }, hook: { type: "object", additionalProperties: false, required: ["say"], properties: { say: cap(150) } }, scenes: { type: "array", minItems: 3, maxItems: 5, items: sceneSchema }, close: { type: "object", additionalProperties: false, required: ["say", "limit", "heading"], properties: { say: cap(210), limit: cap(150), heading: cap(56) } }, outro: cap(130), next: cap(56), caption: cap(500), hashtags: { type: "array", minItems: 3, maxItems: 6, items: cap(40) } } };
   const shape = [

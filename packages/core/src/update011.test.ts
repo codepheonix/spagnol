@@ -152,3 +152,11 @@ describe("Update 011: the six integration states", () => {
     expect(by.tiktok).toBe("unavailable"); expect(by.tiktok_mcp).toBe("unavailable"); expect(by.instagram).toBe("approval"); expect(by.reddit).toBe("approval"); expect(by.youtube).toBe("credentials");
   });
 });
+
+describe("Update 011: answer shapes a local model server can build", () => {
+  it("never asks for a string limit over 240 characters in the technical shape (the server's grammar stops at 256 levels)", () => {
+    const { schema } = technicalShape({ measured: [], registry: [], sources: [] }), over: number[] = [];
+    JSON.stringify(schema, (k, v) => { if (k === "maxLength" && typeof v === "number" && v > 240) over.push(v); return v; });
+    expect(over).toEqual([]);
+  });
+});
