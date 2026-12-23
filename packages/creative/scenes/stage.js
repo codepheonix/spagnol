@@ -3,7 +3,8 @@
 import { oldSite, newSite, newMobile, compMobile, SEARCH_RESULTS } from "./sites.js";
 import { addLab, FULL as LAB } from "./lab.js";
 import { addLearn, LEARN } from "./learn.js";
-const FULL = { ...LAB, ...LEARN };
+import { addTech, TECH } from "./tech.js";
+const FULL = { ...LAB, ...LEARN, ...TECH };
 
 // ---------- helpers ----------
 const $ = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; };
@@ -520,6 +521,7 @@ function hookOverlay(root, o, cue) {
 
 addLab(SCENES, { $, css, esc, E, P, kf, clamp });
 addLearn(SCENES, { $, css, esc, E, P, kf, clamp });
+addTech(SCENES, { $, css, esc, E, P, kf, clamp });
 
 // ---------- entry points used by the capture script ----------
 let cur = null;

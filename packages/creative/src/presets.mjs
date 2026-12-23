@@ -24,6 +24,8 @@ export const PRESETS = {
   card: { type: "card", dur: 3.6, transition: "fade", params: {} },
   check: { type: "check", dur: 4.6, transition: "fade", params: {} },
   lesson_end: { type: "end", dur: 3.4, transition: "fade", params: { look: "terminal" } },
+  // technical scenes (Update 011): diagrams drawn from data; see scenes/tech.js
+  ...Object.fromEntries(["tech_network", "tech_moe", "tech_flow", "tech_memory", "tech_bars", "tech_tokens", "tech_lanes", "tech_timeline", "tech_vectors", "tech_card"].map((t) => [t, { type: t, dur: 5, transition: "cut", params: {} }])),
   diagram: { type: "diagram", dur: 4.2, transition: "zoom", camera: [[0, [1.0, 540, 900]], [4.2, [1.04, 540, 900]]], params: { nodes: [] } },
   hook_footage: { ...clip("full", 3.4), overlay: { text: "", start: 0.1, gap: 0.09 }, subtitles: false },
   footage: clip("full"),
@@ -35,7 +37,35 @@ const MATCH = new Set(["hook_old_site>old_site_tour", "hook_search>search", "sea
 
 const clean = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-const REAL = new Set(["demo", "card", "check", "lesson_end", "hook_kinetic", "kinetic", "diagram", "hook_footage", "footage", "footage_phone", "footage_laptop", "my_site_tour", "my_site_phone", "end_card"]);
+export const TECH_BEATS = ["tech_network", "tech_moe", "tech_flow", "tech_memory", "tech_bars", "tech_tokens", "tech_lanes", "tech_timeline", "tech_vectors", "tech_card"];
+/** What each technical scene must be given. A figure without its source is refused here, before anything is drawn. */
+export function checkTech(beat, d = {}) {
+  const num = (v) => typeof v === "number" && isFinite(v), need = (ok, what) => { if (!ok) throw new Error(`The scene "${beat}" needs ${what}.`); };
+  if (beat === "tech_flow") need(Array.isArray(d.nodes) && d.nodes.length >= 2 && d.nodes.every((n) => n && n.label), "2 to 7 boxes, each with its words");
+  if (beat === "tech_memory") { need(Array.isArray(d.parts) && d.parts.length >= 1 && d.parts.every((x) => x.label && num(x.value)), "its parts, each with a number"); need(d.source && d.evidence && d.evidence !== "concept", "the source of its figures and how they were obtained"); }
+  if (beat === "tech_bars") { need(Array.isArray(d.rows) && d.rows.length >= 2 && d.rows.every((x) => x.label && num(x.value)), "at least two rows, each with a number"); need(d.source && ["measured", "published", "documented"].includes(d.evidence), "the source of its figures and how they were obtained (measured, published or documented)"); }
+  if (beat === "tech_tokens") { need(d.prompt && d.answer, "the words that go in and the words that come out"); if (d.speed != null) need(num(d.speed) && d.source && d.evidence === "measured", "a measured speed with its source, or no speed at all"); }
+  if (beat === "tech_lanes") need(d.left?.title && d.right?.title, "a title for each side");
+  if (beat === "tech_timeline") need(Array.isArray(d.points) && d.points.length >= 2 && d.points.every((x) => x.date && x.label) && d.source, "two to six dated points and their source");
+  if (beat === "tech_vectors") need(d.query && Array.isArray(d.near) && d.near.length >= 2, "a question and at least two near meanings");
+  if (beat === "tech_card") need(d.name && Array.isArray(d.rows) && d.rows.length >= 2 && d.source, "a name, at least two rows and the source they were read from");
+  if (beat === "tech_moe" && (d.stored || d.used)) need(d.source, "the source of the parameter counts it shows");
+  return d;
+}
+/** One true example of each scene, for previews and tests. The figures are this installation's own measurements and registry readings of December 2026. */
+export const TECH_SAMPLE = {
+  tech_card: { title: "What the model's page says", name: "Qwen/Qwen4-35B-A3B", rows: [{ k: "Published", v: "3 December 2026" }, { k: "Licence", v: "Apache 2.0" }, { k: "Access", v: "open download" }], source: "Hugging Face, read 23 Dec 2026", evidence: "registry" },
+  tech_moe: { title: "Dense or a mixture of experts", experts: 8, active: 2, mode: "both" },
+  tech_network: { title: "A signal crosses the layers", labels: ["input", "hidden layers", "output"] },
+  tech_flow: { title: "How an answer with sources is built", layout: "pipeline", nodes: [{ label: "Question" }, { label: "Turn it into numbers", sub: "embedding" }, { label: "Search the vector store" }, { label: "Passages found" }, { label: "Model writes the answer" }] },
+  tech_memory: { title: "Does the model fit in memory?", total: 8.4, unit: "GB", parts: [{ label: "Model file loaded", value: 4.7 }, { label: "Rest of the process at its peak", value: 0.6 }], source: "our run of 22 Dec 2026, 2 CPU cores", evidence: "measured" },
+  tech_bars: { title: "Words per second on two CPU cores", unit: "tokens/s", rows: [{ label: "Qwen2.5 0.5B (Q4_K_M)", value: 28.9 }, { label: "Qwen2.5 1.5B (Q4_K_M)", value: 13 }, { label: "Ministral 3 8B (IQ4_XS)", value: 2.65 }], source: "our runs of 22 Dec 2026, median of 2", evidence: "measured" },
+  tech_tokens: { title: "A model writes one piece at a time", prompt: "Explain what a local model is", answer: "A local model runs on your own computer" },
+  tech_lanes: { title: "Where your words travel", mode: "local_cloud", left: { title: "On your computer", steps: ["You type", "The model runs here"] }, right: { title: "In the cloud", steps: ["You type", "Sent over the internet", "Runs on the provider's servers"] }, border: "On the right your text leaves your machine" },
+  tech_timeline: { title: "Releases read from the registry", points: [{ date: "3 Dec 2026", label: "Qwen4-35B-A3B on Hugging Face" }, { date: "19 Dec 2026", label: "Ollama v0.40.25" }], source: "Hugging Face and GitHub, read 23 Dec 2026", evidence: "registry" },
+  tech_vectors: { title: "Search by meaning", query: "How do I get paid faster?", near: ["late invoices", "payment reminders"], far: ["office plants", "team lunch"] },
+};
+const REAL = new Set([...TECH_BEATS, "demo", "card", "check", "lesson_end", "hook_kinetic", "kinetic", "diagram", "hook_footage", "footage", "footage_phone", "footage_laptop", "my_site_tour", "my_site_phone", "end_card"]);
 /** What the small label in the corner must say: which pictures are staged, and which were made by AI. */
 export const labelFor = (plan, footage = {}) => [plan.beats.some((b) => !REAL.has(b.beat)) && "Scene dimostrative", Object.values(footage).some((f) => f.generated) && "Immagini generate con AI"].filter(Boolean).join(" · ");
 
@@ -45,6 +75,12 @@ export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null,
   const scenes = plan.beats.map((b, i) => {
     const base = PRESETS[b.beat];
     if (!base) throw new Error(`Unknown beat "${b.beat}"`);
+    if (TECH_BEATS.includes(b.beat)) {
+      // The diagram's data comes from the storyboard as it is; the scene draws only what it is given.
+      const s = structuredClone(base); s.vo = b.say; if (b.spoken) s.say = b.spoken; if (!b.say) delete s.vo;
+      s.params = { ...checkTech(b.beat, b.data || {}), lang: plan.lang === "it" ? "it" : "en" };
+      return s;
+    }
     if (LESSON.has(b.beat)) {
       const s = structuredClone(base); s.vo = b.say; if (b.spoken) s.say = b.spoken; if (!b.say) delete s.vo;
       if (b.beat === "demo") {

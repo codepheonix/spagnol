@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compileBoard, PRESETS } from "./presets.mjs";
+import { compileBoard, PRESETS, TECH_SAMPLE, checkTech } from "./presets.mjs";
 import { buildAss, groupWords } from "./subtitles.mjs";
 import { api, askLocal } from "./worker.mjs";
 import { createServer } from "node:http";
@@ -87,7 +87,7 @@ test("every beat really draws, with no page error, and the same moment twice loo
     for (const name of Object.keys(PRESETS)) {
       // the lesson scenes carry their own facts: where on the recording, what the card and the table say
       const lesson = { demo: { size: [640, 360], from: 0, to: 3, focus: [200, 120, 240, 120], clicks: [{ at: 1.2, x: 320, y: 180 }], chip: "Click “Download”", n: "2" }, card: { kind: "limit", kicker: "Good to know", heading: "It is slow on small computers", lines: ["About a minute for one answer"] }, check: { heading: "Checked against the document", cols: ["Field", "Document", "Answer"], rows: [{ label: "Total", want: "€ 1.240,00", got: "€ 1.240,00", ok: true }, { label: "Date", want: "12 March", got: "21 March", ok: false }] }, lesson_end: { line: "Choosing a suitable model", url: "example.com" } }[name] || {};
-      const s = compileBoard(beats([{ beat: name, say: "Prova di scena", labels: ["Arriva la domanda", "Il modello risponde"], ...lesson }]), { id: "x", websiteUrl: "https://example.com", footage: { 0: { file: film } } }).scenes[0];
+      const s = compileBoard(beats([{ beat: name, say: "Prova di scena", labels: ["Arriva la domanda", "Il modello risponde"], ...lesson, ...(TECH_SAMPLE[name] ? { data: TECH_SAMPLE[name] } : {}) }]), { id: "x", websiteUrl: "https://example.com", footage: { 0: { file: film } } }).scenes[0];
       if (s.type === "clip") { const { frame, labels } = s.params; s.params = { frame, labels, dir: frame, count: count[frame] }; }
       if (s.type === "demo") {
         const { file, from, to, clicks, ...rest } = s.params, got = await demoFrames(file, path.join(dir, "demo"), { from, to, dur: s.dur, fps: 30 });
@@ -130,4 +130,15 @@ test("subtitles take their place, size and accent from the storyboard", async ()
   assert.match(ass, /Style: Sub,Poppins ExtraBold,78,/);
   assert.match(ass, /,60,60,120,1\n/);            // 1920 - 1800: the words sit in the band kept free for them
   assert.match(ass, /\\c&H001A7AFF&/);            // the accent, written blue-green-red as the format wants
+});
+
+test("a technical scene is refused when a figure has no source, and drawn only from what it is given", () => {
+  assert.throws(() => checkTech("tech_bars", { rows: [{ label: "A", value: 1 }, { label: "B", value: 2 }] }), /source of its figures/);
+  assert.throws(() => checkTech("tech_bars", { rows: [{ label: "A", value: 1 }, { label: "B", value: 2 }], source: "somewhere", evidence: "concept" }), /measured, published or documented/);
+  assert.throws(() => checkTech("tech_tokens", { prompt: "a", answer: "b", speed: 40 }), /measured speed with its source/);
+  assert.throws(() => checkTech("tech_moe", { experts: 8, active: 2, stored: "35B" }), /source of the parameter counts/);
+  assert.throws(() => checkTech("tech_flow", { nodes: [{ label: "only one" }] }), /2 to 7 boxes/);
+  for (const [beat, d] of Object.entries(TECH_SAMPLE)) assert.doesNotThrow(() => checkTech(beat, d), beat);
+  const s = compileBoard({ title: "t", voice: "am_michael", speed: 1, bpm: 100, mood: "night", keywords: [], lang: "it", beats: [{ beat: "tech_bars", say: "Tre modelli.", data: TECH_SAMPLE.tech_bars }] }, { id: "x" }).scenes[0];
+  assert.equal(s.type, "tech_bars"); assert.equal(s.params.lang, "it"); assert.equal(s.params.rows[2].value, 2.65);
 });

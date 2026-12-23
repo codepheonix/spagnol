@@ -370,3 +370,31 @@ body[data-look="learn"] #stage { background: radial-gradient(1200px 900px at 50%
 .learn-check .r b { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font: 800 34px "Hanken"; background: var(--ok); color: #062517; }
 .learn-check .r.no { background: rgba(255,96,96,.16); } .learn-check .r.no b { background: #ff6b6b; color: #2a0505; }
 .learn-check .f { margin-top: 34px; font: 500 36px/1.3 "Hanken"; color: #dfe3ec; }
+
+/* Technical scenes (Update 011). One frame for all: label, title, diagram, source. Nothing under 34px. */
+body[data-look="tech"] #bg { background: radial-gradient(110% 60% at 20% 0%, #1a1c28 0%, #0e1017 55%, #090a0f 100%); }
+body[data-look="tech"] #bg::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(201,204,211,.13) 2px, transparent 2px); background-size: 54px 54px; mask-image: linear-gradient(#000, transparent 85%); -webkit-mask-image: linear-gradient(#000, transparent 85%); }
+.tech { position: absolute; inset: 0; color: #fff; }
+.tech-svg, .tech-html { position: absolute; inset: 0; }
+.tech-ev { position: absolute; left: 70px; top: 178px; padding: 8px 20px 10px; border-radius: 999px; border: 2px solid var(--titan-2); color: var(--titan); font: 600 34px/1.1 "Hanken"; opacity: 0; }
+.tech-ev.measured { border-color: var(--ok); color: var(--ok); } .tech-ev.published, .tech-ev.documented, .tech-ev.registry { border-color: var(--uv); color: #cfc7ff; }
+.tech-h { position: absolute; left: 70px; top: 252px; width: 880px; font: 800 68px/1.04 "Bricolage"; letter-spacing: -.02em; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; opacity: 0; }
+.tech-src { position: absolute; left: 70px; top: 1268px; width: 880px; font: 500 34px/1.2 "Hanken"; color: var(--titan-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; }
+.tech-l { position: absolute; font: 500 40px/1.15 "Hanken"; color: #e9ebf2; }
+.tech-l.c { text-align: center; } .tech-l.r { text-align: right; } .tech-l.b { font: 700 42px/1.15 "Bricolage"; } .tech-l.s { font-size: 36px; } .tech-l.dim { color: var(--titan-2); } .tech-l.uv { color: #cfc7ff; font-weight: 700; } .tech-l.bad { color: var(--bad); }
+.tech-l.note { font: 600 40px/1.2 "Hanken"; color: #fff; } .tech-l.num { font: 800 44px/1 "Bricolage"; white-space: nowrap; }
+.tech-l.tag { padding: 6px 16px 8px; border-radius: 12px; background: var(--uv); color: #14102e; font: 700 36px/1.1 "Hanken"; width: auto; white-space: nowrap; }
+.tech-l.tag.c { transform: none; text-align: center; background: var(--uv); width: auto; left: 0; }
+.tech-l.fit { font-size: 34px; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tech-node { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 18px; text-align: center; }
+.tech-node b { font: 700 40px/1.08 "Bricolage"; } .tech-node span { font: 500 34px/1.1 "Hanken"; color: var(--titan-2); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.tech-row { position: absolute; left: 70px; width: 880px; display: grid; grid-template-columns: 34px 1fr auto; gap: 20px; align-items: center; font: 500 42px/1.1 "Hanken"; opacity: 0; }
+.tech-row i { width: 34px; height: 34px; border-radius: 8px; } .tech-row b { font: 800 44px "Bricolage"; }
+.tech-tok { position: absolute; display: flex; flex-wrap: wrap; gap: 12px 12px; align-content: flex-start; }
+.tech-tok span { padding: 8px 16px 10px; border-radius: 12px; background: rgba(255,255,255,.08); border: 2px solid var(--titan-2); font: 600 40px/1.1 "Hanken"; opacity: 0; }
+.tech-tok span.o { border-color: var(--uv); background: rgba(157,140,255,.16); } .tech-tok span.now { background: var(--uv); color: #14102e; } .tech-tok span.gone { border-style: dashed; color: #6b7183; background: none; border-color: #4a5060; }
+.tech-card { position: absolute; padding: 40px 44px 30px; border-radius: 30px; background: #f4f5f8; color: #15171c; opacity: 0; }
+.tech-card h3 { font: 800 60px/1.05 "Bricolage"; letter-spacing: -.02em; margin: 0 0 26px; word-break: break-word; }
+.tech-card div { display: grid; grid-template-columns: 300px 1fr; gap: 20px; padding: 20px 0; border-top: 2px solid #d9dce4; font: 500 38px/1.15 "Hanken"; opacity: 0; } .tech-card div span { color: #5a6072; } .tech-card div b { font-weight: 700; }
+.tech-q { position: absolute; text-align: center; opacity: 0; } .tech-q span { display: inline-block; padding: 8px 20px 10px; border-radius: 14px; background: var(--uv); color: #14102e; font: 700 38px/1.1 "Hanken"; }
+.tech-l.tag { width: auto !important; }
