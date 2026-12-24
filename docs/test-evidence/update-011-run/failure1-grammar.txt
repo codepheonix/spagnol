@@ -1,0 +1,59 @@
+4128:parse: error parsing grammar: grammar recursion depth limit exceeded (max 256), please reduce nesting depth
+  File "/usr/local/lib/python3.13/site-packages/llama_cpp/server/app.py", line 376, in create_chat_completion
+    POST /v1/chat/completions
+INFO:     127.0.0.1:58222 - "POST /v1/chat/completions HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:58226 - "POST /v1/chat/completions HTTP/1.1" 200 OK
+parse: error parsing grammar: grammar recursion depth limit exceeded (max 256), please reduce nesting depth
+
+array ::= "[" space ( value ("," space value)* )? "]" space
+boolean ::= ("true" | "false") space
+caption ::= "\"" (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char
+caption-kv ::= "\"caption\"" space ":" space caption
+char ::= [^"\\] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F])
+close ::= "{" space close-say-kv "," space close-limit-kv "," space close-heading-kv "}" space
+close-heading ::= "\"" (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?
+close-heading-kv ::= "\"heading\"" space ":" space close-heading
+close-kv ::= "\"close\"" space ":" space close
+close-limit ::= "\"" (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (
+close-limit-kv ::= "\"limit\"" space ":" space close-limit
+close-say ::= "\"" (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (ch
+close-say-kv ::= "\"say\"" space ":" space close-say
+decimal-part ::= [0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9])?)?)?)?)?)?)?)?)?)?)?)?)?)?)?
+hashtags ::= "[" space hashtags-item "," space hashtags-item "," space hashtags-item ("," space hashtags-item ("," space hashtags-item ("," space hashtags-item)?)?)? "]" space
+hashtags-item ::= "\"" (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)? "\"" space
+hashtags-kv ::= "\"hashtags\"" space ":" space hashtags
+hook ::= "{" space hook-say-kv "}" space
+hook-kv ::= "\"hook\"" space ":" space hook
+hook-say ::= "\"" (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (cha
+hook-say-kv ::= "\"say\"" space ":" space hook-say
+integral-part ::= [0-9] | [1-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9] ([0-9])?)?)?)?)?)?)?)?)?)?)?)?)?)?)?
+mode ::= "\"measured\"" | "\"published\"" | "\"architecture\""
+mode-kv ::= "\"mode\"" space ":" space mode
+next ::= "\"" (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?)
+next-kv ::= "\"next\"" space ":" space next
+null ::= "null" space
+number ::= ("-"? integral-part) ("." decimal-part)? ([eE] [-+]? integral-part)? space
+object ::= "{" space ( string ":" space value ("," space string ":" space value)* )? "}" space
+outro ::= "\"" (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (
+outro-kv ::= "\"outro\"" space ":" space outro
+root ::= "{" space hook-kv "," space mode-kv "," space next-kv "," space close-kv "," space outro-kv "," space title-kv "," space scenes-kv "," space caption-kv "," space hashtags-kv "}" space
+scenes ::= "[" space scenes-item "," space scenes-item "," space scenes-item ("," space scenes-item ("," space scenes-item)?)? "]" space
+scenes-item ::= "{" space scenes-item-say-kv "," space scenes-item-beat-kv "," space scenes-item-data-kv "}" space
+scenes-item-beat ::= "\"tech_card\"" | "\"tech_moe\"" | "\"tech_network\"" | "\"tech_flow\"" | "\"tech_memory\"" | "\"tech_bars\"" | "\"tech_tokens\"" | "\"tech_lanes\"" | "\"tech_timeline\"" | "\"tech_vectors\""
+scenes-item-beat-kv ::= "\"beat\"" space ":" space scenes-item-beat
+scenes-item-data ::= object
+scenes-item-data-kv ::= "\"data\"" space ":" space scenes-item-data
+scenes-item-say ::= "\"" (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (ch
+scenes-item-say-kv ::= "\"say\"" space ":" space scenes-item-say
+scenes-kv ::= "\"scenes\"" space ":" space scenes
+space ::= " "?
+string ::= "\"" char* "\"" space
+title ::= "\"" (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (char (
+title-kv ::= "\"title\"" space ":" space title
+value ::= object | array | string | number | boolean | null
+failed to parse grammar
+Llama.generate: 5 prefix-match hit, remaining 2133 prompt tokens to eval
+job cmy0outxm00j97dk2k328qa1g: done
+job cmy0ox37j00jh7dk2wl07saq3 (write)
+job cmy0ox37j00jh7dk2wl07saq3: failed: terminated
+The text model on this machine is not answering. Writing jobs wait until it does.

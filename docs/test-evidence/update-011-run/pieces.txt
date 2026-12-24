@@ -1,0 +1,6 @@
+cmy0ot7us00it7dk2twp4r7fm|1|video_technical|en|held|2|Held back by quality control after one correction.|Unresolved placeholders; Unverified promises; Factual accuracy; Evidence mode; Sources named on screen
+cmy0ot7us00it7dk2twp4r7fm|2|video_technical|it|held|2|Held back by quality control after one correction.|Unresolved placeholders; Factual accuracy; Evidence mode; Sources named on screen
+cmy0r8n7o00257d1dwg1urv6b|1|video_technical|en|held|2|Held back by quality control after one correction.|Unresolved placeholders; Unverified promises; Factual accuracy
+cmy0r8n7o00257d1dwg1urv6b|2|video_technical|it|held|2|Held back by quality control after one correction.|Unverified promises; Factual accuracy
+cmy0wadaq00317dej366vyyf3|1|text_post|en|held|2|Held back by quality control after one correction.|Unresolved placeholders
+cmy0wadaq00317dej366vyyf3|2|text_post|it|held|2|The writer's answer could not be used: The model did not ans|Readable answer
