@@ -85,7 +85,9 @@ export function technicalChecks(x: Technical, o: { measured: string; sources: Ar
 
 /** The request for one technical piece: the catalogue, what is on file, and the three ways of knowing. */
 const KEEP = new Set(["type", "properties", "required", "items", "enum", "minItems", "maxItems", "maxLength", "minLength", "anyOf", "additionalProperties"]);
-const prune = (x: unknown, inProps = false): unknown => Array.isArray(x) ? x.map((v) => prune(v)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x as Record<string, unknown>).filter(([k]) => inProps || KEEP.has(k)).map(([k, v]) => [k, k === "properties" ? prune(v, true) : k === "maxLength" && typeof v === "number" && v > 240 ? undefined : prune(v)]).filter(([, v]) => v !== undefined)) : x;
+/** A whole number with a small range is written as the list of allowed numbers, because the model server's grammar ignores minimum and maximum (seen in the Update 011 run: "experts" of 32 where the scene draws at most 16). */
+const range = (x: Record<string, unknown>): unknown[] | null => x.type === "integer" && typeof x.minimum === "number" && typeof x.maximum === "number" && x.maximum - x.minimum <= 64 ? Array.from({ length: x.maximum - x.minimum + 1 }, (_, i) => (x.minimum as number) + i) : null;
+const prune = (x: unknown, inProps = false): unknown => !inProps && x && typeof x === "object" && !Array.isArray(x) && range(x as Record<string, unknown>) ? { enum: range(x as Record<string, unknown>) } : Array.isArray(x) ? x.map((v) => prune(v)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x as Record<string, unknown>).filter(([k]) => inProps || KEEP.has(k)).map(([k, v]) => [k, k === "properties" ? prune(v, true) : k === "maxLength" && typeof v === "number" && v > 240 ? undefined : prune(v)]).filter(([, v]) => v !== undefined)) : x;
 /** A scene's data rules as a JSON Schema a local model server can build a grammar from: lengths and counts are kept, number ranges and defaults are left to the check that reads the answer. */
 export function dataShape(beat: TechBeat): unknown { return prune(z.toJSONSchema(TECH_SCENES[beat].data, { io: "input" })); }
 

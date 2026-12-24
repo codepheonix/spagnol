@@ -3,7 +3,7 @@
  * and a finished video judged from what was measured on it.
  */
 import { describe, expect, it } from "vitest";
-import { technicalBoard, technicalChecks, technicalContent, technicalShape, TECH_SCENES } from "./technical.js";
+import { dataShape, technicalBoard, technicalChecks, technicalContent, technicalShape, TECH_SCENES } from "./technical.js";
 import { footagePlanSchema } from "./beats.js";
 import { stepWords } from "./education.js";
 import { lookChecks } from "./creative.js";
@@ -158,5 +158,12 @@ describe("Update 011: answer shapes a local model server can build", () => {
     const { schema } = technicalShape({ measured: [], registry: [], sources: [] }), over: number[] = [];
     JSON.stringify(schema, (k, v) => { if (k === "maxLength" && typeof v === "number" && v > 240) over.push(v); return v; });
     expect(over).toEqual([]);
+  });
+});
+
+describe("Update 011: number limits a model server cannot enforce are written as lists", () => {
+  it("gives the experts of a mixture-of-experts scene as the numbers the scene can draw", () => {
+    const d = dataShape("tech_moe") as { properties: Record<string, { enum?: number[] }> };
+    expect(d.properties.experts!.enum).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]); expect(d.properties.active!.enum).toEqual([1, 2, 3, 4]);
   });
 });
