@@ -527,14 +527,14 @@ function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
 // ---------- starting ----------
 export const startSchema = z.object({ brandId: z.string().min(1), instruction: z.string().trim().min(10).max(600), fromInstruction: z.boolean().default(false) });
 /** fromInstruction: the pieces are read from the instruction itself by the model, instead of from the weekly line-up in Autopilot. */
-export async function startCampaign(userId: string, brandId: string, instruction: string, trigger: "manual" | "schedule" = "manual", opts: { fromInstruction?: boolean } = {}): Promise<Campaign> {
+export async function startCampaign(userId: string, brandId: string, instruction: string, trigger: "manual" | "schedule" = "manual", opts: { fromInstruction?: boolean; /** The owner chose the pieces and languages on screen: used as they are, no model reads them. */ preset?: { lineup: Lineup; slots: unknown[]; referenceId?: string | null } } = {}): Promise<Campaign> {
   const brand = await ownedBrand(userId, brandId), a = autopilotOf(brand);
   if (a.paused) throw new AppError("Autopilot is stopped. Resume it in Autopilot before starting a campaign.", 409, "autopilot_stopped");
-  if (!a.slots.length && !opts.fromInstruction) throw new AppError("Add the pieces you want each week in Autopilot first (one line per piece).", 412, "autopilot_no_slots");
+  if (!a.slots.length && !opts.fromInstruction && !opts.preset) throw new AppError("Add the pieces you want each week in Autopilot first (one line per piece).", 412, "autopilot_no_slots");
   if (await prisma.campaign.findFirst({ where: { brandId, status: { in: ["planning", "writing", "producing"] } } })) throw new AppError("A campaign is already being prepared for this workspace.", 409, "campaign_running");
   const cfg = await modelFor("strategy", a, brandId);
   const now = new Date(), monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ((8 - now.getUTCDay()) % 7 || 7)));
-  const c = await prisma.campaign.create({ data: { brandId, createdById: userId, instruction, trigger, weekOf: monday, config: J(opts.fromInstruction ? { autopilot: { ...a, slots: [] }, fromInstruction: true } : { autopilot: a }), aiProvider: cfg.provider, aiModel: cfg.model } });
+  const c = await prisma.campaign.create({ data: { brandId, createdById: userId, instruction, trigger, weekOf: monday, config: J(opts.preset ? { autopilot: { ...a, slots: opts.preset.slots, languages: opts.preset.lineup.languages }, fromInstruction: true, lineup: opts.preset.lineup, referenceId: opts.preset.referenceId ?? null, manual: true } : opts.fromInstruction ? { autopilot: { ...a, slots: [] }, fromInstruction: true } : { autopilot: a }), aiProvider: cfg.provider, aiModel: cfg.model } });
   await audit({ actorUserId: userId, brandId, action: "campaign.start", targetType: "Campaign", targetId: c.id, details: { slots: a.slots.length, trigger } });
   await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:start`, brandId, maxAttempts: 2 });
   return c;
@@ -913,15 +913,16 @@ export async function recheckCampaign(userId: string, campaignId: string, opts: 
  * Sends one piece back to the writer: after a hold, a rejection, or simply because the owner wants another version.
  * The writer is told why the earlier version was refused. Earlier answers are kept under a version number.
  */
-export async function rewriteItem(userId: string, itemId: string): Promise<{ id: string; version: number }> {
+export async function rewriteItem(userId: string, itemId: string, note?: string): Promise<{ id: string; version: number }> {
   const item = await ownedItem(userId, itemId), c = await prisma.campaign.findUniqueOrThrow({ where: { id: item.campaignId }, include: { brand: true } });
-  if (!["held", "rejected", "ready"].includes(item.status)) throw new AppError("This piece cannot be written again now.", 409, "item_state");
+  if (!["held", "rejected", "ready", "approved"].includes(item.status)) throw new AppError(item.status === "scheduled" || item.status === "published" ? "This piece is already scheduled or published. Cancel its post first, or make a new piece." : "This piece is being made. Wait until it is finished.", 409, "item_state");
   if (!["review", "producing", "writing", "failed"].includes(c.status)) throw new AppError("This week is closed. Start a new one.", 409, "campaign_state"); // a week that failed half way can be picked up from its pieces
   if (autopilotOf(c.brand).paused) throw new AppError("Autopilot is stopped. Resume it before writing a piece again.", 409, "autopilot_stopped");
   const answers = { ...(c.answers as unknown as Answers) }, key = `item${item.index + 1}`, version = Object.keys(answers).filter((k) => new RegExp(`^${key}\\.v\\d+$`).test(k)).length + 1;
   for (const [from, to] of [[key, `${key}.v${version}`], [`${key}.fix`, `${key}.v${version}.fix`]] as const) if (answers[from]) { answers[to] = answers[from]!; delete answers[from]; }
   const failed = ((item.qc as { checks?: Check[] } | null)?.checks ?? []).filter((k) => k.level === "critical" && k.ok === false).map((k) => `${k.name}: ${k.detail}`);
-  const redo = [item.rejectReason ? `The owner rejected it: ${item.rejectReason}.` : "", ...failed].filter(Boolean).join(" ").slice(0, 700) || "The owner asked for a different version.";
+  // Update 013: "Tell AI what you want to change." The owner's words come first and are given to the writer as they are.
+  const redo = [note ? `The owner asked for this change: ${note.trim()}. Keep everything else that worked.` : "", item.rejectReason ? `The owner rejected it: ${item.rejectReason}.` : "", ...(note ? [] : failed)].filter(Boolean).join(" ").slice(0, 900) || "The owner asked for a different version.";
   await dropWork(item);
   await prisma.$transaction([
     prisma.campaign.update({ where: { id: c.id }, data: { answers: J(answers), status: "writing", error: null } }),
@@ -931,6 +932,48 @@ export async function rewriteItem(userId: string, itemId: string): Promise<{ id:
   await audit({ actorUserId: userId, brandId: c.brandId, action: "campaign.item.rewrite", targetType: "CampaignItem", targetId: item.id, details: { version } });
   await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:rewrite:${item.id}:${version}`, brandId: c.brandId, maxAttempts: 2 });
   return { id: item.id, version };
+}
+
+const acceptedOf = (answers: Answers, key: string, v: number | null) => { const k = v === null ? key : `${key}.v${v}`; return answers[`${k}.fix`] ?? answers[k] ?? null; };
+/** Every version of one piece that is on file, oldest first, with its text. The current one is last. */
+export async function itemVersions(userId: string, itemId: string) {
+  const item = await ownedItem(userId, itemId), c = await prisma.campaign.findUniqueOrThrow({ where: { id: item.campaignId } }), answers = c.answers as unknown as Answers, key = `item${item.index + 1}`;
+  const n = Object.keys(answers).filter((k) => new RegExp(`^${key}\\.v\\d+$`).test(k)).length;
+  const read = (a: { text: string; model: string; at: string } | null) => { if (!a) return null; try { const content = parseJson(a.text), p = pieceOf(item.format as FormatId, content); return { text: p.text.slice(0, 4000), caption: p.caption, title: p.title ?? "", model: a.model, at: a.at }; } catch { return { text: "(This answer could not be read.)", caption: "", title: "", model: a.model, at: a.at }; } };
+  const rows = Array.from({ length: n }, (_, i) => ({ version: i + 1, current: false, ...read(acceptedOf(answers, key, i + 1)) }));
+  const cur = read(acceptedOf(answers, key, null)); if (cur) rows.push({ version: n + 1, current: true, ...cur });
+  return { item: { id: item.id, status: item.status, format: item.format, platform: item.platform, language: item.language }, versions: rows };
+}
+async function replaceAnswer(userId: string, itemId: string, text: string, model: string, action: string, details: Record<string, unknown>) {
+  const item = await ownedItem(userId, itemId), c = await prisma.campaign.findUniqueOrThrow({ where: { id: item.campaignId }, include: { brand: true } });
+  if (!["held", "rejected", "ready", "approved"].includes(item.status)) throw new AppError(item.status === "scheduled" || item.status === "published" ? "This piece is already scheduled or published. Cancel its post first." : "This piece is being made. Wait until it is finished.", 409, "item_state");
+  if (!["review", "producing", "writing", "failed"].includes(c.status)) throw new AppError("This week is closed. Start a new one.", 409, "campaign_state");
+  if (autopilotOf(c.brand).paused) throw new AppError("Autopilot is stopped. Resume it before changing a piece.", 409, "autopilot_stopped");
+  const answers = { ...(c.answers as unknown as Answers) }, key = `item${item.index + 1}`, n = item.index + 1, version = Object.keys(answers).filter((k) => new RegExp(`^${key}\\.v\\d+$`).test(k)).length + 1;
+  for (const [from, to] of [[key, `${key}.v${version}`], [`${key}.fix`, `${key}.v${version}.fix`]] as const) if (answers[from]) { answers[to] = answers[from]!; delete answers[from]; }
+  for (const k of [`review${n}`, `review${n}.fix`, `edit${n}`, `edit${n}.fix`]) delete answers[k];   // the second reader and the editor read the text that is there now
+  answers[key] = { text, model, at: new Date().toISOString(), ms: 0 };
+  await dropWork(item);
+  await prisma.$transaction([
+    prisma.campaign.update({ where: { id: c.id }, data: { answers: J(answers), status: "writing", error: null } }),
+    prisma.campaignItem.update({ where: { id: item.id }, data: { status: "planned", mediaIds: [], projectId: null, postId: null, scheduledFor: null, rejectReason: null, decidedAt: null, error: null, attempts: 0 } }),
+    prisma.$executeRaw`UPDATE "CampaignItem" SET content = NULL, qc = NULL WHERE id = ${item.id}`,
+  ]);
+  await audit({ actorUserId: userId, brandId: c.brandId, action, targetType: "CampaignItem", targetId: item.id, details: { ...details, keptAs: version } });
+  await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:${action}:${item.id}:${version}`, brandId: c.brandId, maxAttempts: 2 });
+  return { id: item.id, keptAs: version };
+}
+/** Brings an earlier version back. The version in use is kept as a new version first, so nothing is lost and a restore can itself be undone. No model writes: the stored text is checked and produced again. */
+export async function restoreItemVersion(userId: string, itemId: string, version: number) {
+  const item = await ownedItem(userId, itemId), c = await prisma.campaign.findUniqueOrThrow({ where: { id: item.campaignId } }), old = acceptedOf(c.answers as unknown as Answers, `item${item.index + 1}`, version);
+  if (!old) throw new AppError("That version is not on file.", 404, "not_found");
+  return replaceAnswer(userId, itemId, old.text, old.model, "campaign.item.restore", { restored: version });
+}
+/** The owner's own edit of a piece's words. It is saved as a new version and goes through the same checks as a written one; a video is produced again from it. */
+export async function editItemContent(userId: string, itemId: string, content: unknown) {
+  const item = await ownedItem(userId, itemId), schema = CONTENT[item.format as FormatId], parsed = schema.safeParse(content);
+  if (!parsed.success) throw new AppError(`This cannot be saved: ${parsed.error.issues.slice(0, 2).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`, 422, "item_bad_content");
+  return replaceAnswer(userId, itemId, JSON.stringify(parsed.data), "edited by the owner", "campaign.item.edit", {});
 }
 
 export async function decideItem(userId: string, itemId: string, input: z.infer<typeof decideSchema>): Promise<CampaignItem> {

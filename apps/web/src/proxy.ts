@@ -35,7 +35,7 @@ function contentSecurityPolicy(nonce: string): string {
     `font-src 'self' data:`,
     `connect-src 'self' ${storage.join(" ")}${dev ? " ws: wss:" : ""}`.trim(),
     `worker-src 'self' blob:`,
-    `frame-src 'none'`,
+    `frame-src https://www.youtube-nocookie.com`   /* Update 013: the original video may be previewed in YouTube's own cookie-less player; no other site may be framed */,
     `frame-ancestors 'none'`,
     `object-src 'none'`,
     `base-uri 'self'`,

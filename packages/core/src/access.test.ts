@@ -53,7 +53,7 @@ describe.skipIf(!dbOk)("assistant keys", () => {
   it("does only what its scopes name, and lists only those tools", async () => {
     const k = await key(["preview"]);
     const list = await acc.mcpAnswer(k.ctx, { jsonrpc: "2.0", id: 1, method: "tools/list" }, APP) as { result: { tools: Array<{ name: string }> } };
-    expect(list.result.tools.map((t) => t.name).sort()).toEqual(["accounts", "status"]);
+    expect(list.result.tools.map((t) => t.name).sort()).toEqual(["accounts", "references", "status", "versions"]);
     const no = await acc.callApiTool(k.ctx, "approve", { itemId: ready, idempotency_key: "approve-0001" }, APP);
     expect(no).toMatchObject({ ok: false, result: { code: "scope_missing", needs: "approve" } });
     expect((await prisma.campaignItem.findUniqueOrThrow({ where: { id: ready } })).status).toBe("ready");

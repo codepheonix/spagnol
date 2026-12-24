@@ -1,3 +1,4 @@
+import { EditPiece } from "@/components/Flow";
 import { prisma } from "@sm/db";
 import { AGENTS, EDU_PARTS, FORMATS, LEGAL_KINDS, OBJECTIVES, REJECT_REASONS, capabilityMatrix, evaluateItems, getCampaign, postText, type AgentPlatform, type EduPart, type EduReview, type FormatId, type Lesson, type ObjectiveId } from "@sm/core";
 import { requireUser } from "@/lib/auth";
@@ -81,6 +82,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
             {evaluation[i.id] && <details><summary><b>{evaluation[i.id]!.line}</b></summary>
               <div className="table-wrap"><table><thead><tr><th>Judged on</th><th>Result</th><th>By</th><th>Why</th></tr></thead><tbody>{evaluation[i.id]!.judged.map((j) => <tr key={j.dimension}><td>{j.dimension}</td><td><span className={`badge ${j.verdict === "passed" ? "ok" : j.verdict === "failed" ? "err" : ""}`}>{j.verdict === "passed" ? "Passed" : j.verdict === "failed" ? "Failed" : "Not judged"}</span></td><td className="small">{j.by}</td><td className="small">{j.why}</td></tr>)}</tbody></table></div>
             </details>}
+            {i.content !== null && <details open={c.status === "review" && i.status === "ready"}><summary><b>Change this piece</b></summary><EditPiece id={i.id} status={i.status} content={i.content} video={video ?? null} canChange={["held", "rejected", "ready", "approved"].includes(i.status) && ["review", "producing", "writing", "failed"].includes(c.status)} /></details>}
             <ItemDecision id={i.id} status={i.status} zone={c.brand.timezone} reasons={Object.entries(REJECT_REASONS)} canPublish={route?.route === "publish"} why={route?.why ?? "This format is prepared as files to post by hand."} accounts={accounts.filter((x) => x.provider === AGENTS[i.platform as AgentPlatform].provider).map((x) => [x.id, x.displayName ?? x.provider])} />
           </article>
         );

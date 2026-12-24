@@ -56,3 +56,4 @@ export * from "./technical";
 export * from "./evaluation";
 export * from "./language";
 export * from "./integration-states";
+export * from "./manual";

@@ -144,7 +144,7 @@ export function scoreOf(m: Metrics | null, source: string | null, now = Date.now
 // ---------------------------------------------------------------------------------------------
 
 export const PERIODS = { "24h": 1, "7d": 7, "30d": 30, "90d": 90, all: null } as const;
-export const discoverSchema = z.object({ brandId: z.string().min(1), query: z.string().trim().min(2).max(120), region: z.string().regex(/^[A-Z]{2}$/).default("IT"), language: z.string().regex(/^[a-z]{2}$/).optional(), period: z.enum(["24h", "7d", "30d", "90d", "all"]).default("7d"), length: z.enum(["short", "any"]).default("short"), limit: z.number().int().min(1).max(25).default(20) });
+export const discoverSchema = z.object({ brandId: z.string().min(1), query: z.string().trim().min(2).max(120), region: z.string().regex(/^[A-Z]{2}$/).default("IT"), language: z.string().regex(/^[a-z]{2}$/).optional(), period: z.enum(["24h", "7d", "30d", "90d", "all"]).default("7d"), length: z.enum(["short", "medium", "long", "any"]).default("short"), /** Keep only videos with at least this many views, where YouTube gives the count. */ minViews: z.number().int().min(0).max(1_000_000_000).optional(), limit: z.number().int().min(1).max(25).default(20) });
 export interface FoundVideo { externalId: string; url: string; title: string; author: string; publishedAt: string; seconds: number | null; views: number | null; likes: number | null; comments: number | null }
 
 const isoSeconds = (d?: string) => { const m = d?.match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/); return m ? +(m[1] ?? 0) * 86400 + +(m[2] ?? 0) * 3600 + +(m[3] ?? 0) * 60 + +(m[4] ?? 0) : null; };
@@ -155,7 +155,7 @@ export async function discoverYoutube(userId: string, input: z.infer<typeof disc
   const key = await getYoutubeKey();
   if (!key) throw new AppError("Add a free YouTube API key first.", 412, "youtube_key_missing");
   const days = PERIODS[input.period], headers = { "x-goog-api-key": key };
-  const q = new URLSearchParams({ part: "snippet", type: "video", order: "viewCount", maxResults: String(input.limit), q: input.query, regionCode: input.region, safeSearch: "moderate", ...(input.language ? { relevanceLanguage: input.language } : {}), ...(input.length === "short" ? { videoDuration: "short" } : {}), ...(days ? { publishedAfter: new Date(Date.now() - days * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z") } : {}) });
+  const q = new URLSearchParams({ part: "snippet", type: "video", order: "viewCount", maxResults: String(input.limit), q: input.query, regionCode: input.region, safeSearch: "moderate", ...(input.language ? { relevanceLanguage: input.language } : {}), ...(input.length !== "any" ? { videoDuration: input.length } : {}), ...(days ? { publishedAfter: new Date(Date.now() - days * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z") } : {}) });
   type E = { error?: { message?: string; errors?: Array<{ reason?: string }> } };
   const fail = (status: number, d: E) => new AppError(d?.error?.errors?.[0]?.reason === "quotaExceeded" ? "Today's free YouTube quota is used up. It resets at midnight Pacific time." : `YouTube: ${d?.error?.message ?? `error ${status}`}`, status === 403 ? 429 : 502, "youtube_error");
   const s = await http<{ items?: Array<{ id: { videoId?: string } }> } & E>(`${YT}/search?${q}`, { headers, timeoutMs: 20_000 });
@@ -166,7 +166,7 @@ export async function discoverYoutube(userId: string, input: z.infer<typeof disc
   if (v.status !== 200) throw fail(v.status, v.data);
   const by = new Map((v.data.items ?? []).map((i) => [i.id, i])), n = (x?: string) => (x === undefined ? null : Number(x));
   const videos = ids.map((id) => by.get(id)).filter((i) => i !== undefined).map((i) => ({ externalId: i.id, url: `https://www.youtube.com/watch?v=${i.id}`, title: i.snippet.title, author: i.snippet.channelTitle, publishedAt: i.snippet.publishedAt, seconds: isoSeconds(i.contentDetails?.duration), views: n(i.statistics?.viewCount), likes: n(i.statistics?.likeCount), comments: n(i.statistics?.commentCount) }));
-  return { videos, source: "YouTube Data API", at: new Date().toISOString() };
+  return { videos: input.minViews ? videos.filter((x) => x.views !== null && x.views >= input.minViews!) : videos, source: "YouTube Data API", at: new Date().toISOString() };
 }
 
 /** Saves one found video. The figures are read again from YouTube, never taken from the browser. */
