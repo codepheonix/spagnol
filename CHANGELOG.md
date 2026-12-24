@@ -1,6 +1,22 @@
 # Changelog
 
 ## Unreleased — `feature/ai-content-growth-engine`
+- **Update 011, technical videos**: ten reusable diagram scenes (`video_technical`) that draw only what a source states and
+  label how they know it (measured by us, published figures, documentation, registry, conceptual). A technical piece needs
+  three kinds of scene, names its sources on screen, shows a limit, and names no universal winner.
+- **Recordings for a phone**: the camera goes to what was clicked and what changed, the typed text or pressed key is set
+  large beside the window, cards and checklists arrive as they are spoken.
+- **The finished video is measured** (word sizes, stillness, empty space, silence; rules `look-1`). A video that measures like
+  one the owner rejected for its look is stopped, in every workspace of that owner. Older videos can be measured afterwards.
+- **Evaluation in eleven parts** on each piece, each saying who judged it or "not judged"; the script score is labelled as a
+  machine's reading, not an approval. New rejection reasons about the picture. "Write the held pieces again".
+- **Integrations page**: every discovery source with one of six states read from its records, exact activation steps,
+  costs, permissions and text prepared for the provider's form. GitHub with the owner's token. An Instagram hashtag adapter
+  that waits for Meta's approval. TikTok discovery marked unavailable; Reddit waits for an agreement.
+- **Models**: seven named jobs, a language editor per language that may change the language and nothing else, a one-word
+  connection test per job through the same limits as real work.
+- **Fixed in the acceptance run**: answer shapes a local model server can build (no limit over 240 characters, every
+  scene's lengths and counts in the shape, small number ranges as lists).
 - **Update 010, the continuous channel** (`/continuous`): the owner writes one sentence; discovery then runs every
   three and six hours, the editorial director works once a day and the review once a week, all through the job queue.
 - **Discovery providers** with their real state: feeds, Hacker News, GitHub, Hugging Face and arXiv read without a key;

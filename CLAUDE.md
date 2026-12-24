@@ -54,6 +54,13 @@ It uses each platform's official API. Not a clone of any other product's UI or s
 - The test clock (`SystemSetting test.clock`) and test figures are refused when `env.name` is `production`. Records written under it carry `simulated`; test figures carry `test` and change no setting.
 - A test must never queue work for a workspace it did not create (`armContinuous(now, brandId)` in tests).
 
+## Technical videos and the look of a video (Update 011)
+- Technical scenes live in `packages/creative/scenes/tech.js`; their data rules in `src/presets.mjs` (`checkTech`) and `packages/core/src/technical.ts`. A scene draws only what its data states and carries an evidence label. Add a scene in all three places and in `TECH_SAMPLE`; the engine test films every scene.
+- The answer shape sent to a model must be buildable by a local model server: no string limit over 240 characters, every scene's lengths and counts in the shape, small whole-number ranges as lists (`dataShape`).
+- The finished video is measured by `packages/creative/python/look.py`. Its rules carry a version (`look-1`). Change a threshold only with a new version name, never during an acceptance run.
+- A score is never approval. The eleven-part evaluation (`evaluation.ts`) says "not judged" where nothing judged; do not fill a part to make the table look complete.
+- A discovery source's state on the Integrations page comes from `integrationState()` and its `DiscoveryRun` rows. "Verified with real data" needs a real run with results. Never write a state by hand.
+
 ## Design system
 - Tokens and components are in `apps/web/src/app/globals.css` (plain CSS, no utility framework): titanium + smoked glass, one ultraviolet signal colour, Bricolage Grotesque for display and Hanken Grotesk for UI (self-hosted via `@fontsource-variable`). Dark is the default; light is supported.
 - Platform logos: Font Awesome brand glyphs through `lib/platforms.ts` and `PlatformMedal`. Never redraw, recolour inside, stretch or extrude a platform's mark — the 3D treatment belongs to the card and the disc around it. Add a platform by adding one entry to `PLATFORMS`.

@@ -200,3 +200,12 @@ security architecture diagrams.
 - New critical content check, "Demonstrations that happened": a piece that tells a first-person demonstration and shows no recording of it is held. Found necessary in the autonomous run: a fabricated story had passed the earlier checks. The director's day re-checks finished, unapproved pieces by the current rules (checks only; it never writes or renders again).
 - Experiment records are validated on entry; a published figure without its source is refused (tested). Our own measurements become facts marked "our own test".
 - In the run of 23 December no key, password or token was entered, printed or stored. The run's log holds none.
+
+## Update 011: technical videos, integrations page, model jobs (24 Dec 2026)
+- New credentials, all stored encrypted in `SystemSetting` after the provider accepted them, never returned to a browser: `github.token` (checked against GitHub's rate-limit endpoint), `instagram.discovery` (token and account id, checked against a read that only an approved app may make). Saving needs a recently entered password (`apiUserRecentAuth`). Tested: the state mapping. **Not tested: either check against the real provider.**
+- GitHub with a token is called with `fetch` on GitHub's own address only, redirects refused, answer size capped. Instagram discovery calls Meta's Graph address only; the token travels in the Authorization header, never in the address.
+- `/api/brain/routes/test`: one word asked of a job's model through `routeFor` and `completeRouted`, so the owner's approval, the three limits and the cost record apply to a test as to real work. A worker's model is reported as such, not simulated. **No automated test; not pressed with a real key.**
+- `/api/campaigns/:id/rewrite` and `/api/studio/variants/:id/measure` start from the owner (`brand.ownerId`), like the routes beside them. **No automated test over HTTP with a second user.**
+- A rejected look is compared across the owner's workspaces: the query starts from the owner and is tested never to read another owner's rows (`update011.flow.test.ts`).
+- No schema change and no migration in Update 011.
+- The acceptance run's evidence in `docs/test-evidence/update-011-run/` was read before committing: it holds model answers, check results and test-database ids, and no key, password, token or cookie.
