@@ -209,3 +209,12 @@ security architecture diagrams.
 - A rejected look is compared across the owner's workspaces: the query starts from the owner and is tested never to read another owner's rows (`update011.flow.test.ts`).
 - No schema change and no migration in Update 011.
 - The acceptance run's evidence in `docs/test-evidence/update-011-run/` was read before committing: it holds model answers, check results and test-database ids, and no key, password, token or cookie.
+
+## Update 013: the manual workflow (24 Dec 2026)
+- **Content Security Policy changed:** `frame-src` was `'none'` and is now `https://www.youtube-nocookie.com` only, so that a reference can be previewed in YouTube's cookie-less player. No script source was added; `frame-ancestors 'none'` is unchanged. Thumbnails come from `i.ytimg.com` under the existing `img-src https:`.
+- New routes, all behind `apiUser()` and starting from the owner: `/api/create`, `/api/publish/rehearse` (both also check the workspace with `apiBrand`), `/api/campaigns/:id/cancel`, `/api/campaigns/items/:id/versions`, `/api/campaigns/items/:id/content`; `/api/campaigns/items/:id/rewrite` now takes the owner's note. Tested in `update013.flow.test.ts`: another owner cannot edit, restore, list versions of, or rehearse with a piece, cannot open another workspace's publish board, and cannot generate from another workspace's reference. **Not tested over HTTP with a second signed-in user.**
+- A rehearsal creates no post and sends nothing (tested: the post count is unchanged).
+- The owner's edited words pass the same schema and the same quality checks as a written piece; they are stored as a new version and the earlier one is kept.
+- Eight MCP tools added inside the existing scopes (`research`, `preview`, `generate`); a key without a scope does not see its tools (tested). A rehearsal key still sends nothing.
+- A pasted link is read through the existing reference code (public title and creator only). Nothing is downloaded.
+- No schema change and no migration.

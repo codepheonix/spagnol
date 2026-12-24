@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased — `feature/ai-content-growth-engine`
+- **Update 013, the manual workflow** in four screens at the top of the menu: **Discover Trends** (paste a link with no key
+  needed, or search YouTube with language, country, date, duration and minimum views; each result has Watch original,
+  Use this video, Save reference), **AI Content Studio** (the reference with what is really known about it, "How would you
+  like to create your version?", languages, seven outputs, Generate), **Edit** (tell AI what to change, edit the words,
+  versions with compare and restore, regenerate, download, stop a generation) and **Publish** (every connected account
+  with its own piece and time in Europe/Rome, a rehearsal that sends nothing, receipts from the network).
+- The owner's own choice of pieces and languages starts the campaign engine directly; no model chooses them. In such a
+  generation a recording may be shown again and closeness to the owner's own earlier piece is a note, not a stop.
+- **MCP**: eight more tools (`find_videos`, `save_reference`, `references`, `generate`, `change`, `versions`, `restore`).
 - **Update 011, technical videos**: ten reusable diagram scenes (`video_technical`) that draw only what a source states and
   label how they know it (measured by us, published figures, documentation, registry, conceptual). A technical piece needs
   three kinds of scene, names its sources on screen, shows a limit, and names no universal winner.

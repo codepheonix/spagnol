@@ -61,6 +61,13 @@ It uses each platform's official API. Not a clone of any other product's UI or s
 - A score is never approval. The eleven-part evaluation (`evaluation.ts`) says "not judged" where nothing judged; do not fill a part to make the table look complete.
 - A discovery source's state on the Integrations page comes from `integrationState()` and its `DiscoveryRun` rows. "Verified with real data" needs a real run with results. Never write a state by hand.
 
+## The manual workflow (Update 013)
+- Four screens: `/discover`, `/create`, `/edit` (list) with `/autopilot/[id]` (one generation), `/publish`. Services in `packages/core/src/manual.ts`; components in `apps/web/src/components/Flow.tsx`. They are a thin layer over references (`viral.ts`), the campaign engine and posts: do not build a second engine beside them.
+- The owner's choices (pieces, languages, format) go to `startCampaign` as a preset line-up; no model reads or changes them. `config.manual` marks such a campaign: a recording may be shown again and closeness to the owner's own earlier piece is a note.
+- A reference is "footage analysed" only for a file the owner may use, once analysed (`referenceBasis`). A link is always "metadata only": never write that a linked video was watched.
+- Nothing is generated before the owner presses Use this video and Generate. A rehearsal creates and sends nothing.
+- Changing a piece always keeps the present version (`replaceAnswer`, `rewriteItem`); restore never deletes.
+
 ## Design system
 - Tokens and components are in `apps/web/src/app/globals.css` (plain CSS, no utility framework): titanium + smoked glass, one ultraviolet signal colour, Bricolage Grotesque for display and Hanken Grotesk for UI (self-hosted via `@fontsource-variable`). Dark is the default; light is supported.
 - Platform logos: Font Awesome brand glyphs through `lib/platforms.ts` and `PlatformMedal`. Never redraw, recolour inside, stretch or extrude a platform's mark — the 3D treatment belongs to the card and the disc around it. Add a platform by adding one entry to `PLATFORMS`.
