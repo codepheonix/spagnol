@@ -123,6 +123,12 @@ export function GenerateForm({ brandId, referenceId, outputs, styles, canWrite, 
   );
 }
 
+/** Stops one generation that is still working. Nothing already made is deleted. */
+export function StopGeneration({ id }: { id: string }) {
+  const router = useRouter(), { busy, err, run } = useBusy();
+  return <p className="small"><button disabled={busy !== null} onClick={() => { if (window.confirm("Stop this generation? What is already made stays.")) void run("stop", async () => { await api(`/api/campaigns/${id}/cancel`, { method: "POST" }); router.refresh(); }); }}>{busy ? "Stopping…" : "Stop this generation"}</button>{err ? <span className="msg err" role="alert" style={{ marginLeft: 8 }}>{err}</span> : null}</p>;
+}
+
 // ---------------------------------------------------------------------------------------------
 // EDIT
 // ---------------------------------------------------------------------------------------------

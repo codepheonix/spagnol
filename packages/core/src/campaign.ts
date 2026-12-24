@@ -362,7 +362,9 @@ export function allot(a: Autopilot, clips: Clip[], research: Array<{ subject: st
 }
 
 function planRequest(c: Campaign & { brand: Brand }, w: World, knowledge: string, performance: string): Ask & { slots: SlotPlan[]; pieces: object[] } {
-  const a = w.a, slots = allot(a, w.clips, w.research, [...new Set(w.history.map((h) => h.pillar).filter((p): p is string => Boolean(p)))], new Set(w.history.flatMap((h) => h.footage)));
+  // Update 013: when the owner chose the pieces by hand, a recording already shown may be shown again (another platform's edition of the same lesson is the owner's choice). The automatic line-up still avoids planning the same footage twice.
+  const manual = Boolean((c.config as { manual?: boolean } | null)?.manual);
+  const a = w.a, slots = allot(a, w.clips, w.research, [...new Set(w.history.map((h) => h.pillar).filter((p): p is string => Boolean(p)))], manual ? new Set() : new Set(w.history.flatMap((h) => h.footage)));
   const line = { type: "string", maxLength: 220 };
   const pieces = a.slots.map((_, i) => obj({ format: pick(slots[i]!.formats), pillar: pick(slots[i]!.pillars), subject: { type: "string", maxLength: 120 }, why: line, audience: { type: "string", maxLength: 120 }, angle: line, source: { type: "integer", enum: [0, ...slots[i]!.sources] } }));
   const schema = obj({ items: { type: "array", prefixItems: pieces, items: false, minItems: pieces.length, maxItems: pieces.length } });
