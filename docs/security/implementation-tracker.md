@@ -218,3 +218,13 @@ security architecture diagrams.
 - Eight MCP tools added inside the existing scopes (`research`, `preview`, `generate`); a key without a scope does not see its tools (tested). A rehearsal key still sends nothing.
 - A pasted link is read through the existing reference code (public title and creator only). Nothing is downloaded.
 - No schema change and no migration.
+
+## Update 016: our own server (26 Dec 2026)
+- Only the reverse proxy publishes ports (80, 443); site, jobs and video worker sit on private container networks, run without root (the proxy excepted), without Linux capabilities and with memory limits.
+- Firewall denies incoming traffic except 22 (rate limited), 80 and 443, IPv4 and IPv6. fail2ban on SSH. Security updates install by themselves.
+- Server secrets were generated on the server and never displayed. The database password reached the database only as a SCRAM verifier. The new sign-in `sm_vps` acts as `sm_app` and does not bypass row level security. `sm_app` itself was not changed.
+- The visitor's address comes from the proxy, which overwrites `X-Forwarded-For`. Sign-in codes and tokens in addresses are removed from the proxy's log.
+- Releases are fetched by the server over HTTPS and checked against SHA-256 sums. Whoever can push to `main` can deploy: protect the GitHub account with two-factor. Releases are not signed.
+- 11 migrations applied after a backup and a tested restore: 63 tables, row level security on all, no grant to the platform's public roles.
+- `POST /api/publish/hold`: switching the hold off needs a recent password.
+- **Open:** SSH password sign-in stays on until an SSH key for `igerald-admin` works. The first root password was pasted into the assistant's chat during set-up and must be replaced. The connection to the database is encrypted but the certificate is not checked against Supabase's authority. No copy of the backups exists outside the server.

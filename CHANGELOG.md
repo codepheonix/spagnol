@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased — `feature/ai-content-growth-engine`
+- **Update 016, our own server**: https://social.igerald.it runs on a HostBrr VPS (site, job runner, video worker, HTTPS) with
+  the existing database. A push to `main` deploys by itself and returns to the previous release when it is not healthy.
+  Encrypted daily backups, a weekly restore test, server checks shown as notifications.
+- **Publishing hold** on the Publish screen: nothing goes out while it is on. A post more than six hours late asks first.
+- Settings and connections locked with the previous server's key say so and ask to be entered again, instead of failing.
+- Vercel's storage driver, daily cron and automatic builds removed.
 - **Update 013, the manual workflow** in four screens at the top of the menu: **Discover Trends** (paste a link with no key
   needed, or search YouTube with language, country, date, duration and minimum views; each result has Watch original,
   Use this video, Save reference), **AI Content Studio** (the reference with what is really known about it, "How would you

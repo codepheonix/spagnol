@@ -15,9 +15,9 @@ It uses each platform's official API. Not a clone of any other product's UI or s
 ## Architecture (do not drift)
 - pnpm monorepo. `apps/web` = Next.js 16 App Router (UI + `/api/*` routes). `apps/worker` = always-on job runner.
 - `packages/db` Prisma/PostgreSQL schema. `packages/core` domain services + Postgres job queue. `packages/integrations` provider adapters.
-  `packages/security` AES-256-GCM credential encryption, scrypt passwords, JWT sessions, OAuth/PKCE, webhook HMAC. `packages/media` storage drivers (local, supabase-edge, S3-compatible, vercel-blob) + content sniffing. Browser-direct uploads via `/api/media/presign` → signed PUT → `/api/media/:id/finalize`.
+  `packages/security` AES-256-GCM credential encryption, scrypt passwords, JWT sessions, OAuth/PKCE, webhook HMAC. `packages/media` storage drivers (local, supabase-edge, S3-compatible) + content sniffing. Browser-direct uploads via `/api/media/presign` → signed PUT → `/api/media/:id/finalize`.
 - Queue: Postgres table `Job` claimed with `FOR UPDATE SKIP LOCKED`; retries with backoff + `Retry-After`; dead-letter; orphan-lock reaping.
-  Runs via `apps/worker` (always-on) or `POST /api/jobs/tick` (serverless). In production the tick is called **every minute by Supabase `pg_cron` + `pg_net`** (job `sm-job-tick`; see `supabase/scheduler.sql`), so scheduled posts go out with no browser open; Vercel's daily cron is only a fallback. Time-bucketed jobs use `enqueue(..., { once: true })` so a minute tick cannot re-run them. Decision: no Redis — one fewer paid service, same guarantees at this scale.
+  Production runs `apps/worker` as the `jobs` container on our own server (the only scheduler). `POST /api/jobs/tick` and Supabase's `sm-job-tick` (switched off, kept) are the way back to a serverless host; never run both. Time-bucketed jobs use `enqueue(..., { once: true })` so a minute tick cannot re-run them. Decision: no Redis — one fewer paid service, same guarantees at this scale.
 - Adapter contract: `packages/integrations/src/contract.ts`. Two backends per provider: `native` (official APIs) and `zernio` (optional gateway, isolated in `src/zernio/`, replaceable, never silently mandatory).
 - Every account/media/post/inbox/analytics/ads row is brand-scoped; every query goes through owner → brand checks (`getPost(userId, …)`, `apiBrand(user, …)`).
 
@@ -32,7 +32,7 @@ It uses each platform's official API. Not a clone of any other product's UI or s
 - Sign-in attempts are counted in the database (`auth-throttle.ts`), never in server memory. The platform sign-in return must come from the signed-in user who started it. Webhooks without a configured secret are closed.
 - Pages are served with a nonce-based Content Security Policy from `proxy.ts` (Next.js 16 name for middleware); inline scripts need the nonce (`x-nonce` request header). Do not add `unsafe-inline` or wildcard sources for scripts.
 - Accounts: rules live in `packages/core/src/account-security.ts`. Pages call `requireUser()` and API routes `apiUser()`/`apiSession()`; both hold an account that owes a password change or two-factor set-up (only the account's own pages and routes pass `gate: false`). Key, credential and ad-activation routes use `apiUserRecentAuth()`/`hasRecentAuth`. A session of a two-factor account opens nothing until `/api/auth/mfa`. Never log a password, code, recovery code or reset link.
-- Environments: every database carries `SystemSetting env.name`; `assertEnvironment()` (in `handle()` and the session read) refuses a deployment whose environment differs. Production secrets are scoped to Vercel's Production target only — never add one to Preview.
+- Environments: every database carries `SystemSetting env.name`; `assertEnvironment()` (in `handle()` and the session read) refuses a deployment whose environment differs. Production secrets live only in `/opt/igerald-social/shared/app.env` on the server.
 - A server address supplied by a user goes through `assertPublicHttpsUrl` (`packages/integrations/src/net.ts`) before any request; no redirects, capped response size.
 - Progress and evidence: `docs/security/implementation-tracker.md` (update it in the same commit as the work) and `docs/test-evidence/`.
 - Before a release: `pnpm test`, `pnpm audit --prod`, `node scripts/security-smoke.mjs <url>`. CI (`.github/workflows/security.yml`) runs the same plus a secret scan.
@@ -67,6 +67,14 @@ It uses each platform's official API. Not a clone of any other product's UI or s
 - A reference is "footage analysed" only for a file the owner may use, once analysed (`referenceBasis`). A link is always "metadata only": never write that a linked video was watched.
 - Nothing is generated before the owner presses Use this video and Generate. A rehearsal creates and sends nothing.
 - Changing a piece always keeps the present version (`replaceAnswer`, `rewriteItem`); restore never deletes.
+
+## Hosting (Update 016)
+- Production is one server: `deploy/` holds the images, compose file, reverse proxy, scripts and timers; `docs/deploy/HOSTBRR-PRODUCTION.md` explains them. A push to `main` is a production deployment: checks, images, a GitHub release, then the server installs it by itself and goes back when it is not healthy.
+- Images are built on GitHub, never on the server (4 GB of memory). Only `caddy` may publish ports: Docker bypasses the firewall.
+- Migrations only add. `deploy.sh` stops at one that drops or deletes.
+- Scripts remove files only below a path written out in full.
+- `publishing.hold` (`queue.ts`) keeps every public job queued. A post more than six hours late waits for the owner (`LATE_MS`).
+- New secrets are locked with key 2. Never add a different value as `TOKEN_ENCRYPTION_KEY` (key 1): it belongs to records saved before the move.
 
 ## Design system
 - Tokens and components are in `apps/web/src/app/globals.css` (plain CSS, no utility framework): titanium + smoked glass, one ultraviolet signal colour, Bricolage Grotesque for display and Hanken Grotesk for UI (self-hosted via `@fontsource-variable`). Dark is the default; light is supported.
