@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@sm/db";
 import { editItemContent, itemVersions, restoreItemVersion, rewriteItem } from "./campaign";
 import { generateFromReference, publishBoard, rehearsePublish } from "./manual";
-import { getSetting, setSecretSetting, setSetting } from "./settings";
+import { getSetting, setSetting } from "./settings";
 
 const dbOk = await prisma.$queryRaw`select 1`.then(() => true).catch(() => false), run = Date.now().toString(36);
 const content = (hook: string) => ({ hook, body: "A local model keeps documents inside the firm. It answers without sending them to another company, and it costs nothing per question once the computer is paid for.", cta: "", hashtags: ["#localai"] });
@@ -13,7 +13,7 @@ describe.skipIf(!dbOk)("Update 013: generate, change, versions, restore, rehears
   const AI = ["ai.provider", "ai.model", "ai.baseUrl", "ai.apiKey"], kept: Awaited<ReturnType<typeof prisma.systemSetting.findMany>> = [];
   beforeAll(async () => {
     kept.push(...await prisma.systemSetting.findMany({ where: { key: { in: AI } } }));
-    if (!(await getSetting("ai.provider"))) { await setSetting("ai.provider", "anthropic"); await setSetting("ai.model", "claude-test"); await setSecretSetting("ai.apiKey", "test-only"); }
+    if (!(await getSetting("ai.provider"))) { await setSetting("ai.provider", "local"); await setSetting("ai.model", "test-writer"); }
     owner = (await prisma.user.create({ data: { email: `u13-${run}@test.local`, passwordHash: "x" } })).id; other = (await prisma.user.create({ data: { email: `u13o-${run}@test.local`, passwordHash: "x" } })).id;
     brand = (await prisma.brand.create({ data: { ownerId: owner, name: "U13", slug: `u13-${run}` } })).id; otherBrand = (await prisma.brand.create({ data: { ownerId: other, name: "U13 other", slug: `u13o-${run}` } })).id;
     campaign = (await prisma.campaign.create({ data: { brandId: brand, createdById: owner, instruction: "One LinkedIn post.", status: "review", weekOf: new Date(), config: {}, answers: { item1: { text: JSON.stringify(content("First opening.")), model: "test: writer", at: new Date().toISOString() } } } })).id;
