@@ -176,6 +176,8 @@ export async function queueStats(): Promise<QueueStats> {
   const rows = await prisma.job.groupBy({ by: ["status"], _count: { _all: true } });
   const out = { queued: 0, running: 0, succeeded: 0, failed: 0, dead: 0, canceled: 0 };
   for (const r of rows) out[r.status] = r._count._all;
-  const oldestDue = await prisma.job.findFirst({ where: { status: "queued", runAt: { lte: new Date() } }, orderBy: { runAt: "asc" }, select: { runAt: true } });
+  // Posts on hold wait on purpose: they are not a queue that fell behind.
+  const held = (await publishingHold()) ? PUBLIC_JOB_TYPES : [];
+  const oldestDue = await prisma.job.findFirst({ where: { status: "queued", runAt: { lte: new Date() }, type: { notIn: held } }, orderBy: { runAt: "asc" }, select: { runAt: true } });
   return { ...out, oldestDueAt: oldestDue?.runAt ?? null, lagSeconds: oldestDue ? Math.round((Date.now() - oldestDue.runAt.getTime()) / 1000) : 0 };
 }

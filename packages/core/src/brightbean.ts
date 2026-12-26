@@ -41,7 +41,7 @@ async function ownedBrand(userId: string, brandId: string) {
 
 function readSecret(c: BrightBeanConnection): Secret {
   try { return decryptJson<Secret>({ ciphertext: c.ciphertext, iv: c.iv, authTag: c.authTag, keyVersion: c.keyVersion }); }
-  catch (e) { if (e instanceof KeyUnavailableError) throw new AppError("This connection was saved on the previous server and is locked with its key. Connect BrightBean once more in Social connections; your accounts and posts are kept.", 409, "reconnect_needed"); throw e; }
+  catch (e) { if (e instanceof KeyUnavailableError) throw new ProviderError("This connection was saved on the previous server and is locked with its key. Press Reconnect BrightBean; your accounts and posts are kept.", { category: "auth_expired", retryable: false }); throw e; }
 }
 
 function sealSecret(s: Secret) {
@@ -256,8 +256,9 @@ export async function disconnectBrightBean(userId: string, brandId: string): Pro
   await ownedBrand(userId, brandId);
   const c = await prisma.brightBeanConnection.findUnique({ where: { brandId } });
   if (!c) return;
-  const s = readSecret(c);
-  if (s.kind === "oauth" && s.refreshToken) {
+  // Locked with a key this server lacks: there is nothing to end at BrightBean's side from here, and leaving must still work.
+  const s = ((): Secret | null => { try { return readSecret(c); } catch (e) { if (e instanceof ProviderError) return null; throw e; } })();
+  if (s?.kind === "oauth" && s.refreshToken) {
     // Revoking the refresh token ends the connection on BrightBean's side too. Best effort.
     try {
       await revokeBrightBeanToken(await discoverBrightBean(), await oauthClient(brightBeanRedirectUri()), s.refreshToken);
