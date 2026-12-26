@@ -62,3 +62,29 @@ jobs:
         run: |
           if [ "$GITHUB_REF" = refs/heads/main ]; then name="release-${GITHUB_SHA:0:12}"; kind="--latest"; else name="candidate-${GITHUB_SHA:0:12}"; kind="--prerelease --latest=false"; fi
           gh release create "$name" $kind --target "$GITHUB_SHA" --title "$name" --notes "Commit $GITHUB_SHA" out/app.tar.zst.part* out/deploy.tar.gz out/release.json
+
+  outside:
+    name: The live site, seen from outside
+    needs: [release]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SITE: https://social.igerald.it
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Wait until the server runs this commit
+        run: |
+          for i in $(seq 1 80); do v="$(curl -fsS -m 10 "$SITE/api/health" | jq -r .version || true)"; [ "$v" = "${GITHUB_SHA:0:7}" ] && { echo "running $v"; exit 0; }; sleep 15; done
+          echo "still running $v"; exit 1
+      - name: Security smoke test
+        run: node scripts/security-smoke.mjs "$SITE"
+      - name: Only 22, 80 and 443 answer
+        run: |
+          ip="$(getent ahostsv4 social.igerald.it | awk 'NR==1{print $1}')"; bad=0
+          for p in 22 80 443; do timeout 5 bash -c "exec 3<>/dev/tcp/$ip/$p" 2>/dev/null && echo "$p open" || echo "$p closed"; done
+          for p in 111 2019 2375 2376 3000 5432 5433 6379 6543 8080 9000; do if timeout 4 bash -c "exec 3<>/dev/tcp/$ip/$p" 2>/dev/null; then echo "$p IS OPEN"; bad=1; fi; done
+          curl -sI -m 10 "http://social.igerald.it" | head -3
+          exit $bad
