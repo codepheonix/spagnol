@@ -1,0 +1,10 @@
+[Unit]
+Description=iGerald daily backup
+After=docker.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/opt/igerald-social/current/scripts/backup.sh daily
+Nice=10
+StandardOutput=append:/opt/igerald-social/logs/backup.log
+StandardError=append:/opt/igerald-social/logs/backup.log

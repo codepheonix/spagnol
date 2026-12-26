@@ -191,8 +191,9 @@ interface Rehearsed { itemId: string; accountId: string; wouldSend: boolean; why
 /** A wall-clock time in a named zone, as an instant. The owner's device may be in another zone; Europe/Rome is the default. */
 function zoned(local: string, zone: string): string { const [d, t] = local.split("T"), [y, m, day] = d!.split("-").map(Number), [h, min] = t!.split(":").map(Number), guess = Date.UTC(y!, m! - 1, day!, h!, min!); const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(guess)).map((x) => [x.type, x.value])); const shown = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute)); return new Date(guess - (shown - guess)).toISOString(); }
 
-export function PublishBoard({ brandId, zone, accounts, pieces, paused }: { brandId: string; zone: string; accounts: PubAccount[]; pieces: PubPiece[]; paused: boolean }) {
-  const router = useRouter(), { busy, err, run } = useBusy();
+export function PublishBoard({ brandId, zone, accounts, pieces, paused: stopped, hold }: { brandId: string; zone: string; accounts: PubAccount[]; pieces: PubPiece[]; paused: boolean; hold: { at: string; why: string } | null }) {
+  const router = useRouter(), { busy, err, run } = useBusy(), paused = stopped || hold !== null;
+  const setHold = (on: boolean) => run("hold", async () => { await api("/api/publish/hold", { method: "POST", json: { on } }); router.refresh(); });
   const open = pieces.filter((p) => p.status === "ready" || p.status === "approved");
   const [pick, setPick] = useState<Record<string, string>>({}), [at, setAt] = useState<Record<string, string>>({}), [on, setOn] = useState<Record<string, boolean>>({}), [seen, setSeen] = useState<Rehearsed[] | null>(null), [note, setNote] = useState<Record<string, string>>({});
   const rowsOf = (ids: string[]) => ids.filter((a) => pick[a]).map((a) => ({ accountId: a, itemId: pick[a]!, at: at[a] ? zoned(at[a]!, zone) : null }));
@@ -206,7 +207,10 @@ export function PublishBoard({ brandId, zone, accounts, pieces, paused }: { bran
   const chosen = accounts.filter((a) => on[a.id] && pick[a.id]).map((a) => a.id);
   return (
     <div style={{ display: "grid", gap: 14 }}>
-      {paused && <div className="msg err" role="alert">Autopilot is stopped for this workspace: nothing can be scheduled until you resume it in Autopilot.</div>}
+      {hold ? <div className="msg err" role="status"><b>Publishing is on hold for the whole app.</b> {hold.why}. Scheduled posts stay in the queue and nothing goes out. A post whose time passed more than six hours ago asks you first.
+        <div style={{ marginTop: 8 }}><button disabled={busy !== null} onClick={() => { if (window.confirm("Allow publishing again? Posts that are due go out within a minute.")) void setHold(false); }}>{busy === "hold" ? "Working…" : "Allow publishing"}</button></div></div>
+        : <div className="row small muted" style={{ gap: 10, alignItems: "center" }}>Publishing is allowed. <button disabled={busy !== null} onClick={() => void setHold(true)}>{busy === "hold" ? "Working…" : "Hold everything"}</button></div>}
+      {stopped && <div className="msg err" role="alert">Autopilot is stopped for this workspace: nothing can be scheduled until you resume it in Autopilot.</div>}
       {!accounts.length && <div className="msg" role="status">No social account is connected to this workspace yet. <a href="/connections">Connect an account</a>; your finished pieces wait here.</div>}
       {accounts.map((a) => { const fits = open.filter((p) => p.provider === a.provider); return (
         <section key={a.id} className="card">

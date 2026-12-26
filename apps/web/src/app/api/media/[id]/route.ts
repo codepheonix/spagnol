@@ -13,7 +13,7 @@ export const GET = handle(async (req, { params }) => {
   const { id } = await params;
   const asset = await prisma.mediaAsset.findFirst({ where: { id, brand: { ownerId: user.id } } });
   if (!asset) throw new HttpError(404, "Not found.", "not_found");
-  const bytes = await getStorage().get(asset.storageKey);
+  const store = getStorage(), bytes = await store.get(asset.storageKey).catch(async (e) => { if (!(await store.exists(asset.storageKey).catch(() => true))) throw new HttpError(404, "This file is not in the media store of this server.", "file_missing"); throw e; });
   const download = new URL(req.url).searchParams.get("download") === "1";
   const ascii = asset.originalName.replace(/[^\x20-\x7e]+/g, "_").replace(/["\\]/g, "_");
   const headers: Record<string, string> = {

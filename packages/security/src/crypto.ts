@@ -11,10 +11,15 @@ export interface EncryptedBlob {
   keyVersion: number;
 }
 
+/** The key a record was locked with is not on this server. The record is intact: adding the key makes it readable again. */
+export class KeyUnavailableError extends Error {
+  constructor(public readonly version: number, message: string) { super(message); this.name = "KeyUnavailableError"; }
+}
+
 function loadKey(version = 1): Buffer {
   const envName = version === 1 ? "TOKEN_ENCRYPTION_KEY" : `TOKEN_ENCRYPTION_KEY_V${version}`;
   const raw = process.env[envName];
-  if (!raw) throw new Error(`${envName} is not set. Generate one with: openssl rand -base64 32`);
+  if (!raw) throw new KeyUnavailableError(version, `${envName} is not set. Generate one with: openssl rand -base64 32`);
   const key = Buffer.from(raw, "base64");
   if (key.length !== 32) throw new Error(`${envName} must decode to exactly 32 bytes (got ${key.length}).`);
   return key;

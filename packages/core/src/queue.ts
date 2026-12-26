@@ -80,12 +80,25 @@ export async function cancelJobsByDedupePrefix(prefix: string): Promise<number> 
 }
 
 /** Claims up to `limit` due jobs atomically. Prisma stores `timestamp` columns in UTC, so the comparison is made in UTC whatever the session time zone. */
+/** Jobs that put something in public. While publishing is on hold they stay queued: nothing is lost and nothing goes out. */
+export const PUBLIC_JOB_TYPES = ["publish_target", "send_private_reply"];
+export const HOLD_KEY = "publishing.hold";
+export async function publishingHold(): Promise<{ at: string; why: string } | null> {
+  const row = await prisma.systemSetting.findUnique({ where: { key: HOLD_KEY } });
+  return (row?.value as { at: string; why: string } | null) ?? null;
+}
+export async function setPublishingHold(on: boolean, why = "Switched on by the owner"): Promise<void> {
+  if (on) { const value = { at: new Date().toISOString(), why }; await prisma.systemSetting.upsert({ where: { key: HOLD_KEY }, create: { key: HOLD_KEY, value }, update: { value } }); }
+  else await prisma.systemSetting.deleteMany({ where: { key: HOLD_KEY } });
+}
+
 export async function claimJobs(workerId: string, limit = 5): Promise<Job[]> {
+  const held = (await publishingHold()) ? PUBLIC_JOB_TYPES : [""];
   const rows = await prisma.$queryRaw<Job[]>`
     UPDATE "Job" SET status = 'running', "lockedAt" = (now() AT TIME ZONE 'UTC'), "lockedBy" = ${workerId}, attempts = attempts + 1, "updatedAt" = (now() AT TIME ZONE 'UTC')
     WHERE id IN (
       SELECT id FROM "Job"
-      WHERE status = 'queued' AND "runAt" <= (now() AT TIME ZONE 'UTC')
+      WHERE status = 'queued' AND "runAt" <= (now() AT TIME ZONE 'UTC') AND type <> ALL(${held}::text[])
       ORDER BY priority DESC, "runAt" ASC
       LIMIT ${limit}
       FOR UPDATE SKIP LOCKED

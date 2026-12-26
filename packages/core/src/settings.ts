@@ -1,6 +1,7 @@
 import { normaliseProvider, type AiConfig } from "./ai-providers";
 import { prisma } from "@sm/db";
-import { decryptJson, encryptJson, type EncryptedBlob } from "@sm/security";
+import { KeyUnavailableError, decryptJson, encryptJson, type EncryptedBlob } from "@sm/security";
+import { logger } from "./logger";
 
 /** Encrypted application settings (e.g. the Zernio API key) stored in SystemSetting. */
 export async function setSecretSetting(key: string, value: string | null): Promise<void> {
@@ -16,7 +17,13 @@ export async function getSecretSetting(key: string): Promise<string | null> {
   const row = await prisma.systemSetting.findUnique({ where: { key } });
   if (!row) return null;
   if (!row.encrypted) return typeof row.value === "string" ? row.value : null;
-  return decryptJson<{ v: string }>(row.value as unknown as EncryptedBlob).v;
+  try { return decryptJson<{ v: string }>(row.value as unknown as EncryptedBlob).v; }
+  catch (e) {
+    // Moved to a server that does not hold the old key: the setting counts as not entered, so its screen asks for it. The locked record stays as it is until a new value is saved.
+    if (!(e instanceof KeyUnavailableError)) throw e;
+    logger.warn({ key, keyVersion: e.version }, "a saved setting is locked with a key this server does not have");
+    return null;
+  }
 }
 
 export async function setSetting(key: string, value: unknown): Promise<void> {

@@ -1,0 +1,64 @@
+# main  → checks → images → release "latest": the server installs it by itself within five minutes, watches its
+#         health and goes back to the previous release when it does not come up.
+# tag candidate-* → the same checks and images as a pre-release: installed only when someone asks for that name.
+# Nothing here holds a secret or can reach the server; the server fetches the release and checks every checksum.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ["candidate-*"]
+
+permissions:
+  contents: read
+
+# One release at a time; a newer push waits for the running one.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/security.yml
+
+  render:
+    name: Render worker image (only when its files changed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build and keep it once
+        run: |
+          key="$(deploy/release.sh render-key)"
+          if gh release view "render-$key" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx render.json; then echo "render-$key exists"; exit 0; fi
+          deploy/release.sh render out
+          gh release delete "render-$key" --yes 2>/dev/null || true
+          gh release create "render-$key" --prerelease --latest=false --target "$GITHUB_SHA" --title "Render worker $key" --notes "Built from $GITHUB_SHA. Used by the releases that name it." out/render.tar.zst.part* out/render.json
+
+  release:
+    name: App image and release
+    needs: [checks, render]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          mkdir -p out; gh release download "render-$(deploy/release.sh render-key)" --pattern render.json --dir out
+          deploy/release.sh app out
+      - name: Publish
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then name="$GITHUB_REF_NAME"; kind="--prerelease --latest=false"; else name="release-${GITHUB_SHA:0:12}"; kind="--latest"; fi
+          gh release create "$name" $kind --target "$GITHUB_SHA" --title "$name" --notes "Commit $GITHUB_SHA" out/app.tar.zst.part* out/deploy.tar.gz out/release.json

@@ -1,0 +1,7 @@
+[Unit]
+Description=iGerald server check (timer)
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target

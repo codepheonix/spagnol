@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# The one command for this server:  sudo igerald <command>
+. /opt/igerald-social/current/scripts/lib.sh; need_root; S="$BASE_DIR/current/scripts"; c="${1:-help}"; shift || true
+case "$c" in
+  status) dc "$(current)" ps --format 'table {{.Service}}\t{{.Status}}'; cat "$SHARED/status/status.json" 2>/dev/null || true; echo "release $(basename "$(current)")";;
+  logs) n="${2:-100}"; if [ -n "${1:-}" ]; then dc "$(current)" logs --no-log-prefix --tail "$n" "$1"; else dc "$(current)" logs --tail "$n"; fi;;
+  restart) dc "$(current)" up -d --force-recreate "$@"; wait_healthy "$(current)" 240 web jobs && say "healthy";;
+  deploy) "$S/deploy.sh" "$@";;
+  rollback) "$S/rollback.sh";;
+  backup) "$S/backup.sh" "${1:-manual}";;
+  restore-test) "$S/restore-test.sh" "$@";;
+  hold) admin hold on "${1:-Switched on from the server}";;
+  allow-publishing) admin hold off;;
+  counts) admin counts;;
+  render-worker)
+    token="$(admin render-worker Server)"; [[ "$token" == igw_* ]] || die "no token was created"
+    printf 'IGERALD_WORKER_TOKEN=%s\n' "$token" > "$SHARED/render.env"; dc "$(current)" up -d render; wait_healthy "$(current)" 180 render && say "the render worker is online";;
+  *) echo "status | logs [service] [lines] | restart [service] | deploy [--tag x|--hold|--resume] | rollback | backup | restore-test | hold | allow-publishing | counts | render-worker";;
+esac

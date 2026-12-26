@@ -28,7 +28,7 @@ export function registerAllHandlers(): void {
     return { recoveredOnAttempt: job.attempts };
   });
 
-  registerJobHandler("publish_target", async (job) => publishTargetJob(String((job.payload as { postTargetId: string }).postTargetId)));
+  registerJobHandler("publish_target", async (job) => publishTargetJob(String((job.payload as { postTargetId: string }).postTargetId), { ownerRetry: (job.payload as { ownerRetry?: boolean }).ownerRetry === true }));
   registerJobHandler("reconcile_target", async (job) => reconcileTargetJob(String((job.payload as { postTargetId: string }).postTargetId)));
   registerJobHandler("check_account_health", async (job) => {
     const a = await checkAccountHealth(String((job.payload as { socialAccountId: string }).socialAccountId));

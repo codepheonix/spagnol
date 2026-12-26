@@ -11,7 +11,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { authenticator } from "otplib";
 import { prisma } from "@sm/db";
 import type { Session, User } from "@sm/db";
-import { decryptJson, encryptJson, hashPassword, hmacSha256Hex, randomToken, safeEqual, sha256Hex, verifyPassword, type EncryptedBlob } from "@sm/security";
+import { KeyUnavailableError, decryptJson, encryptJson, hashPassword, hmacSha256Hex, randomToken, safeEqual, sha256Hex, verifyPassword, type EncryptedBlob } from "@sm/security";
 import { audit, notify } from "./audit";
 import { AppError } from "./connections";
 import { sendMail } from "./mailer";
@@ -122,7 +122,10 @@ const totp = authenticator.clone({ window: 1 }); // accept the previous and next
 const ISSUER = "iGerald";
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
 const seal = (secret: string) => JSON.stringify(encryptJson({ secret }));
-const unseal = (stored: string) => decryptJson<{ secret: string }>(JSON.parse(stored) as EncryptedBlob).secret;
+const unseal = (stored: string) => {
+  try { return decryptJson<{ secret: string }>(JSON.parse(stored) as EncryptedBlob).secret; }
+  catch (e) { if (e instanceof KeyUnavailableError) throw new AppError("Authenticator codes from the previous server cannot be checked here. Sign in with one of your recovery codes, then turn two-factor off and on again.", 409, "mfa_key_unavailable"); throw e; }
+};
 const normalizeCode = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const recoveryHash = (userId: string, code: string) => sha256Hex(`recovery:${userId}:${normalizeCode(code)}`);
 

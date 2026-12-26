@@ -1,0 +1,10 @@
+[Unit]
+Description=iGerald weekly restore test
+After=docker.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/opt/igerald-social/current/scripts/restore-test.sh
+Nice=10
+StandardOutput=append:/opt/igerald-social/logs/restoretest.log
+StandardError=append:/opt/igerald-social/logs/restoretest.log

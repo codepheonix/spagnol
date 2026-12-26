@@ -16,7 +16,9 @@ class Stopped extends Error {}
 
 export function api(base, token) {
   const root = base.replace(/\/$/, "");
-  if (!/^https:\/\//.test(root) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(root)) throw new Error("IGERALD_URL must start with https://");
+  // On the server the app and this worker share a private container network: the plain address of the app's container ("http://web:3000") is accepted only when the server says so.
+  const inside = process.env.IGERALD_PRIVATE_NETWORK === "1" && /^http:\/\/[a-z0-9-]+(:\d+)?$/.test(root);
+  if (!inside && !/^https:\/\//.test(root) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(root)) throw new Error("IGERALD_URL must start with https://");
   const headers = { authorization: `Bearer ${token}` };
   const call = async (p, body) => {
     const r = await fetch(`${root}/api/worker${p}`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(60_000) });
@@ -141,6 +143,8 @@ async function main() {
   if (!speaks) console.error(`Voice model not found in ${modelDir}: this worker will only analyse videos. See docs/LOCAL-WORKER.md.`);
   let quit = false, wait = 5, toldDown = false; process.on("SIGINT", () => { if (quit) process.exit(1); quit = true; console.error("Finishing the current job, then stopping. Press Ctrl+C again to stop now."); });
   console.error(`iGerald creative worker ${VERSION} → ${new URL(url).host}`);
+  process.on("SIGTERM", () => { quit = true; console.error("Stopping after the current job."); });
+  const alive = setInterval(() => void writeFile(path.join(workDir, "alive"), String(Date.now())).catch(() => undefined), 20_000); alive.unref();   // read by the container's health check
   while (!quit) {
     try {
       // IGERALD_WORKER_KINDS narrows what this worker takes (for example "write" on a machine whose memory is full with the text model).

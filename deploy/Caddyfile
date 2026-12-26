@@ -1,0 +1,37 @@
+{
+	# The certificate and its renewal are handled here (Let's Encrypt). The admin port listens inside the container only.
+	servers {
+		protocols h1 h2 h3
+	}
+}
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 310MB
+	}
+	# The app reads the caller's address from this header: whatever a visitor sends is replaced.
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Host {host}
+		transport http {
+			response_header_timeout 300s
+		}
+	}
+	header -Server
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>uri query {
+					replace token REMOVED
+					replace code REMOVED
+					replace state REMOVED
+					replace sig REMOVED
+				}
+			}
+		}
+	}
+}

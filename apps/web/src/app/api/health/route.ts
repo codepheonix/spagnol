@@ -30,5 +30,5 @@ export async function GET() {
     }
   }
   const ok = db === "ok" && environment === "ok";
-  return json({ ok, db, env, environment, schedulerSecondsAgo, time: new Date().toISOString(), version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local" }, { status: ok ? 200 : 503, headers: { "cache-control": "no-store" } });
+  return json({ ok, db, env, environment, schedulerSecondsAgo, time: new Date().toISOString(), version: (process.env.GIT_COMMIT ?? process.env.VERCEL_GIT_COMMIT_SHA)?.slice(0, 7) ?? "local" }, { status: ok ? 200 : 503, headers: { "cache-control": "no-store" } });
 }

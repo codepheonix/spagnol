@@ -192,7 +192,7 @@ export async function getArchitectureStatus(userId: string): Promise<{ at: strin
     : { status: "disabled", summary: "Off: no OpenRouter key saved, so no AI call is made and nothing is billed.", credentials: [{ name: "ai.apiKey (OpenRouter)", configured: false }], nextStep: "Settings → AI: paste the OpenRouter key and pick a model." };
 
   // --- the app itself -----------------------------------------------------------------------------
-  const version = (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT ?? "local").slice(0, 7);
+  const version = (process.env.GIT_COMMIT ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7);
   const frontend: ProbeResult = { status: "healthy", summary: `Serving this page (build ${version}).`, lastSuccessAt: new Date().toISOString(), metrics: { build: version, region: process.env.VERCEL_REGION ?? "local" } };
   const api: ProbeResult = { status: db.status === "failed" ? "failed" : "healthy", summary: db.status === "failed" ? "Answering, but the database is unreachable." : "Answered this status request.", lastSuccessAt: new Date().toISOString() };
   const [users, lastLogin] = await Promise.all([prisma.user.count(), prisma.auditLog.findFirst({ where: { action: { startsWith: "auth." } }, orderBy: { createdAt: "desc" } })]);

@@ -25,7 +25,6 @@ function contentSecurityPolicy(nonce: string): string {
   const dev = process.env.NODE_ENV !== "production";
   // Uploads go straight from the browser to the storage service: allow exactly those origins.
   const storage = [process.env.MEDIA_GATEWAY_URL, process.env.S3_ENDPOINT, process.env.S3_PUBLIC_URL, process.env.CSP_CONNECT_EXTRA].map(originOf).filter(Boolean);
-  if (process.env.STORAGE_DRIVER === "vercel-blob") storage.push("https://*.blob.vercel-storage.com", "https://vercel.com");
   return [
     `default-src 'self'`,
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,

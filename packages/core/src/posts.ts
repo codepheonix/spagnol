@@ -179,7 +179,7 @@ export async function retryTarget(userId: string, postId: string, targetId: stri
   // can be checked — Facebook, Instagram — are still checked by the worker before anything is re-sent.)
   if (!adapterFor(t.socialAccount).findRecentPost) await prisma.publishAttempt.updateMany({ where: { postTargetId: t.id, status: { in: ["started", "unknown"] } }, data: { status: "failed", error: "uncertain result; owner chose to send again", finishedAt: new Date() } });
   const updated = await prisma.postTarget.update({ where: { id: t.id }, data: { status: "queued", lastError: null, errorCategory: null, nextRetryAt: new Date() } });
-  await enqueue("publish_target", { postTargetId: t.id }, { dedupeKey: `publish:${t.id}`, maxAttempts: 6, priority: 10, brandId: post.brandId });
+  await enqueue("publish_target", { postTargetId: t.id, ownerRetry: true }, { dedupeKey: `publish:${t.id}`, maxAttempts: 6, priority: 10, brandId: post.brandId });
   await prisma.post.update({ where: { id: postId }, data: { status: "scheduled" } });
   await audit({ actorUserId: userId, brandId: post.brandId, action: "post.retry_target", targetType: "post_target", targetId: t.id });
   return updated;
@@ -241,7 +241,9 @@ async function rehearseTarget(post: PostWithRelations, target: PostTarget & { so
   return { dryRun: true, ok, steps };
 }
 
-export async function publishTargetJob(postTargetId: string): Promise<unknown> {
+/** A post this long past its time is not sent by itself: the server was down, and the owner decides whether it is still worth posting. */
+export const LATE_MS = 6 * 3600_000;
+export async function publishTargetJob(postTargetId: string, opts: { ownerRetry?: boolean } = {}): Promise<unknown> {
   const target = await prisma.postTarget.findUnique({ where: { id: postTargetId }, include: { socialAccount: true } });
   if (!target) throw new PermanentJobError("target vanished");
   if (["canceled", "published"].includes(target.status)) return { skipped: target.status };
@@ -249,6 +251,13 @@ export async function publishTargetJob(postTargetId: string): Promise<unknown> {
   if (post.status === "canceled") return { skipped: "post canceled" };
   if ((post.metadata as { dryRun?: boolean } | null)?.dryRun) return rehearseTarget(post, target);
   const log = logger.child({ postId: post.id, targetId: target.id, provider: target.socialAccount.provider });
+
+  if (!opts.ownerRetry && post.scheduledAt && Date.now() - post.scheduledAt.getTime() > LATE_MS && !(await prisma.publishAttempt.count({ where: { postTargetId } }))) {
+    await prisma.postTarget.update({ where: { id: target.id }, data: { status: "blocked", lastError: `Not sent: its time (${post.scheduledAt.toISOString().slice(0, 16).replace("T", " ")} UTC) passed while the app was not running. Press Retry to send it now, or cancel it.` } });
+    await rollupPostStatus(post.id);
+    log.warn({ scheduledAt: post.scheduledAt }, "missed its time; held for the owner");
+    return { held: "missed_time" };
+  }
 
   // Reconcile first: an earlier attempt may have succeeded remotely before we recorded it.
   const prior = await prisma.publishAttempt.findFirst({ where: { postTargetId, remotePostId: { not: null } }, orderBy: { startedAt: "desc" } });

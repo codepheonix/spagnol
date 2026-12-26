@@ -4,7 +4,7 @@
  * Tokens and keys are encrypted at rest and never leave the server.
  */
 import { prisma, type BrightBeanConnection, type SocialAccount } from "@sm/db";
-import { createOAuthState, decryptJson, encryptJson } from "@sm/security";
+import { KeyUnavailableError, createOAuthState, decryptJson, encryptJson } from "@sm/security";
 import {
   BRIGHTBEAN_MCP_URL,
   BRIGHTBEAN_PLATFORM_MAP,
@@ -40,7 +40,8 @@ async function ownedBrand(userId: string, brandId: string) {
 }
 
 function readSecret(c: BrightBeanConnection): Secret {
-  return decryptJson<Secret>({ ciphertext: c.ciphertext, iv: c.iv, authTag: c.authTag, keyVersion: c.keyVersion });
+  try { return decryptJson<Secret>({ ciphertext: c.ciphertext, iv: c.iv, authTag: c.authTag, keyVersion: c.keyVersion }); }
+  catch (e) { if (e instanceof KeyUnavailableError) throw new AppError("This connection was saved on the previous server and is locked with its key. Connect BrightBean once more in Social connections; your accounts and posts are kept.", 409, "reconnect_needed"); throw e; }
 }
 
 function sealSecret(s: Secret) {

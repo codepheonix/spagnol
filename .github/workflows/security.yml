@@ -4,17 +4,18 @@ name: security
 
 on:
   push:
-    branches: [main, unified-platform]
+    branches: [unified-platform]   # main runs the same checks through deploy.yml
   pull_request:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: security-${{ github.ref }}
+  group: security-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -1,0 +1,10 @@
+[Unit]
+Description=iGerald automatic deployment
+After=docker.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/opt/igerald-social/current/scripts/deploy.sh
+Nice=10
+StandardOutput=append:/opt/igerald-social/logs/deploy.log
+StandardError=append:/opt/igerald-social/logs/deploy.log

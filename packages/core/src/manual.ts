@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { prisma } from "@sm/db";
 import { AppError } from "./connections";
+import { publishingHold } from "./queue";
 import { AGENTS, FORMATS, capabilityMatrix, type AgentPlatform, type FormatId } from "./agents";
 import { autopilotOf, postText, startCampaign, type Lineup } from "./campaign";
 
@@ -74,7 +75,7 @@ export async function publishBoard(userId: string, brandId: string) {
   const pieces = items.map((i) => { const route = matrix.find((r) => r.platform === i.platform && r.format === i.format), provider = AGENTS[i.platform as AgentPlatform]?.provider ?? i.platform, post = posts.find((p) => p.id === i.postId) ?? null;
     return { id: i.id, campaignId: i.campaignId, platform: i.platform, provider, format: i.format, label: FORMATS[i.format as FormatId]?.label ?? i.format, language: i.language, status: i.status, title: ((i.brief as { subject?: string } | null)?.subject ?? "").slice(0, 120), scheduledFor: i.scheduledFor?.toISOString() ?? null, postId: i.postId, publishable: route?.route === "publish", why: route?.route === "publish" ? null : route?.why ?? "This kind of piece is exported, not published directly.", mediaIds: i.mediaIds,
       receipts: (post?.targets ?? []).map((t) => ({ status: t.status as string, url: t.remoteUrl, remoteId: t.remotePostId, error: t.lastError, at: t.publishedAt?.toISOString() ?? null })) }; });
-  return { paused: autopilotOf(brand).paused, timezone: brand.timezone || "Europe/Rome", accounts: accounts.map((a) => ({ ...a, connected: a.status === "connected" })), pieces };
+  return { hold: await publishingHold(), paused: autopilotOf(brand).paused, timezone: brand.timezone || "Europe/Rome", accounts: accounts.map((a) => ({ ...a, connected: a.status === "connected" })), pieces };
 }
 
 export const rehearseSchema = z.object({ brandId: z.string().min(1), rows: z.array(z.object({ itemId: z.string().min(1), accountId: z.string().min(1), at: z.string().datetime().nullish() })).min(1).max(30) });

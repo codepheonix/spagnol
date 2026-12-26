@@ -17,7 +17,7 @@ import { http, retryAfterSeconds } from "../http";
 export const BRIGHTBEAN_ISSUER = "https://api-platform.brightbean.xyz";
 export const BRIGHTBEAN_MCP_URL = `${BRIGHTBEAN_ISSUER}/api/v1/mcp`;
 export const BRIGHTBEAN_APP_URL = "https://platform.brightbean.xyz";
-const UA = "iGerald-Social-Manager/1.0 (+https://igerald-social-manager.vercel.app)";
+const UA = "iGerald-Social-Manager/1.0 (+https://igerald.it)";
 
 /** Tools that cost money on BrightBean. iGerald never calls them. */
 export const BRIGHTBEAN_CHARGED_TOOLS = new Set(["social_generate_images", "create_post_from_reference"]);
