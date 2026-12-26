@@ -2,20 +2,25 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@sm/db";
 import { editItemContent, itemVersions, restoreItemVersion, rewriteItem } from "./campaign";
 import { generateFromReference, publishBoard, rehearsePublish } from "./manual";
+import { getSetting, setSecretSetting, setSetting } from "./settings";
 
 const dbOk = await prisma.$queryRaw`select 1`.then(() => true).catch(() => false), run = Date.now().toString(36);
 const content = (hook: string) => ({ hook, body: "A local model keeps documents inside the firm. It answers without sending them to another company, and it costs nothing per question once the computer is paid for.", cta: "", hashtags: ["#localai"] });
 
 describe.skipIf(!dbOk)("Update 013: generate, change, versions, restore, rehearse (database)", () => {
   let owner = "", other = "", brand = "", otherBrand = "", campaign = "", item = "", account = "";
+  // The tests bring their own provider and put back what was there. No request reaches it: the first job is never run here.
+  const AI = ["ai.provider", "ai.model", "ai.baseUrl", "ai.apiKey"], kept: Awaited<ReturnType<typeof prisma.systemSetting.findMany>> = [];
   beforeAll(async () => {
+    kept.push(...await prisma.systemSetting.findMany({ where: { key: { in: AI } } }));
+    if (!(await getSetting("ai.provider"))) { await setSetting("ai.provider", "anthropic"); await setSetting("ai.model", "claude-test"); await setSecretSetting("ai.apiKey", "test-only"); }
     owner = (await prisma.user.create({ data: { email: `u13-${run}@test.local`, passwordHash: "x" } })).id; other = (await prisma.user.create({ data: { email: `u13o-${run}@test.local`, passwordHash: "x" } })).id;
     brand = (await prisma.brand.create({ data: { ownerId: owner, name: "U13", slug: `u13-${run}` } })).id; otherBrand = (await prisma.brand.create({ data: { ownerId: other, name: "U13 other", slug: `u13o-${run}` } })).id;
     campaign = (await prisma.campaign.create({ data: { brandId: brand, createdById: owner, instruction: "One LinkedIn post.", status: "review", weekOf: new Date(), config: {}, answers: { item1: { text: JSON.stringify(content("First opening.")), model: "test: writer", at: new Date().toISOString() } } } })).id;
     item = (await prisma.campaignItem.create({ data: { campaignId: campaign, brandId: brand, index: 0, platform: "linkedin", format: "text_post", language: "en", objective: "authority", status: "ready", brief: { subject: "Local AI for small firms", why: "", audience: "", angle: "", clips: [] }, content: content("First opening."), qc: { ok: true, checks: [] } } })).id;
     account = (await prisma.socialAccount.create({ data: { brandId: brand, provider: "telegram", externalAccountId: `tg-${run}`, displayName: "Test channel", status: "connected" } })).id;
   });
-  afterAll(async () => { await prisma.job.deleteMany({ where: { brandId: { in: [brand, otherBrand] } } }); await prisma.user.deleteMany({ where: { id: { in: [owner, other] } } }); await prisma.$disconnect(); });
+  afterAll(async () => { if (!kept.some((k) => k.key === "ai.provider")) { await prisma.systemSetting.deleteMany({ where: { key: { in: AI } } }); for (const k of kept) await setSetting(k.key, k.value); } await prisma.job.deleteMany({ where: { brandId: { in: [brand, otherBrand] } } }); await prisma.user.deleteMany({ where: { id: { in: [owner, other] } } }); await prisma.$disconnect(); });
 
   it("keeps the present version when the owner edits the words, and sends the piece through the checks again", async () => {
     const r = await editItemContent(owner, item, content("Second opening, written by the owner."));
