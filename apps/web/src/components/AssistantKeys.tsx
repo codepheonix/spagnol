@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { api } from "./api";
 import { CopyButton } from "./CopyButton";
 
-export interface KeyView { id: string; name: string; hint: string; scopes: string[]; live: boolean; spendLimitUsd: number; expiresAt: string | null; revokedAt: string | null; lastUsedAt: string | null; createdAt: string }
+export interface KeyView { id: string; name: string; hint: string; scopes: string[]; live: boolean; connected: boolean; spendLimitUsd: number; expiresAt: string | null; revokedAt: string | null; lastUsedAt: string | null; createdAt: string }
 interface Call { id: string; tool: string; status: string; rehearsal: boolean; createdAt: string; result: { error?: string } }
 const day = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const SAFE = ["research", "generate", "preview", "analytics"];
@@ -24,8 +24,20 @@ export function AssistantKeys({ brandId, workspace, keys, scopes, endpoint }: { 
   const revoke = async (id: string) => { setBusy(id); setErr(null); try { await api(`/api/access/tokens/${id}`, { method: "DELETE" }); router.refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } };
   const history = async (id: string) => { if (calls?.id === id) { setCalls(null); return; } setBusy(`h${id}`); try { const r = await api<{ calls: Call[] }>(`/api/access/tokens/${id}`); setCalls({ id, rows: r.calls }); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } };
   const active = keys.filter((k) => !k.revokedAt), old = keys.filter((k) => k.revokedAt);
+  const linked = active.filter((k) => k.connected);
   return (
     <>
+      <section className="card">
+        <h2 style={{ marginTop: 0 }}>Connect by signing in</h2>
+        <p>Your Claude or ChatGPT then writes for iGerald on your own subscription. No key to copy: the assistant opens iGerald, you sign in and say yes.</p>
+        <label>Address to give it</label>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><span className="mono" style={{ userSelect: "all" }}>{endpoint}</span><CopyButton text={endpoint} label="Copy" /></div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 18, marginTop: 14 }}>
+          <div><h3 style={{ marginTop: 0 }}>Claude {linked.some((k) => k.name === "Claude") && <span className="badge ok">Connected</span>}</h3><ol className="steps"><li>In Claude, open the connectors page and choose to add a custom connector.</li><li>Name: iGerald. Address: the one above. Sign-in method: OAuth, if it asks.</li><li>Press Connect. iGerald opens: choose the workspace and press Allow.</li></ol></div>
+          <div><h3 style={{ marginTop: 0 }}>ChatGPT {linked.some((k) => k.name === "ChatGPT") && <span className="badge ok">Connected</span>}</h3><ol className="steps"><li>On chatgpt.com, open Plugins, press + and choose Add custom MCP server.</li><li>Address: the one above. Authentication: OAuth.</li><li>iGerald opens: choose the workspace and press Allow.</li></ol><p className="small muted">OpenAI decides which plans may do this. If your plan does not show it, choose “My Claude or ChatGPT” on the Generate page and copy and paste: that works with every plan.</p></div>
+        </div>
+        <p className="small muted">Then say, for example: “Make a LinkedIn post in English and Italian about private AI for small shops, with iGerald.”</p>
+      </section>
       {made && <section className="card" role="status" style={{ borderColor: "var(--signal, #7c5cff)" }}>
         <h2 style={{ marginTop: 0 }}>Your new key: copy it now</h2>
         <p className="small">This is the only time the key is shown. iGerald keeps a fingerprint of it, not the key.</p>
@@ -43,7 +55,7 @@ export function AssistantKeys({ brandId, workspace, keys, scopes, endpoint }: { 
           <div key={k.id} style={{ borderTop: "1px solid var(--line, #333)", padding: "10px 0" }}>
             <div className="row" style={{ justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               <b>{k.name} <span className="mono small muted">{k.hint}</span></b>
-              <span className={`badge ${k.live ? "" : "ok"}`}>{k.live ? "Live: really schedules and publishes" : "Rehearsal: sends nothing"}</span>
+              <span className={`badge ${k.live ? "" : "ok"}`}>{k.live ? "Live: really schedules and publishes" : k.connected ? "Connected: cannot publish" : "Rehearsal: sends nothing"}</span>
             </div>
             <p className="small" style={{ margin: "4px 0" }}>May: {k.scopes.map((s) => scopes.find(([id]) => id === s)?.[1] ?? s).join(" · ")}</p>
             <p className="small muted" style={{ margin: "4px 0" }}>Spending allowed: {k.spendLimitUsd > 0 ? `$${k.spendLimitUsd.toFixed(2)} a month` : "none"} · Last used: {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString("en-GB") : "never"} · Expires: {day(k.expiresAt)}</p>
@@ -58,7 +70,8 @@ export function AssistantKeys({ brandId, workspace, keys, scopes, endpoint }: { 
         {err && <div className="msg err" role="alert">{err}</div>}
       </section>
       <section className="card">
-        <h2 style={{ marginTop: 0 }}>Create a key</h2>
+        <h2 style={{ marginTop: 0 }}>Create a key by hand</h2>
+        <p className="small muted">For programs that cannot sign in, or for a key that may really publish.</p>
         <label htmlFor="ak-name">Name</label>
         <input id="ak-name" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <fieldset style={{ border: 0, padding: 0, margin: "12px 0 0" }}>

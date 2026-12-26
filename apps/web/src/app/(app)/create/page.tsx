@@ -31,7 +31,7 @@ export default async function CreatePage({ searchParams }: { searchParams: Promi
         <GenerateForm brandId={brand.id} referenceId={ref?.id ?? null} running={running?.id ?? null}
           outputs={Object.entries(OUTPUTS).map(([id, o]) => ({ id, label: o.label, built: o.built, why: "why" in o ? o.why : null }))}
           styles={Object.entries(VIDEO_STYLES).map(([id, v]) => [id, v.label] as [string, string])}
-          canWrite={Boolean(ai?.model)} writeWhy="No AI model is set up yet, so nothing can be written."
+          canWrite={Boolean(ai?.model)} writeWhy="No AI model is set up yet."
           canRender={online} renderWhy={workers.length ? "No video worker is online right now." : "No video worker is connected yet."} />
       </section>
       <p className="small muted" style={{ marginTop: 12 }}>Model in use: {ai?.model ? `${ai.provider}: ${ai.model}` : "none"}. A paid model shows its estimated cost on the next screen before each step and stops at your limits (<Link href="/ai">AI settings</Link>).</p>

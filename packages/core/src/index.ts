@@ -48,6 +48,8 @@ export * from "./understanding";
 export * from "./campaign";
 export * from "./leads";
 export * from "./access";
+export * from "./assistant-writer";
+export * from "./assistant-connect";
 export * from "./continuous";
 export * from "./editorial";
 export * from "./autonomy";

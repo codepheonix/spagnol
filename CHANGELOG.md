@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased — `feature/ai-content-growth-engine`
+- **Update 017, first part: your Claude or ChatGPT writes.** On Generate you choose who writes. A connected assistant takes each
+  writing task with the business knowledge and the platform's rules and hands in its text; any other chat works by copy and paste.
+  Same checks, same approval, no AI key and no cost in the app. Claude and ChatGPT connect by signing in to iGerald
+  (OAuth with PKCE); such a connection can never publish.
 - **Update 016, our own server**: https://social.igerald.it runs on a HostBrr VPS (site, job runner, video worker, HTTPS) with
   the existing database. A push to `main` deploys by itself and returns to the previous release when it is not healthy.
   Encrypted daily backups, a weekly restore test, server checks shown as notifications.

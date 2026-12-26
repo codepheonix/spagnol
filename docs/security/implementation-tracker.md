@@ -228,3 +228,12 @@ security architecture diagrams.
 - 11 migrations applied after a backup and a tested restore: 63 tables, row level security on all, no grant to the platform's public roles.
 - `POST /api/publish/hold`: switching the hold off needs a recent password.
 - **Open:** SSH password sign-in stays on until an SSH key for `igerald-admin` works. The first root password was pasted into the assistant's chat during set-up and must be replaced. The connection to the database is encrypted but the certificate is not checked against Supabase's authority. No copy of the backups exists outside the server.
+
+## Update 017: assistants connect by signing in (26 Dec 2026)
+- New public addresses: `/.well-known/oauth-*`, `/connect`, `/api/connect/{register,token,revoke}`. Authorization code with PKCE S256 only, no client secrets, no implicit grant.
+- A code can go only to Claude's and ChatGPT's published callback addresses or to a program on the owner's own computer (exact host and path; tested with look-alike addresses). A code works once for five minutes; a second use ends the key it gave.
+- Keys live an hour. The renewal secret changes on every use; an old one that returns later than two minutes ends the connection. Only hashes are stored.
+- Saying yes needs a full sign-in with the second factor and a recent password. `approve`, `schedule`, `publish` and live sending cannot be given this way.
+- Handing in text: owner and workspace are checked on every task (tested with a second owner). The text is data: it passes the same schema and quality checks, and nothing in it is run.
+- **To know:** a connected assistant reads the business knowledge of its workspace; that text then goes to Anthropic or OpenAI under the owner's own agreement with them.
+- One additive migration, three tables, row level security on, no public grants.

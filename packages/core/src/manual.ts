@@ -30,6 +30,8 @@ export const generateSchema = z.object({
   how: z.string().trim().max(400).default(""),
   languages: z.array(z.enum(["en", "it"])).min(1).max(2), outputs: z.array(z.enum(OUTPUT_IDS)).min(1).max(6),
   style: z.enum(["explained", "recorded", "auto"]).default("explained"),
+  /** Who writes: the model set in the app, or an outside assistant (Claude, ChatGPT) on the owner's own subscription. */
+  writer: z.enum(["app", "assistant"]).default("app"),
 });
 
 /** What is known about a reference, and how it is known. A link alone is never called watched. */
@@ -46,7 +48,7 @@ export function composeInstruction(how: string, ref: { title: string; author: st
 }
 
 /** GENERATE: starts the making of the chosen outputs from the chosen reference. Returns the campaign to watch. */
-export async function generateFromReference(userId: string, raw: z.infer<typeof generateSchema>) {
+export async function generateFromReference(userId: string, raw: z.input<typeof generateSchema>, by?: string) {
   const input = generateSchema.parse(raw), off = input.outputs.filter((o) => !OUTPUTS[o].built);
   if (off.length) throw new AppError(`${off.map((o) => OUTPUTS[o].label).join(", ")}: ${(OUTPUTS[off[0]!] as { why?: string }).why ?? "not available yet"}`, 422, "output_unavailable");
   const ref = input.referenceId ? await prisma.videoReference.findFirst({ where: { id: input.referenceId, brandId: input.brandId, brand: { ownerId: userId } } }) : null;
@@ -57,7 +59,7 @@ export async function generateFromReference(userId: string, raw: z.infer<typeof 
   const slots = input.outputs.map((o) => { const out = OUTPUTS[o] as { platform: AgentPlatform; kind: "video" | "text" | "design"; format?: FormatId }, vf = out.kind === "video" ? VIDEO_STYLES[input.style].format : null, format = out.format ?? (vf && AGENTS[out.platform].formats.includes(vf as FormatId) ? vf : null);
     return { platform: out.platform, kind: out.kind, language: languages[0]!, ...(about ? { about } : {}), ...(format ? { format } : {}) }; });
   const instruction = composeInstruction(input.how, ref ? { title: ref.title, author: ref.author, platform: ref.platform, basis } : null, input.outputs.map((o) => OUTPUTS[o].label), languages);
-  const c = await startCampaign(userId, input.brandId, instruction, "manual", { preset: { lineup: { pieces, languages } as Lineup, slots, referenceId: ref?.id ?? null } });
+  const c = await startCampaign(userId, input.brandId, instruction, "manual", { ...(input.writer === "assistant" ? { writer: { name: by ?? "your assistant" } } : {}), preset: { lineup: { pieces, languages } as Lineup, slots, referenceId: ref?.id ?? null } });
   return { campaignId: c.id, instruction, pieces: pieces.length * languages.length };
 }
 

@@ -12,8 +12,22 @@ It does this with a **key** that you create. A key:
 - leaves a **history**: every call, with its outcome, listed under the key.
 
 Status on 23 December 2026: built and tested on the test installation with a stand-in assistant
-(`docs/test-evidence/2026-12-23-update-009.md`). **Not yet used from a real Claude client**, because the
-feature branch is not deployed. The steps below are the ones to follow once it is.
+(`docs/test-evidence/2026-12-23-update-009.md`). **Not yet used from a real Claude or ChatGPT.**
+
+## The easy way: connect by signing in (Update 017)
+
+Address: `https://<your iGerald address>/api/mcp` (Settings → Claude and other assistants shows it with a Copy button).
+
+- **Claude:** add a custom connector with this address; sign-in method OAuth. iGerald opens: choose the workspace, press Allow.
+- **ChatGPT:** chatgpt.com → Plugins → + → Add custom MCP server; authentication OAuth. OpenAI decides which plans may do this.
+  On 26 December 2026 its help pages named Business, Enterprise and Edu for tools that write.
+- **Any plan, any chat:** on Generate choose "My Claude or ChatGPT", then copy the task and paste the answer.
+
+Then say: "Make a LinkedIn post in English and Italian about private AI for small shops, with iGerald." The assistant uses
+`write_start`, `write_submit` for each task, and `write_again` for a change you ask for.
+A connection made this way lives an hour at a time, renews itself for 90 days, and cannot approve, schedule or publish.
+
+The rest of this page is for keys made by hand: Claude Code, other programs, and keys that may really publish.
 
 ## 1. Create a key
 

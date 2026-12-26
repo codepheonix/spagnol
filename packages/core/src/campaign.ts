@@ -125,12 +125,22 @@ export async function modelFor(role: ModelRole, a: Autopilot, brandId?: string):
 
 // ---------- answers ----------
 type Answers = Record<string, { text: string; model: string; at: string; ms?: number }>;
+/** Update 017: the outside assistant that writes a run, when the owner chose one (Claude or ChatGPT on the owner's own subscription). It costs the workspace nothing and answers through assistant-writer.ts. */
+const writerOf = (config: unknown): Routed | null => { const w = (config as { writer?: { name?: string } } | null)?.writer; return w ? ({ provider: "assistant", model: w.name || "assistant", apiKey: "", baseUrl: "", role: "assistant", chain: [] } as unknown as Routed) : null; };
 interface Ask { system: string; user: string; maxTokens: number; schema?: object; /** Lower for work that must follow a source closely. */ temperature?: number }
 async function putAnswer(id: string, step: string, a: Answers[string]) { await prisma.$executeRaw`UPDATE "Campaign" SET answers = jsonb_set(answers, ${[step]}::text[], ${JSON.stringify(a)}::jsonb), "updatedAt" = (now() AT TIME ZONE 'UTC') WHERE id = ${id}`; }
 /** One question to a model. null means a local model was asked and the job waits for its answer. */
 async function ask(c: Campaign, cfg: AiConfig, step: string, q: Ask): Promise<string | null> {
   const have = (c.answers as unknown as Answers)[step];
   if (have) return have.text;
+  if ((cfg.provider as string) === "assistant") {
+    // A step written again (a new version) opens its question again.
+    const q2 = { system: q.system, user: q.user, status: "open", answeredBy: null, answeredAt: null, createdAt: new Date() };
+    const row = await prisma.assistantTask.findUnique({ where: { campaignId_step: { campaignId: c.id, step } } });
+    if (!row) await prisma.assistantTask.create({ data: { campaignId: c.id, brandId: c.brandId, step, ...q2 } });
+    else if (row.status !== "open") await prisma.assistantTask.update({ where: { id: row.id }, data: q2 });
+    return null;
+  }
   if (cfg.provider === "local") {
     const { enqueueCreative } = await import("./creative");
     if (!(await prisma.creativeJob.findFirst({ where: { campaignId: c.id, kind: "write", status: { in: ["queued", "running"] }, payload: { path: ["step"], equals: step } } }))) await enqueueCreative({ ownerId: c.createdById, brandId: c.brandId, kind: "write", campaignId: c.id, payload: { step, model: cfg.model, ...q } });
@@ -144,10 +154,10 @@ async function ask(c: Campaign, cfg: AiConfig, step: string, q: Ask): Promise<st
   (c.answers as unknown as Answers)[step] = { text: r.text, model: by, at: "" };
   return r.text;
 }
-export async function saveCampaignAnswer(campaignId: string, step: string, text: string, model: string, ms: number) {
-  await putAnswer(campaignId, step, { text: text.slice(0, 100_000), model: `local: ${model}`.slice(0, 200), at: new Date().toISOString(), ms });
+export async function saveCampaignAnswer(campaignId: string, step: string, text: string, model: string, ms: number, by: "local" | "assistant" = "local") {
+  await putAnswer(campaignId, step, { text: text.slice(0, 100_000), model: `${by}: ${model}`.slice(0, 200), at: new Date().toISOString(), ms });
   const c = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
-  await enqueue("campaign_run", { campaignId }, { dedupeKey: `campaign_run:${campaignId}:${step}`, brandId: c.brandId, maxAttempts: 2 });
+  await enqueue("campaign_run", { campaignId }, { dedupeKey: `campaign_run:${campaignId}:${step}${by === "assistant" ? `:${Date.now()}` : ""}`, brandId: c.brandId, maxAttempts: 2 });
 }
 export async function failCampaign(id: string, message: string) {
   const c = await prisma.campaign.findUnique({ where: { id } });
@@ -529,14 +539,14 @@ function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
 // ---------- starting ----------
 export const startSchema = z.object({ brandId: z.string().min(1), instruction: z.string().trim().min(10).max(600), fromInstruction: z.boolean().default(false) });
 /** fromInstruction: the pieces are read from the instruction itself by the model, instead of from the weekly line-up in Autopilot. */
-export async function startCampaign(userId: string, brandId: string, instruction: string, trigger: "manual" | "schedule" = "manual", opts: { fromInstruction?: boolean; /** The owner chose the pieces and languages on screen: used as they are, no model reads them. */ preset?: { lineup: Lineup; slots: unknown[]; referenceId?: string | null } } = {}): Promise<Campaign> {
+export async function startCampaign(userId: string, brandId: string, instruction: string, trigger: "manual" | "schedule" = "manual", opts: { fromInstruction?: boolean; /** An outside assistant writes this run. */ writer?: { name: string }; /** The owner chose the pieces and languages on screen: used as they are, no model reads them. */ preset?: { lineup: Lineup; slots: unknown[]; referenceId?: string | null } } = {}): Promise<Campaign> {
   const brand = await ownedBrand(userId, brandId), a = autopilotOf(brand);
   if (a.paused) throw new AppError("Autopilot is stopped. Resume it in Autopilot before starting a campaign.", 409, "autopilot_stopped");
   if (!a.slots.length && !opts.fromInstruction && !opts.preset) throw new AppError("Add the pieces you want each week in Autopilot first (one line per piece).", 412, "autopilot_no_slots");
   if (await prisma.campaign.findFirst({ where: { brandId, status: { in: ["planning", "writing", "producing"] } } })) throw new AppError("A campaign is already being prepared for this workspace.", 409, "campaign_running");
-  const cfg = await modelFor("strategy", a, brandId);
+  const cfg = writerOf({ writer: opts.writer }) ?? await modelFor("strategy", a, brandId);
   const now = new Date(), monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ((8 - now.getUTCDay()) % 7 || 7)));
-  const c = await prisma.campaign.create({ data: { brandId, createdById: userId, instruction, trigger, weekOf: monday, config: J(opts.preset ? { autopilot: { ...a, slots: opts.preset.slots, languages: opts.preset.lineup.languages }, fromInstruction: true, lineup: opts.preset.lineup, referenceId: opts.preset.referenceId ?? null, manual: true } : opts.fromInstruction ? { autopilot: { ...a, slots: [] }, fromInstruction: true } : { autopilot: a }), aiProvider: cfg.provider, aiModel: cfg.model } });
+  const c = await prisma.campaign.create({ data: { brandId, createdById: userId, instruction, trigger, weekOf: monday, config: J({ ...(opts.writer ? { writer: opts.writer } : {}), ...(opts.preset ? { autopilot: { ...a, slots: opts.preset.slots, languages: opts.preset.lineup.languages }, fromInstruction: true, lineup: opts.preset.lineup, referenceId: opts.preset.referenceId ?? null, manual: true } : opts.fromInstruction ? { autopilot: { ...a, slots: [] }, fromInstruction: true } : { autopilot: a }) }), aiProvider: cfg.provider, aiModel: cfg.model } });
   await audit({ actorUserId: userId, brandId, action: "campaign.start", targetType: "Campaign", targetId: c.id, details: { slots: a.slots.length, trigger } });
   await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:start`, brandId, maxAttempts: 2 });
   return c;
@@ -556,6 +566,7 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
   if (!c || !["planning", "writing"].includes(c.status)) return { skipped: c?.status ?? "missing" };
   if (autopilotOf(c.brand).paused) { await failCampaign(c.id, "Autopilot was stopped."); return { stopped: true }; }
   try {
+    const outside = writerOf(c.config), modelFor = async (role: ModelRole, s: Autopilot, brandId?: string): Promise<Routed> => outside ?? routeFor(role, s, brandId);   // one writer for the whole run
     const w = await world(c), a = w.a, cfg = c.config as unknown as { fromInstruction?: boolean; lineup?: Lineup };
     // 0. When the owner gave only an instruction, the model reads which pieces it asks for. Subjects are not chosen here.
     if (cfg.fromInstruction && !cfg.lineup) {
@@ -917,7 +928,7 @@ export async function recheckCampaign(userId: string, campaignId: string, opts: 
  * Sends one piece back to the writer: after a hold, a rejection, or simply because the owner wants another version.
  * The writer is told why the earlier version was refused. Earlier answers are kept under a version number.
  */
-export async function rewriteItem(userId: string, itemId: string, note?: string): Promise<{ id: string; version: number }> {
+export async function rewriteItem(userId: string, itemId: string, note?: string, writer?: { name: string }): Promise<{ id: string; version: number }> {
   const item = await ownedItem(userId, itemId), c = await prisma.campaign.findUniqueOrThrow({ where: { id: item.campaignId }, include: { brand: true } });
   if (!["held", "rejected", "ready", "approved"].includes(item.status)) throw new AppError(item.status === "scheduled" || item.status === "published" ? "This piece is already scheduled or published. Cancel its post first, or make a new piece." : "This piece is being made. Wait until it is finished.", 409, "item_state");
   if (!["review", "producing", "writing", "failed"].includes(c.status)) throw new AppError("This week is closed. Start a new one.", 409, "campaign_state"); // a week that failed half way can be picked up from its pieces
@@ -929,7 +940,7 @@ export async function rewriteItem(userId: string, itemId: string, note?: string)
   const redo = [note ? `The owner asked for this change: ${note.trim()}. Keep everything else that worked.` : "", item.rejectReason ? `The owner rejected it: ${item.rejectReason}.` : "", ...(note ? [] : failed)].filter(Boolean).join(" ").slice(0, 900) || "The owner asked for a different version.";
   await dropWork(item);
   await prisma.$transaction([
-    prisma.campaign.update({ where: { id: c.id }, data: { answers: J(answers), status: "writing", error: null } }),
+    prisma.campaign.update({ where: { id: c.id }, data: { answers: J(answers), status: "writing", error: null, ...(writer ? { config: J({ ...(c.config as object), writer }) } : {}) } }),
     prisma.campaignItem.update({ where: { id: item.id }, data: { status: "planned", brief: J({ ...(item.brief as object), redo }), mediaIds: [], projectId: null, postId: null, scheduledFor: null, rejectReason: null, decidedAt: null, error: null } }),
     prisma.$executeRaw`UPDATE "CampaignItem" SET content = NULL, qc = NULL WHERE id = ${item.id}`,
   ]);
@@ -1068,6 +1079,7 @@ export async function nudgeCampaigns(now = Date.now()): Promise<number> {
   let n = 0;
   for (const c of await prisma.campaign.findMany({ where: { status: { in: ["planning", "writing"] }, updatedAt: { lt: new Date(now - 10 * 60_000) } }, select: { id: true, brandId: true } })) {
     if (await prisma.creativeJob.count({ where: { campaignId: c.id, kind: "write", status: { in: ["queued", "running"] } } })) continue;
+    if (await prisma.assistantTask.count({ where: { campaignId: c.id, status: "open" } })) continue;   // it waits for the assistant, not for us
     await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:nudge:${Math.floor(now / 600_000)}`, brandId: c.brandId, maxAttempts: 2 }); n++;
   }
   return n;

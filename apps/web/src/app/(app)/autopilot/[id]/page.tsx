@@ -1,7 +1,9 @@
 import { EditPiece, StopGeneration } from "@/components/Flow";
 import { prisma } from "@sm/db";
 import { AGENTS, EDU_PARTS, FORMATS, LEGAL_KINDS, OBJECTIVES, REJECT_REASONS, capabilityMatrix, evaluateItems, getCampaign, postText, type AgentPlatform, type EduPart, type EduReview, type FormatId, type Lesson, type ObjectiveId } from "@sm/core";
+import { assistantState, pasteText } from "@sm/core";
 import { requireUser } from "@/lib/auth";
+import { AssistantWriter } from "@/components/AssistantWriter";
 import { ItemDecision, Recheck, RewriteHeld, Refresher, type CheckView } from "@/components/Autopilot";
 
 export const dynamic = "force-dynamic";
@@ -20,16 +22,18 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const mime = new Map(media.map((m) => [m.id, m.mimeType])), d = c.diversity as { ok: boolean; method: string; pieces: number; comparedWithEarlier: number; pillars: number; formats: number; platforms: number; highest: Record<string, number>; repeats: Repeat[] } | null;
   const active = ["planning", "writing", "producing"].includes(c.status), notes = ((c.plan as { notes?: string[] } | null)?.notes ?? []);
   const answers = c.answers as Record<string, { model: string; ms?: number }>, calls = Object.entries(answers).filter(([k]) => k !== "research");
+  const byAssistant = Boolean((c.config as { writer?: object } | null)?.writer), writing = byAssistant && active ? await assistantState(user.id, c.brandId, c.id) : null;
   return (
     <main className="page">
-      <Refresher active={active} />
+      <Refresher active={active && !writing?.task} />
       <p className="small"><a href="/autopilot">Autopilot</a></p>
       <h1>Week of {c.weekOf.toISOString().slice(0, 10)} — {c.brand.name}</h1>
       <p style={{ maxWidth: 760 }}>{c.instruction}</p>
-      <p className="small muted"><span className={`badge ${c.status === "review" ? "ok" : ""}`}>{CSTATE[c.status] ?? c.status}</span> Planned and written by {c.aiProvider === "local" ? "a worker's own model" : c.aiProvider} ({c.aiModel}). {calls.length} model answers kept{calls.length ? `, ${Math.round(calls.reduce((t, [, a]) => t + (a.ms ?? 0), 0) / 60000)} minutes of writing` : ""}.{active ? " This page updates by itself." : ""}</p>
+      <p className="small muted"><span className={`badge ${c.status === "review" ? "ok" : ""}`}>{CSTATE[c.status] ?? c.status}</span> Planned and written by {byAssistant ? "an outside assistant" : c.aiProvider === "local" ? "a worker's own model" : c.aiProvider} ({c.aiModel}). {calls.length} model answers kept{calls.length ? `, ${Math.round(calls.reduce((t, [, a]) => t + (a.ms ?? 0), 0) / 60000)} minutes of writing` : ""}.{active ? " This page updates by itself." : ""}</p>
       {c.error && <div className="msg err" role="alert">{c.error}</div>}
       {notes.map((n) => <div key={n} className="msg" role="note">{n}</div>)}
       {!active && c.items.some((i) => i.content !== null) && <Recheck id={c.id} />}
+      {writing && writing.state !== "making" && <AssistantWriter campaignId={c.id} step={writing.next} task={writing.task ? { id: writing.task.task_id, about: writing.task.about, text: pasteText(writing.task) } : null} />}
       {active && <StopGeneration id={c.id} />}
       {!active && <RewriteHeld id={c.id} held={c.items.filter((i) => i.status === "held" && !i.projectId && !i.mediaIds.length).length} />}
       <p className="small"><a href={`/api/campaigns/${c.id}/history`}>Download the complete record of this run</a> <span className="muted">(every question, answer, check, production step, cost and action by a person)</span></p>
@@ -41,7 +45,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
         {d.repeats.length > 0 && <div className="table-wrap"><table><thead><tr><th>Piece</th><th>Too close to</th><th>In its</th><th>Alike</th></tr></thead><tbody>{d.repeats.map((r, i) => <tr key={i}><td>{r.a}</td><td>{r.b}</td><td>{r.aspect}{r.level === "advice" ? " (advice)" : ""}</td><td>{Math.round(r.score * 100)}%</td></tr>)}</tbody></table></div>}
       </section>}
 
-      {c.items.length === 0 && active && <p className="muted">The AI Brain is planning the week…</p>}
+      {c.items.length === 0 && active && !writing?.task && <p className="muted">The AI Brain is planning the week…</p>}
       {c.items.map((i) => {
         const brief = i.brief as { subject: string; why: string; audience: string; angle: string; note?: string | null; source?: { title: string; url: string; from: string } | null; editionOf?: number; edu?: Lesson; sources?: Array<{ title: string; url: string; kind: string }>; production?: { label: string; tier: string; why: string; time: string; cost: string; alternatives: Array<{ label: string; state: string; why: string }> } }, format = i.format as FormatId, route = routes.find((r) => r.platform === i.platform && r.format === i.format);
         const edu = (i.qc as { education?: EduReview } | null)?.education, law = (i.qc as { legal?: { needed: boolean; verified: boolean; claims: Array<{ lawTitle: string; article: string; url: string; lastVerified: string; kind: string }>; unsupported: string[] } } | null)?.legal;

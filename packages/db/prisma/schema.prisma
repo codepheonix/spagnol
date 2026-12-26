@@ -42,6 +42,7 @@ model User {
   resetTokens        PasswordResetToken[]
   brands             Brand[]
   creativeWorkers    CreativeWorker[]
+  assistantCodes AssistantCode[]
   apiTokens          ApiToken[]
   auditLogs          AuditLog[]
 }
@@ -1269,6 +1270,7 @@ model Campaign {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   items       CampaignItem[]
+  tasks       AssistantTask[]
 
   @@index([brandId, createdAt])
 }
@@ -1356,9 +1358,63 @@ model ApiToken {
   lastUsedAt    DateTime?
   createdAt     DateTime  @default(now())
   calls         ApiCall[]
+  /// Update 017: set when the key belongs to an assistant that was connected by signing in. Such a key lives an hour and is renewed.
+  clientId         String?
+  refreshHash      String?   @unique
+  /// The renewal secret before this one. If it comes back later, someone copied it: the connection is ended.
+  prevRefreshHash  String?   @unique
+  refreshedAt      DateTime?
+  refreshExpiresAt DateTime?
 
   @@index([ownerId])
   @@index([brandId])
+}
+
+/// Update 017: one question of a run whose writer is an outside assistant (Claude, ChatGPT). Open until its answer is handed in.
+model AssistantTask {
+  id         String    @id @default(cuid())
+  campaignId String
+  campaign   Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  brandId    String
+  step       String
+  system     String
+  user       String
+  /// open | answered
+  status     String    @default("open")
+  answeredBy String?
+  createdAt  DateTime  @default(now())
+  answeredAt DateTime?
+
+  @@unique([campaignId, step])
+  @@index([brandId, status])
+}
+
+/// Update 017: an assistant's app that asked to be connected. It holds nothing until the owner says yes.
+model AssistantClient {
+  id           String          @id
+  name         String
+  redirectUris String[]
+  createdAt    DateTime        @default(now())
+  codes        AssistantCode[]
+}
+
+/// Update 017: the owner's yes, waiting to be exchanged. Works once, for five minutes. Only its hash is stored.
+model AssistantCode {
+  id            String          @id @default(cuid())
+  codeHash      String          @unique
+  clientId      String
+  client        AssistantClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brandId       String
+  scopes        String[]
+  redirectUri   String
+  codeChallenge String
+  /// The key that was issued for it, so that a second use can end it.
+  tokenId       String?
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime        @default(now())
 }
 
 /// Every call made with a key: the history the owner reads, and the memory that makes a repeated call harmless.

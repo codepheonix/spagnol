@@ -68,6 +68,11 @@ It uses each platform's official API. Not a clone of any other product's UI or s
 - Nothing is generated before the owner presses Use this video and Generate. A rehearsal creates and sends nothing.
 - Changing a piece always keeps the present version (`replaceAnswer`, `rewriteItem`); restore never deletes.
 
+## Outside assistants as writers (Update 017)
+- `assistant-writer.ts` hands the engine's own questions (`AssistantTask`) to an assistant and takes its answers; `config.writer` marks such a run. The app never calls Claude or ChatGPT with a person's subscription: that is against their terms. The assistant comes to us (`/api/mcp`) or the owner copies and pastes.
+- An assistant's text passes the same checks as any writer's. Do not add a shortcut.
+- `assistant-connect.ts` is the sign-in for assistants. Only the callback addresses in `assistantOf` may receive a code: add one only from the vendor's own documentation. A connection made by signing in is always a rehearsal and never holds approve, schedule or publish.
+
 ## Hosting (Update 016)
 - Production is one server: `deploy/` holds the images, compose file, reverse proxy, scripts and timers; `docs/deploy/HOSTBRR-PRODUCTION.md` explains them. A push to `main` is a production deployment: checks, images, a GitHub release, then the server installs it by itself and goes back when it is not healthy.
 - Images are built on GitHub, never on the server (4 GB of memory). Only `caddy` may publish ports: Docker bypasses the firewall.

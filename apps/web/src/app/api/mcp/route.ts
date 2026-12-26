@@ -1,4 +1,4 @@
-import { assertApiRate, authenticateApiToken, mcpAnswer } from "@sm/core";
+import { AppError, assertApiRate, authenticateApiToken, challengeHeader, mcpAnswer } from "@sm/core";
 import { handle, json } from "@/lib/api";
 
 export const maxDuration = 60;
@@ -11,7 +11,9 @@ const HEADERS = { "cache-control": "no-store" };
  * No session is kept: every message is answered on its own.
  */
 export const POST = handle(async (req) => {
-  const c = await authenticateApiToken(req.headers.get("authorization"));
+  let c: Awaited<ReturnType<typeof authenticateApiToken>>;
+  // Without a valid key the answer says where the owner can say yes: this is how Claude and ChatGPT open the sign-in.
+  try { c = await authenticateApiToken(req.headers.get("authorization")); } catch (e) { if (e instanceof AppError && e.status === 401) return json({ error: e.message, code: e.code }, { status: 401, headers: { ...HEADERS, "www-authenticate": challengeHeader() } }); throw e; }
   if (Number(req.headers.get("content-length") ?? 0) > 100_000) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large." } }, { status: 413, headers: HEADERS });
   let body: unknown; try { body = JSON.parse(await req.text()); } catch { return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Not JSON." } }, { status: 400, headers: HEADERS }); }
   await assertApiRate(c);

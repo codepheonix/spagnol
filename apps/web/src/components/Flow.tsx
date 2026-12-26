@@ -97,11 +97,11 @@ export function SearchTrends({ brandId, youtube, sources }: { brandId: string; y
 // ---------------------------------------------------------------------------------------------
 export interface OutputOption { id: string; label: string; built: boolean; why: string | null }
 export function GenerateForm({ brandId, referenceId, outputs, styles, canWrite, canRender, writeWhy, renderWhy, running }: { brandId: string; referenceId: string | null; outputs: OutputOption[]; styles: Array<[string, string]>; canWrite: boolean; canRender: boolean; writeWhy: string; renderWhy: string; running: string | null }) {
-  const router = useRouter(), { busy, err, run } = useBusy();
+  const router = useRouter(), { busy, err, run } = useBusy(), [writer, setWriter] = useState<"app" | "assistant">(canWrite ? "app" : "assistant"), ready = canWrite || writer === "assistant";
   const [how, setHow] = useState(""), [lang, setLang] = useState<"en" | "it" | "both">("both"), [pick, setPick] = useState<string[]>(["instagram_reel"]), [style, setStyle] = useState(styles[0]?.[0] ?? "explained");
   const toggle = (id: string) => setPick((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])), wantsVideo = pick.some((p) => /reel|video|short/.test(p)), pieces = pick.length * (lang === "both" ? 2 : 1);
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void run("go", async () => { const r = await api<{ campaignId: string }>("/api/create", { method: "POST", json: { brandId, referenceId, how, languages: lang === "both" ? ["en", "it"] : [lang], outputs: pick, style } }); router.push(`/autopilot/${r.campaignId}`); }); }}>
+    <form onSubmit={(e) => { e.preventDefault(); void run("go", async () => { const r = await api<{ campaignId: string }>("/api/create", { method: "POST", json: { brandId, referenceId, how, languages: lang === "both" ? ["en", "it"] : [lang], outputs: pick, style, writer } }); router.push(`/autopilot/${r.campaignId}`); }); }}>
       <label htmlFor="gen-how" style={{ fontSize: 18, fontWeight: 600 }}>How would you like to create your version?</label>
       <textarea id="gen-how" rows={3} maxLength={400} value={how} onChange={(e) => setHow(e.target.value)} placeholder="Create our own version of this tutorial. Make it more explanatory, use original demonstrations. (Leave empty and AI Brain proposes an original adaptation.)" style={{ marginTop: 8 }} />
       <fieldset style={{ border: 0, padding: 0, margin: "14px 0 0" }}><legend style={{ fontWeight: 600 }}>Language</legend>
@@ -111,11 +111,15 @@ export function GenerateForm({ brandId, referenceId, outputs, styles, canWrite, 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 8, marginTop: 6 }}>{outputs.map((o) => <label key={o.id} className="card" style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 10, opacity: o.built ? 1 : 0.6 }}><input type="checkbox" disabled={!o.built} checked={pick.includes(o.id)} onChange={() => toggle(o.id)} /><span>{o.label}{!o.built && <span className="small muted" style={{ display: "block" }}>{o.why}</span>}</span></label>)}</div>
       </fieldset>
       {wantsVideo && <div style={{ marginTop: 14 }}><label htmlFor="gen-style" style={{ fontWeight: 600 }}>How the video is made</label><select id="gen-style" value={style} onChange={(e) => setStyle(e.target.value)} style={{ marginTop: 6 }}>{styles.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>}
-      {!canWrite && <div className="msg err" role="alert" style={{ marginTop: 12 }}>{writeWhy} <a href="/ai">Open AI settings</a>.</div>}
-      {canWrite && wantsVideo && !canRender && <div className="msg" role="status" style={{ marginTop: 12 }}>{renderWhy} The scripts will be written and will wait; the videos are made when a worker is online. <a href="/computer">Workers</a>.</div>}
+      <fieldset style={{ border: 0, padding: 0, margin: "14px 0 0" }}><legend style={{ fontWeight: 600 }}>Who writes it</legend>
+        <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+          <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}><input type="radio" name="gen-writer" checked={writer === "assistant"} onChange={() => setWriter("assistant")} /><span>My Claude or ChatGPT, on my own subscription<span className="small muted" style={{ display: "block" }}>A connected assistant continues by itself; with any other chat you copy and paste. No cost here.</span></span></label>
+          <label style={{ display: "flex", gap: 8, alignItems: "flex-start", opacity: canWrite ? 1 : 0.6 }}><input type="radio" name="gen-writer" disabled={!canWrite} checked={writer === "app"} onChange={() => setWriter("app")} /><span>The model set in AI settings<span className="small muted" style={{ display: "block" }}>{canWrite ? "Works on its own from start to finish." : <>{writeWhy} <a href="/ai">Open AI settings</a>.</>}</span></span></label>
+        </div></fieldset>
+      {wantsVideo && !canRender && <div className="msg" role="status" style={{ marginTop: 12 }}>{renderWhy} The scripts will be written and will wait; the videos are made when a worker is online. <a href="/computer">Workers</a>.</div>}
       {running && <div className="msg" role="status" style={{ marginTop: 12 }}>Something is already being made in this workspace. <a href={`/autopilot/${running}`}>Open it</a>; a new one can start when it has finished.</div>}
       <div className="row" style={{ gap: 12, marginTop: 16, alignItems: "center", flexWrap: "wrap" }}>
-        <button className="primary" style={{ fontSize: 17, padding: "12px 26px" }} disabled={busy !== null || !pick.length || !canWrite || Boolean(running)}>{busy ? "Starting…" : "Generate"}</button>
+        <button className="primary" style={{ fontSize: 17, padding: "12px 26px" }} disabled={busy !== null || !pick.length || !ready || Boolean(running) || (writer === "assistant" && !referenceId && how.trim().length < 3)}>{busy ? "Starting…" : "Generate"}</button>
         <span className="small muted">{pieces} piece{pieces === 1 ? "" : "s"}. Progress, failures and results appear on the next screen. Nothing is published.</span>
       </div>
       {err && <div className="msg err" role="alert">{err}</div>}
