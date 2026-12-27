@@ -103,6 +103,16 @@ test("every beat really draws, with no page error, and the same moment twice loo
   } finally { await st.close(); }
 });
 
+test("a large number heard as digits is the same speech, and a wrong number is not", { skip: spawnSync("python3", ["-c", "import numpy, soundfile"]).status !== 0 && "the worker's Python packages are not installed here" }, () => {
+  const r = spawnSync("python3", ["-c", `
+import json, sys; sys.path.insert(0, "python")
+from narrate import in_words as w, letters
+print(json.dumps([letters(w(a, l), w(b, l)) for a, b, l in [
+  ("almeno sessantaquattromila token", "almeno 64 .000 token", "it"), ("quattromilanovantasei", "4.096", "it"), ("four thousand and ninety-six", "4,096", "en"), ("quattro, otto", "4, 8", "it"),
+  ("almeno sessantaquattromila token", "almeno 46 .000 token", "it")]]))`], { cwd: path.join(import.meta.dirname, "..") });
+  const d = JSON.parse(String(r.stdout)); assert.ok(d.slice(0, 4).every((x) => x < 0.05), String(d)); assert.ok(d[4] > 0.1, String(d));
+});
+
 test("a technical scene that stays up for fifteen seconds never stands still for more than five", { skip: spawnSync("google-chrome", ["--version"]).status !== 0 && "Chrome is not installed here" }, async () => {
   const st = await openStage(mkdtempSync(path.join(tmpdir(), "igerald-still-")));
   try {

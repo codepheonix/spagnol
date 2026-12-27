@@ -4,6 +4,7 @@
 ## Technical scenes keep moving (27 December 2026)
 - A finished diagram no longer stands still while the voice goes on: a soft light goes from one entry to the next. Found on a real
   piece the quality check refused (7 s without a change, limit 5 s). The limit is unchanged. A new test holds every technical scene on screen for fifteen seconds.
+- The narration check reads numbers up to 999,999 as words: "64.000" heard for "sessantaquattromila" is the same speech, 46.000 is not.
 
 ## Unreleased — `feature/ai-content-growth-engine`
 - **Update 017 and 017-B: trends on every network, videos really watched, five destinations.**

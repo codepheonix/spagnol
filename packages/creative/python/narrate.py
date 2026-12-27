@@ -29,20 +29,31 @@ EN_UNITS = "zero one two three four five six seven eight nine ten eleven twelve 
 EN_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
 
 
-def in_words(text, lang="it"):
-    """Digits as words (0 to 99), and "0.6" as it is spoken: the listener writes "23" for "ventitré" and "29" for "twenty-nine"."""
-    def one(m):
-        n = int(m.group())
-        if n > 99:
-            return m.group()
-        if lang == "en":
-            return EN_UNITS[n] if n < 20 else EN_TENS[n // 10 - 2] + ("" if not n % 10 else " " + EN_UNITS[n % 10])
+def number(n, lang="it"):
+    """A whole number below a million, as it is spoken."""
+    if lang == "en":
         if n < 20:
-            return UNITS[n]
+            return EN_UNITS[n]
+        if n < 100:
+            return EN_TENS[n // 10 - 2] + ("" if not n % 10 else " " + EN_UNITS[n % 10])
+        big, name = (100, " hundred") if n < 1000 else (1000, " thousand")
+        rest = n % big
+        return number(n // big, lang) + name + ("" if not rest else (" and " if rest < 100 else " ") + number(rest, lang))
+    if n < 20:
+        return UNITS[n]
+    if n < 100:
         t, u = TENS[n // 10 - 2], n % 10
         return t if not u else (t[:-1] if u in (1, 8) else t) + ("tré" if u == 3 else UNITS[u])
-    text = re.sub(r"(\d)\s*[.,]\s*(\d)", r"\1 point \2" if lang == "en" else r"\1 virgola \2", text)
-    return re.sub(r"(?<![\w])\d{1,2}(?![\w])", one, text.replace(":", " e " if lang == "it" else " "))
+    if n < 1000:
+        return ("" if n < 200 else UNITS[n // 100]) + "cento" + ("" if not n % 100 else number(n % 100))
+    return ("mille" if n < 2000 else number(n // 1000) + "mila") + ("" if not n % 1000 else number(n % 1000))
+
+
+def in_words(text, lang="it"):
+    """Digits as words (below a million), and "0.6" as it is spoken: the listener writes "23" for "ventitré" and "64 .000" for "sessantaquattromila"."""
+    text = re.sub(r"(?<![\d.,])[1-9]\d{0,2}(?:\s*[.,]\d{3})+(?!\d)", lambda m: re.sub(r"\D", "", m.group()), text)
+    text = re.sub(r"(\d)\s*[.,](\d)", r"\1 point \2" if lang == "en" else r"\1 virgola \2", text)
+    return re.sub(r"(?<![\w])\d{1,6}(?![\w])", lambda m: number(int(m.group()), lang), text.replace(":", " e " if lang == "it" else " "))
 
 
 def tokens(text):
