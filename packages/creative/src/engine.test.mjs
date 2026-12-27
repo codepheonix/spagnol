@@ -103,6 +103,22 @@ test("every beat really draws, with no page error, and the same moment twice loo
   } finally { await st.close(); }
 });
 
+test("a technical scene that stays up for fifteen seconds never stands still for more than five", { skip: spawnSync("google-chrome", ["--version"]).status !== 0 && "Chrome is not installed here" }, async () => {
+  const st = await openStage(mkdtempSync(path.join(tmpdir(), "igerald-still-")));
+  try {
+    const cases = [...Object.entries(TECH_SAMPLE), ["tech_memory", { title: "A small window is almost full", total: 4096, unit: "tokens", parts: [{ label: "Instructions and tools, low end", value: 4000 }], source: "Documentation", evidence: "published" }]];
+    for (const [name, data] of cases) {
+      const s = compileBoard(beats([{ beat: name, say: "Prova di scena", data }]), { id: "x", websiteUrl: "https://example.com" }).scenes[0], dur = 15;
+      await st.setup({ type: s.type, dur, params: s.params, overlay: undefined, camera: s.camera, t0: 0, bg: s.bg });
+      // The picture is compared whole, second by second; the limit is look.py's own (0.35 over the part above the subtitles, which is under half of the picture).
+      let prev = await st.frame(0.5), still = 0, longest = 0; for (let t = 1.5; t < dur - 0.2; t += 1) { const f = await st.frame(t); still = diff(f, prev) < 0.17 ? still + 1 : 0; longest = Math.max(longest, still); prev = f; }
+      if (process.env.SHOW) console.log(name, longest);
+      assert.ok(longest <= 5, `${name} stands still for ${longest} s`);
+    }
+    assert.deepEqual(st.errors, []);
+  } finally { await st.close(); }
+});
+
 test("scene changes are found where they really are: hard cuts and a soft transition", { skip: spawnSync("python3", ["-c", "import scenedetect, cv2, numpy, faster_whisper"]).status !== 0 && "the worker's Python packages are not installed here" }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "igerald-cuts-")), file = path.join(dir, "known.mp4");
   // 0 to 1.5 | cut | to 3.0 | cut | to 3.8 | cut | to 6 with a 0.4 s dissolve starting at 5.6 | to 8

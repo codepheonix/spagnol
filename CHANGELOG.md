@@ -1,5 +1,10 @@
 # Changelog
 
+
+## Technical scenes keep moving (27 December 2026)
+- A finished diagram no longer stands still while the voice goes on: a soft light goes from one entry to the next. Found on a real
+  piece the quality check refused (7 s without a change, limit 5 s). The limit is unchanged. A new test holds every technical scene on screen for fifteen seconds.
+
 ## Unreleased — `feature/ai-content-growth-engine`
 - **Update 017 and 017-B: trends on every network, videos really watched, five destinations.**
   Discover Trends has one search and a tab per network; each network answers with its own results or its own reason.

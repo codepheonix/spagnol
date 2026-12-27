@@ -33,7 +33,13 @@ export function addTech(SCENES, { $, css, esc, E, P, clamp }) {
       css(body, { transformOrigin: "0 0", transform: `translate(${X0 - x0 * k}px, ${Y0 - y0 * k}px) scale(${k})` }); css(src, { top: `${bottom}px` });
       // What is left over is shared above and below, so the block sits in the middle of the room a phone leaves free instead of hanging from the top.
       css(box, { transform: `translateY(${clamp((1420 - (bottom + (p.source ? 50 : 0))) / 2, 0, 250)}px)` }); };
-    return { svg, html, intro: (t) => { if (!fitted) { fitted = true; fit(); } css(evEl, { opacity: `${P(t, 0.05, 0.3)}` }); css(h, { opacity: `${P(t, 0.1, 0.45)}`, transform: `translateY(${(1 - E.out(P(t, 0.1, 0.55))) * 26}px)` }); css(src, { opacity: `${P(t, 0.6, 0.9)}` }); } };
+    /**
+     * The reading light: a soft band that goes from one entry to the next while the voice talks about them, so a finished diagram
+     * still shows where to look. It points at what is already drawn and adds no information. items: [{ y, h }], from: when they are all there.
+     */
+    const reading = (items, from, x = X0 - 16, w = W + 32) => { if (!items.length) return () => {}; const b = S("rect", { x, y: items[0].y, width: w, height: items[0].h, rx: 20, fill: "rgba(157,140,255,.2)", opacity: 0 }); svg.insertBefore(b, svg.firstChild);
+      return (t) => { const u = Math.max(0, t - from) / 2.2, i = Math.floor(u), k = i ? E.out(clamp((u - i) * 4, 0, 1)) : 1, a = items[(i + items.length - 1) % items.length], c = items[i % items.length]; b.setAttribute("y", lerp(a.y, c.y, k)); b.setAttribute("height", lerp(a.h, c.h, k)); b.setAttribute("opacity", P(t, from, from + 0.4)); }; };
+    return { svg, html, reading, intro: (t) => { if (!fitted) { fitted = true; fit(); } css(evEl, { opacity: `${P(t, 0.05, 0.3)}` }); css(h, { opacity: `${P(t, 0.1, 0.45)}`, transform: `translateY(${(1 - E.out(P(t, 0.1, 0.55))) * 26}px)` }); css(src, { opacity: `${P(t, 0.6, 0.9)}` }); } };
   };
   const label = (html, x, y, w, text, cls = "") => { const d = $(`<div class="tech-l ${cls}" style="left:${x}px;top:${y}px;width:${w}px">${esc(text)}</div>`); html.appendChild(d); return d; };
   const line = (svg, x1, y1, x2, y2, c = DIM, w = 3) => { const l = S("line", { x1, y1, x2, y2, stroke: c, "stroke-width": w, "stroke-linecap": "round" }); svg.appendChild(l); return l; };
@@ -104,7 +110,8 @@ export function addTech(SCENES, { $, css, esc, E, P, clamp }) {
     let x = X0; const segs = parts.map((pt, i) => { const sw = pt.value * scale, r = S("rect", { x, y: Y0 + 40, width: 0, height: 150, fill: cols[i % 5], opacity: 0.85 }); f.svg.appendChild(r); const row = $(`<div class="tech-row" style="top:${Y0 + 260 + i * 104}px"><i style="background:${cols[i % 5]}"></i><span>${esc(pt.label)}</span><b>${esc(String(pt.value))} ${esc(p.unit || "")}</b></div>`); f.html.appendChild(row); const o = { r, sw, x, row }; x += sw; cue(0.9 + i * 0.8, "pop"); return o; });
     const end = label(f.html, X0, Y0 + 260 + parts.length * 104 + 14, W, over ? `${w.over || "Does not fit"}: ${used.toFixed(1).replace(/\.0$/, "")} ${p.unit || ""} > ${total} ${p.unit || ""}` : `${w.free || "Left free"}: ${(total - used).toFixed(1).replace(/\.0$/, "")} ${p.unit || ""} / ${total} ${p.unit || ""}`, over ? "b bad" : "b");
     label(f.html, X0, Y0 - 26, W, `${total} ${p.unit || ""}`, "s r");
-    return (t) => { f.intro(t); segs.forEach((s, i) => { const k = E.out(P(t, 0.8 + i * 0.8, 1.5 + i * 0.8)); s.r.setAttribute("width", Math.max(0, s.sw * k)); css(s.row, { opacity: `${P(t, 0.8 + i * 0.8, 1.1 + i * 0.8)}` }); }); css(end, { opacity: `${P(t, 0.9 + parts.length * 0.8, 1.3 + parts.length * 0.8)}` }); };
+    const read = f.reading([...parts.map((_, i) => ({ y: Y0 + 242 + i * 104, h: 88 })), { y: Y0 + 260 + parts.length * 104, h: 78 }], 1.5 + parts.length * 0.8);
+    return (t) => { f.intro(t); read(t); segs.forEach((s, i) => { const k = E.out(P(t, 0.8 + i * 0.8, 1.5 + i * 0.8)); s.r.setAttribute("width", Math.max(0, s.sw * k)); css(s.row, { opacity: `${P(t, 0.8 + i * 0.8, 1.1 + i * 0.8)}` }); }); css(end, { opacity: `${P(t, 0.9 + parts.length * 0.8, 1.3 + parts.length * 0.8)}` }); };
   };
 
   /** Bars for figures that have a source. params: unit, rows [{ label, value, note }] (2–6), lower (true: lower is better), words { lower, higher }. */
@@ -112,7 +119,8 @@ export function addTech(SCENES, { $, css, esc, E, P, clamp }) {
     const f = frame(root, p), rows = (p.rows || []).slice(0, 6), max = Math.max(...rows.map((r) => r.value), 1e-9), gap = Math.min(190, (Y1 - Y0 - 70) / rows.length), dec = rows.some((r) => r.value < 10 && r.value % 1 !== 0) ? 1 : 0;
     const els = rows.map((r, i) => { const y = Y0 + i * gap, lab = label(f.html, X0, y, W, r.label, "b"), bar = S("rect", { x: X0, y: y + 58, width: 0, height: 44, rx: 12, fill: i === 0 ? UV : TEAL, opacity: 0.9 }); f.svg.appendChild(bar); const val = label(f.html, X0, y + 52, 300, "", "num"), note = r.note && gap >= 160 ? label(f.html, X0, y + 110, W, r.note, "s dim") : null; cue(0.8 + i * 0.45, "pop"); return { bar, val, lab, note, w: (W - 250) * (r.value / max), v: r.value }; });
     label(f.html, X0, Y0 + rows.length * gap + 6, W, p.lower ? (p.words?.lower || "Lower is better") : (p.words?.higher || "Higher is better"), "s dim");
-    return (t) => { f.intro(t); els.forEach((e, i) => { const k = E.out(P(t, 0.7 + i * 0.45, 1.6 + i * 0.45)); e.bar.setAttribute("width", Math.max(6, e.w * k)); e.val.textContent = `${k >= 1 ? String(e.v) : (e.v * k).toFixed(dec)} ${p.unit || ""}`; css(e.val, { left: `${X0 + e.w * k + 18}px`, opacity: `${P(t, 0.7 + i * 0.45, 1.0 + i * 0.45)}` }); css(e.lab, { opacity: `${P(t, 0.5 + i * 0.45, 0.8 + i * 0.45)}` }); if (e.note) css(e.note, { opacity: `${P(t, 1.2 + i * 0.45, 1.6 + i * 0.45)}` }); }); };
+    const read = f.reading(rows.map((_, i) => ({ y: Y0 + i * gap - 14, h: Math.min(gap - 8, rows.some((x) => x.note) && gap >= 160 ? 178 : 134) })), 1.8 + rows.length * 0.45);
+    return (t) => { f.intro(t); read(t); els.forEach((e, i) => { const k = E.out(P(t, 0.7 + i * 0.45, 1.6 + i * 0.45)); e.bar.setAttribute("width", Math.max(6, e.w * k)); e.val.textContent = `${k >= 1 ? String(e.v) : (e.v * k).toFixed(dec)} ${p.unit || ""}`; css(e.val, { left: `${X0 + e.w * k + 18}px`, opacity: `${P(t, 0.7 + i * 0.45, 1.0 + i * 0.45)}` }); css(e.lab, { opacity: `${P(t, 0.5 + i * 0.45, 0.8 + i * 0.45)}` }); if (e.note) css(e.note, { opacity: `${P(t, 1.2 + i * 0.45, 1.6 + i * 0.45)}` }); }); };
   };
 
   /**
@@ -143,7 +151,7 @@ export function addTech(SCENES, { $, css, esc, E, P, clamp }) {
     if (p.mode === "local_cloud" && p.border) { line(f.svg, X0 + lw + 20, Y0 + 100, X0 + lw + 20, Y1 - 80, AMBER, 4).setAttribute("stroke-dasharray", "14 14"); }
     const note = p.border ? label(f.html, X0, Y1 - 44, W, p.border, "note") : null;
     return (t) => { f.intro(t); cols.forEach((col) => { if (col.cells) { const n = col.cells.length; col.cells.forEach((r, i) => { const cyc = col.c ? 1.4 : 2.4, ph = ((t - 0.8) % cyc) / cyc, on = t > 0.8 && (col.c ? ph < 0.45 : Math.floor(ph * n) === i); css(r, { fill: on ? `rgba(${col.c ? "63,214,200" : "157,140,255"},.7)` : "rgba(255,255,255,.05)", stroke: on ? (col.c ? TEAL : UV) : DIM, opacity: `${P(t, 0.3, 0.7)}` }); }); return; }
-        const n = col.steps.length, per = Math.max(0.6, (dur - 1.2) / Math.max(1, n)); col.steps.forEach((s, i) => { const on = t > 0.8 + i * per; css(s.r, { stroke: on ? (col.c ? TEAL : UV) : DIM, opacity: `${P(t, 0.3 + i * 0.1, 0.6 + i * 0.1)}` }); css(s.t, { opacity: `${P(t, 0.35 + i * 0.1, 0.65 + i * 0.1) * (on ? 1 : 0.55)}` }); }); });
+        const n = col.steps.length, per = Math.max(0.6, (dur - 1.2) / Math.max(1, n)); col.steps.forEach((s, i) => { const on = t > 0.8 + i * per; css(s.r, { stroke: on ? (col.c ? TEAL : UV) : DIM, fill: on && Math.floor((t - 0.8) / 2.2) % n === i ? "#2a2d4a" : "#12141c", opacity: `${P(t, 0.3 + i * 0.1, 0.6 + i * 0.1)}` }); css(s.t, { opacity: `${P(t, 0.35 + i * 0.1, 0.65 + i * 0.1) * (on ? 1 : 0.55)}` }); }); });
       if (note) css(note, { opacity: `${P(t, 1.4, 1.9)}` }); };
   };
 
@@ -152,7 +160,8 @@ export function addTech(SCENES, { $, css, esc, E, P, clamp }) {
     const f = frame(root, p), pts = (p.points || []).slice(0, 6), gap = Math.min(170, (Y1 - Y0 - 40) / pts.length), x = X0 + 30;
     const rail = line(f.svg, x, Y0 + 20, x, Y0 + 20 + (pts.length - 1) * gap, DIM, 4);
     const els = pts.map((pt, i) => { const y = Y0 + 20 + i * gap, c = S("circle", { cx: x, cy: y, r: 16, fill: "#12141c", stroke: UV, "stroke-width": 5 }); f.svg.appendChild(c); const d = label(f.html, x + 44, y - 50, W - 80, pt.date, "s uv"), l = label(f.html, x + 44, y - 4, W - 80, pt.label, "b"); cue(0.7 + i * 0.6, "pop"); return { c, d, l }; });
-    return (t) => { f.intro(t); css(rail, { opacity: `${P(t, 0.3, 0.7)}` }); els.forEach((e, i) => { const k = P(t, 0.6 + i * 0.6, 0.95 + i * 0.6); [e.c, e.d, e.l].forEach((el) => css(el, { opacity: `${k}` })); css(e.l, { transform: `translateX(${(1 - E.out(k)) * 24}px)` }); }); };
+    const read = f.reading(pts.map((_, i) => ({ y: Y0 - 44 + i * gap, h: Math.min(gap - 10, 128) })), 1.2 + pts.length * 0.6);
+    return (t) => { f.intro(t); read(t); css(rail, { opacity: `${P(t, 0.3, 0.7)}` }); els.forEach((e, i) => { const k = P(t, 0.6 + i * 0.6, 0.95 + i * 0.6); [e.c, e.d, e.l].forEach((el) => css(el, { opacity: `${k}` })); css(e.l, { transform: `translateX(${(1 - E.out(k)) * 24}px)` }); }); };
   };
 
   /** Meanings as places: the question lands near what means the same. params: query, near [..], far [..], words { closest }. */
@@ -162,11 +171,11 @@ export function addTech(SCENES, { $, css, esc, E, P, clamp }) {
     const NA = [-0.5, 2.5, 0.9, 3.9], FA = [-2.3, -0.75, 0.8, 2.1, 3.3];
     const pts = [...near.map((x, i) => ({ x, n: true, px: cx + Math.cos(NA[i]) * (95 + i * 22), py: cy + Math.sin(NA[i]) * (105 + i * 18) })), ...far.map((x, i) => ({ x, n: false, px: cx + Math.cos(FA[i]) * 345, py: cy + Math.sin(FA[i]) * 300 }))];
     const els = pts.map((q) => { const ln = q.n ? line(f.svg, cx, cy, q.px, q.py, UV, 3) : null, c = S("circle", { cx: q.px, cy: q.py, r: 13, fill: q.n ? TEAL : DIM }); f.svg.appendChild(c); const right = q.px > cx, l = right ? label(f.html, q.px + 22, q.py - 22, X1 - 20 - (q.px + 22), q.x, "s") : label(f.html, X0 + 14, q.py - 22, q.px - 24 - (X0 + 14), q.x, "s r"); return { ...q, c, l, ln }; });
-    const ring = S("circle", { cx, cy, r: 0, fill: "rgba(157,140,255,.08)", stroke: UV, "stroke-width": 3, "stroke-dasharray": "10 12" }); f.svg.appendChild(ring); const qd = dot(f.svg, 18); qd.setAttribute("cx", cx); qd.setAttribute("cy", cy);
+    const ring = S("circle", { cx, cy, r: 0, fill: "rgba(157,140,255,.08)", stroke: UV, "stroke-width": 3, "stroke-dasharray": "10 12" }); f.svg.appendChild(ring); const wave = S("circle", { cx, cy, r: 0, fill: "rgba(157,140,255,.22)" }); f.svg.insertBefore(wave, ring); const qd = dot(f.svg, 18); qd.setAttribute("cx", cx); qd.setAttribute("cy", cy);
     const ql = $(`<div class="tech-q" style="left:${X0}px;top:${Y0 + 16}px;width:${W}px"><span>${esc(p.query || "")}</span></div>`); f.html.appendChild(ql);
     const foot = label(f.html, X0, Y0 + 740, W, p.words?.closest || "The closest meanings are fetched, not the matching words", "note"); cue(1.6, "whoosh-soft");
     return (t) => { f.intro(t); els.forEach((e, i) => { const k = P(t, 0.4 + i * 0.07, 0.7 + i * 0.07); css(e.c, { opacity: `${k}` }); css(e.l, { opacity: `${k * (e.n || t < 2 ? 1 : 0.5)}` }); if (e.ln) css(e.ln, { opacity: `${P(t, 2.3, 2.8)}` }); });
-      css(qd, { opacity: `${P(t, 1.3, 1.6)}` }); css(ql, { opacity: `${P(t, 1.3, 1.7)}` }); ring.setAttribute("r", RR * E.out(P(t, 1.7, 2.6))); css(foot, { opacity: `${P(t, 2.6, 3.0)}` }); };
+      css(qd, { opacity: `${P(t, 1.3, 1.6)}` }); css(ql, { opacity: `${P(t, 1.3, 1.7)}` }); ring.setAttribute("r", RR * E.out(P(t, 1.7, 2.6))); wave.setAttribute("r", t < 3 ? 0 : RR * E.out(clamp(((t - 3) % 3) / 1.6, 0, 1))); css(wave, { opacity: `${t < 3 ? 0 : 1 - clamp((((t - 3) % 3) - 1.6) / 1.2, 0, 1)}` }); css(foot, { opacity: `${P(t, 2.6, 3.0)}` }); };
   };
 
   /** What a source says about one thing, typeset large: a model's page, a release note. params: name, rows [{ k, v }] (2–6), evidence "registry" | "documented". */
@@ -174,6 +183,6 @@ export function addTech(SCENES, { $, css, esc, E, P, clamp }) {
     const f = frame(root, { ...p, evidence: p.evidence || "registry" }), rows = (p.rows || []).slice(0, 6);
     const card = $(`<div class="tech-card" style="left:${X0}px;top:${Y0}px;width:${W}px"><h3>${esc(p.name || "")}</h3>${rows.map((r) => `<div><span>${esc(r.k)}</span><b>${esc(r.v)}</b></div>`).join("")}</div>`); f.html.appendChild(card);
     const kids = [...card.children]; kids.slice(1).forEach((_, i) => cue(0.7 + i * 0.4, "pop"));
-    return (t) => { f.intro(t); css(card, { opacity: `${P(t, 0.25, 0.6)}`, transform: `translateY(${(1 - E.out(P(t, 0.25, 0.7))) * 30}px)` }); kids.slice(1).forEach((k, i) => css(k, { opacity: `${P(t, 0.6 + i * 0.4, 0.95 + i * 0.4)}` })); };
+    return (t) => { f.intro(t); css(card, { opacity: `${P(t, 0.25, 0.6)}`, transform: `translateY(${(1 - E.out(P(t, 0.25, 0.7))) * 30}px)` }); kids.slice(1).forEach((k, i) => css(k, { opacity: `${P(t, 0.6 + i * 0.4, 0.95 + i * 0.4)}`, background: t > 1.2 + rows.length * 0.4 && Math.floor((t - 1.2 - rows.length * 0.4) / 2.2) % rows.length === i ? "rgba(157,140,255,.22)" : "transparent" })); };
   };
 }
