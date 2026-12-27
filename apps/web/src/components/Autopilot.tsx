@@ -144,9 +144,9 @@ export function Refresher({ active }: { active: boolean }) {
 }
 
 export interface CheckView { name: string; level: string; ok: boolean | null; detail: string }
-export function ItemDecision({ id, status, accounts, reasons, canPublish, why, zone }: { id: string; status: string; accounts: Pair[]; reasons: Pair[]; canPublish: boolean; why: string; zone: string }) {
+export function ItemDecision({ id, status, accounts, reasons, canPublish, why, zone, defaultWhen = "" }: { id: string; status: string; accounts: Pair[]; reasons: Pair[]; canPublish: boolean; why: string; zone: string; defaultWhen?: string }) {
   const router = useRouter();
-  const [reason, setReason] = useState(""), [note, setNote] = useState(""), [account, setAccount] = useState(accounts[0]?.[0] ?? ""), [when, setWhen] = useState("");
+  const [reason, setReason] = useState(""), [note, setNote] = useState(""), [account, setAccount] = useState(accounts[0]?.[0] ?? ""), [when, setWhen] = useState(defaultWhen);
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
   const send = async (json: object) => { setBusy(true); setErr(null); try { await api(`/api/campaigns/items/${id}`, { method: "POST", json }); router.refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
   const again = async () => { setBusy(true); setErr(null); try { await api(`/api/campaigns/items/${id}/rewrite`, { method: "POST" }); router.refresh(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
@@ -236,4 +236,21 @@ function RoleTest({ brandId, role }: { brandId: string; role: string }) {
   const run = async () => { setBusy(true); try { setR(await api("/api/brain/routes/test", { method: "POST", json: { brandId, role } })); } catch (e) { setR({ ok: false, state: "failed", why: (e as Error).message }); } finally { setBusy(false); } };
   const label = !r ? "" : r.ok ? `Connected: ${r.provider} ${r.model} answered in ${((r.ms ?? 0) / 1000).toFixed(1)} s${r.costUsd != null ? `, cost $${r.costUsd.toFixed(5)}` : ", cost not known"}` : r.state === "credentials_required" ? `No key yet. ${r.why}` : r.state === "worker" ? r.why : r.state === "not_allowed" ? `Not allowed by your limits. ${r.why}` : `Failed. ${r.why}`;
   return <div style={{ flex: "1 1 100%" }} className="row"><button type="button" disabled={busy} onClick={run}>{busy ? "Testing…" : "Test"}</button>{r && <span className="small" role="status" style={{ marginLeft: 8 }}><span className={`badge ${r.ok ? "ok" : r.state === "failed" ? "err" : ""}`}>{r.ok ? "Connected" : r.state === "worker" ? "Worker" : r.state === "credentials_required" ? "Credentials required" : r.state === "not_allowed" ? "Not allowed" : "Failed"}</span> {label}</span>}</div>;
+}
+
+/** Approves every piece shown at its proposed account and time, one after the other. A piece that is refused says why and the rest go on. */
+export function ApproveAll({ rows, zone }: { rows: Array<{ id: string; accountId: string; when: string; label: string }>; zone: string }) {
+  const router = useRouter(), [busy, setBusy] = useState(false), [done, setDone] = useState<string[]>([]), [errs, setErrs] = useState<string[]>([]);
+  if (!rows.length) return null;
+  const go = async () => {
+    if (!window.confirm(`Approve and schedule all ${rows.length} pieces at the times shown? While publishing is on hold nothing goes out; it waits in the queue.`)) return;
+    setBusy(true); setDone([]); setErrs([]);
+    for (const r of rows) { try { await api(`/api/campaigns/items/${r.id}`, { method: "POST", json: { decision: "approve", accountId: r.accountId, scheduledAt: new Date(r.when).toISOString(), timezone: zone } }); setDone((d) => [...d, r.label]); } catch (e) { setErrs((x) => [...x, `${r.label}: ${(e as Error).message}`]); } }
+    setBusy(false); router.refresh();
+  };
+  return <div className="card" style={{ marginTop: 12 }}>
+    <button className="primary" disabled={busy} onClick={() => void go()}>{busy ? `Approving… ${done.length} of ${rows.length}` : `Approve and schedule all ${rows.length}`}</button>
+    <span className="small muted" style={{ marginLeft: 10 }}>Each piece goes to the account and time shown on its card. Change a card first if you want something else.</span>
+    {errs.map((e) => <div key={e} className="msg err" role="alert">{e}</div>)}
+  </div>;
 }
