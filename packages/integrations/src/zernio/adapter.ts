@@ -116,6 +116,14 @@ function mediaType(mime: string): ZernioMediaItem["type"] {
   return "document";
 }
 
+export interface LinkedInKind { type: "organization" | "personal" | "unknown"; organizationId: string | null }
+/** Whether a LinkedIn account is a company page or a person. Only a sign that can be checked counts; without one the answer is "unknown" and nothing is sent there. */
+export function linkedinKind(a: { platformUserId?: string; profileUrl?: string; metadata?: Record<string, unknown> }, pages: Array<{ id: string; vanityName?: string }>): LinkedInKind {
+  const own = (a.platformUserId ?? "").replace(/^urn:li:(organization|person):/, ""), page = pages.find((p) => String(p.id).replace(/^urn:li:organization:/, "") === own), said = a.metadata?.accountType, slug = /linkedin\.com\/company\/([^/?#]+)/i.exec(a.profileUrl ?? "")?.[1]?.toLowerCase();
+  if (page || /^urn:li:organization:/.test(a.platformUserId ?? "") || slug || said === "organization") return { type: "organization", organizationId: page?.id ?? pages.find((p) => p.vanityName?.toLowerCase() === slug)?.id ?? (/^\d+$/.test(own) ? own : null) };
+  if (said === "personal" || /^urn:li:person:/.test(a.platformUserId ?? "") || /linkedin\.com\/in\//i.test(a.profileUrl ?? "")) return { type: "personal", organizationId: null };
+  return { type: "unknown", organizationId: null };
+}
 function validateForPlatform(platform: ZernioPlatform, target: TargetPost): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const images = target.media.filter((m) => m.mimeType.startsWith("image/"));
@@ -211,6 +219,8 @@ export function makeZernioAdapter(provider: ProviderId): SocialAdapter {
       const wanted = new Set((input.callbackParams.accountIds ?? input.callbackParams.accountId ?? "").split(",").filter(Boolean));
       const picked = wanted.size ? accounts.filter((a) => wanted.has(a._id)) : accounts.filter((a) => a.isActive);
       if (!picked.length) throw new ProviderError("No connected account was returned by Zernio for this platform.", { category: "not_found", retryable: false });
+      const kinds = new Map<string, LinkedInKind>();
+      if (platform === "linkedin") for (const x of picked) kinds.set(x._id, linkedinKind(x, await c.linkedinOrganizations(x._id).catch(() => [])));
       const perAccountCredentials: Record<string, Record<string, unknown>> = {};
       const result: ConnectResult = {
         accounts: picked.map((a) => {
@@ -218,13 +228,13 @@ export function makeZernioAdapter(provider: ProviderId): SocialAdapter {
           perAccountCredentials[externalAccountId] = { zernioAccountId: a._id, zernioProfileId: profileId };
           return {
             externalAccountId,
-            accountType: (a.metadata?.accountType as string | undefined) ?? platform,
+            accountType: kinds.get(a._id)?.type ?? (a.metadata?.accountType as string | undefined) ?? platform,
             displayName: a.displayName || a.username || externalAccountId,
             username: a.username,
             profileUrl: a.profileUrl,
             avatarUrl: a.profilePicture ?? undefined,
             scopes: a.scopeAreas ?? [],
-            metadata: { zernioAccountId: a._id, zernioProfileId: profileId, needsReconnection: a.needsReconnection ?? false },
+            metadata: { zernioAccountId: a._id, zernioProfileId: profileId, needsReconnection: a.needsReconnection ?? false, ...(kinds.get(a._id)?.organizationId ? { organizationId: kinds.get(a._id)!.organizationId } : {}) },
           };
         }),
         credentials: { zernioProfileId: profileId },

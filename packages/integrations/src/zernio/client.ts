@@ -107,6 +107,9 @@ export class ZernioClient {
     if (!apiKey) throw new ProviderError("Zernio API key is not configured.", { category: "auth_expired", retryable: false });
   }
 
+  /** The company pages the member behind a LinkedIn account administers. */
+  async linkedinOrganizations(accountId: string): Promise<Array<{ id: string; name?: string; vanityName?: string }>> { return (await this.request<{ organizations?: Array<{ id: string; name?: string; vanityName?: string }> }>("GET", `/v1/accounts/${encodeURIComponent(accountId)}/linkedin-organizations`)).organizations ?? []; }
+
   private async request<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, opts: { query?: Record<string, string | number | boolean | undefined>; json?: unknown; headers?: Record<string, string>; timeoutMs?: number } = {}): Promise<T> {
     const url = new URL(`${this.baseUrl}${path}`);
     for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));

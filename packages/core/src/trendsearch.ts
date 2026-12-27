@@ -17,7 +17,7 @@ export const NETWORKS = ["youtube", "tiktok", "instagram", "linkedin", "reddit"]
 export type Network = (typeof NETWORKS)[number];
 export type Capability = "WORKING" | "REQUIRES CREDENTIALS" | "REQUIRES PLATFORM APPROVAL" | "NOT SUPPORTED" | "NOT IMPLEMENTED";
 export interface Hit { platform: string; url: string; title: string; author: string | null; publishedAt: string | null; seconds: number | null; views: number | null; likes: number | null; comments: number | null; externalId: string | null; source: string; canWatch: boolean }
-export interface NetworkAnswer { platform: Network; state: Capability; why: string | null; hits: Hit[]; words: Array<{ word: string; note: string | null }>; source: string | null; at: string }
+export interface NetworkAnswer { platform: Network; state: Capability; why: string | null; hits: Hit[]; words: Array<{ word: string; note: string | null; kind?: string }>; source: string | null; at: string }
 
 export const searchSchema = z.object({
   brandId: z.string().min(1), query: z.string().trim().min(2).max(120), networks: z.array(z.enum(NETWORKS)).min(1).max(5).default([...NETWORKS]),
@@ -26,6 +26,7 @@ export const searchSchema = z.object({
 });
 const IG_WHY = "Instagram shows a program other people's posts in two ways. Named professional accounts: needs your own Meta app and a Facebook Page linked to your Instagram, without a review. Hashtag search: Meta must also approve the app for \"Instagram Public Content Access\".";
 const LI_WHY = "LinkedIn has no permitted way for a program to search other people's posts. Ask Claude or ChatGPT to look for them on the public web and save the links here, or paste a link yourself.";
+export const COMPANY_PAGE_HOW = "BrightBean's hosted service offers only a personal LinkedIn profile: LinkedIn has not yet approved it for company pages (read on 27 December 2026). A company page is connected through Zernio, whose first two accounts are free: add its key in Settings, then connect LinkedIn in Social connections.";
 const RD_WHY = "Reddit must approve each application, and commercial use needs an agreement with Reddit. Without it only pasted links are possible.";
 
 /** What each network can do today, from what is really configured. */
@@ -43,7 +44,7 @@ export async function capabilityBoard(brandId: string): Promise<Array<{ area: st
     { area: "Trends", what: "Reddit search", state: rd ? "WORKING" : "REQUIRES PLATFORM APPROVAL", why: rd ? null : RD_WHY },
     { area: "Understanding", what: "Watching a public YouTube video", state: gm ? "WORKING" : "REQUIRES CREDENTIALS", why: gm ? null : "Your Gemini API key." },
     { area: "Understanding", what: "Watching a TikTok, Instagram or LinkedIn video by its link", state: "NOT SUPPORTED", why: "These networks do not let a program hand their videos to an AI model, and downloading them is not allowed." },
-    pub("instagram", "Instagram"), pub("tiktok", "TikTok"), pub("youtube", "YouTube"), pub("linkedin", "LinkedIn, your personal profile", "personal"), pub("linkedin", "LinkedIn, your company page", "organization"),
+    pub("instagram", "Instagram"), pub("tiktok", "TikTok"), pub("youtube", "YouTube"), pub("linkedin", "LinkedIn, your personal profile", "personal"), { ...pub("linkedin", "LinkedIn, your company page", "organization"), ...(has("linkedin", "organization") ? {} : { why: COMPANY_PAGE_HOW }) },
   ];
 }
 

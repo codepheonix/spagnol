@@ -221,7 +221,21 @@ export function ConnectionCenter({ cards, workspaces, activeWorkspaceId, metaRea
               </>
             )}
 
-            {card.viaZernio && zernioReady && (
+            {open === "linkedin" && !zernioReady && (
+              <div style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 14 }}>
+                <b>Your company page</b>
+                <p className="small muted" style={{ margin: "6px 0 10px" }}>BrightBean can connect only a personal profile: LinkedIn has not approved it for company pages yet. Zernio can connect a company page, and its first two accounts are free. Add its key once, then come back here.</p>
+                <Link className="btn small" href="/settings#zernio">Add the Zernio key</Link>
+              </div>
+            )}
+            {card.viaZernio && zernioReady && open === "linkedin" && (
+              <div style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 14 }}>
+                <b>Your company page</b>
+                <p className="small muted" style={{ margin: "6px 0 10px" }}>LinkedIn opens its own sign-in. On the next screen choose your company page, not your own name. Your personal profile stays connected as it is. Zernio&apos;s first two accounts are free; a third one is charged by Zernio.</p>
+                <ConnectButton brandId={workspaceId} provider={open} backend="zernio" label="Connect the company page" className="primary" />
+              </div>
+            )}
+            {card.viaZernio && zernioReady && open !== "linkedin" && (
               <div style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 14 }}>
                 <div className="small muted" style={{ marginBottom: 8 }}><b>Optional: connect through Zernio.</b> Zernio is a separate paid service; accounts connected this way are billed by Zernio on your own Zernio plan. Check their pricing before using it.</div>
                 <ConnectButton brandId={workspaceId} provider={open!} backend="zernio" label="Connect through Zernio (paid)" className="small" />

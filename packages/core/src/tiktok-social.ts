@@ -119,7 +119,9 @@ export function fitArgs(tool: ToolInfo, want: { query: string; country: string; 
   }
   return (tool.inputSchema?.required ?? []).every((k) => k in out) ? out : null;
 }
-export interface TikTokFound { videos: Array<{ url: string; title: string; author: string | null; publishedAt: string | null; views: number | null; likes: number | null; comments: number | null; shares: number | null }>; words: Array<{ word: string; note: string | null }> }
+/** What a word or hashtag TikTok gave belongs to. */
+export type WordKind = "subject" | "hashtag" | "everywhere";
+export interface TikTokFound { videos: Array<{ url: string; title: string; author: string | null; publishedAt: string | null; views: number | null; likes: number | null; comments: number | null; shares: number | null }>; words: Array<{ word: string; note: string | null; kind?: WordKind }> }
 /** Finds videos and trending words in TikTok's answer, whatever it is nested in. Only what is there is reported; nothing is filled in. */
 export function readTikTok(data: unknown): TikTokFound {
   const videos: TikTokFound["videos"] = [], words: TikTokFound["words"] = [], num = (...v: unknown[]) => { const x = v.find((y) => y !== undefined && y !== null && y !== "" && Number.isFinite(Number(y))); return x === undefined ? null : Number(x); };
@@ -141,10 +143,10 @@ export function readTikTok(data: unknown): TikTokFound {
  */
 export async function searchTikTok(brandId: string, want: { query: string; country: string; days: number }): Promise<TikTokFound & { asked: string[]; notes: string[] }> {
   const tools = await tiktokTools(brandId), out: TikTokFound = { videos: [], words: [] }, asked: string[] = [], notes: string[] = [];
-  for (const [name, note] of [["discovery_search_recommend_get", "people search this with your subject"], ["account_user_hashtag_suggestion_get", "hashtag suggested for your subject"], ["discovery_search", "trending on all of TikTok, not only your subject"]] as const) {
+  for (const [name, note, kind] of [["discovery_search_recommend_get", "people search this with your subject", "subject"], ["account_user_hashtag_suggestion_get", "hashtag suggested for your subject", "hashtag"], ["discovery_search", "trending on all of TikTok, not only your subject", "everywhere"]] as const) {
     const t = tools.find((x) => x.name === name); if (!t) { notes.push(`TikTok does not offer "${name}" to this account.`); continue; }
     const args = fitArgs(t, want); if (!args) { notes.push(`"${name}" asks for something iGerald does not have: ${(t.inputSchema?.required ?? []).join(", ")}.`); continue; }
-    try { const r = readTikTok(await tiktokCall(brandId, name, args)); asked.push(name); out.videos.push(...r.videos); out.words.push(...r.words.map((w) => ({ word: name === "account_user_hashtag_suggestion_get" ? `#${w.word.replace(/^#/, "")}` : w.word, note: [note, w.note].filter(Boolean).join("; ") }))); } catch (e) { notes.push(`${name}: ${(e as Error).message}`); }
+    try { const r = readTikTok(await tiktokCall(brandId, name, args)); asked.push(name); out.videos.push(...r.videos); out.words.push(...r.words.map((w) => ({ word: name === "account_user_hashtag_suggestion_get" ? `#${w.word.replace(/^#/, "")}` : w.word, note: [note, w.note].filter(Boolean).join("; "), kind }))); } catch (e) { const m = (e as Error).message; notes.push(/scope/i.test(m) ? (kind === "hashtag" ? "Hashtag suggestions: TikTok did not give this sign-in the right to read them. The searches above need no more." : `TikTok did not give this sign-in the right to use "${name}".`) : `${name}: ${m}`); }
   }
   if (!asked.length) throw new AppError(notes.join(" ") || "TikTok gave no answer.", 502, "tiktok_error");
   return { ...out, asked, notes };
@@ -152,4 +154,12 @@ export async function searchTikTok(brandId: string, want: { query: string; count
 /** The owner's own TikTok videos with the figures TikTok gives for them. */
 export async function ownTikTok(brandId: string): Promise<TikTokFound["videos"]> {
   return readTikTok(await tiktokCall(brandId, "account_user_post_list_get", { fields: ["item_id", "share_url", "caption", "create_time", "video_views", "likes", "comments", "shares"], max_count: 20 })).videos;
+}
+/** Tracks popular on TikTok this week that TikTok clears for business use, and the most popular videos that use the first of them. Not tied to a subject. */
+export async function tiktokPopular(brandId: string, country: string): Promise<{ tracks: Array<{ id: string; title: string; artist: string | null }>; videos: TikTokFound["videos"]; usesTrack: string | null }> {
+  const raw = await tiktokCall(brandId, "discovery_cml_list_get", { country_code: country, date_range: "7DAY" }), tracks: Array<{ id: string; title: string; artist: string | null }> = [];
+  const visit = (x: unknown) => { if (Array.isArray(x)) { x.forEach(visit); return; } if (!x || typeof x !== "object") return; const o = x as Record<string, unknown>, id = o.commercial_music_id ?? o.music_id ?? o.song_id, title = o.commercial_music_name ?? o.music_name ?? o.title ?? o.name; if (id && title) tracks.push({ id: String(id), title: String(title).slice(0, 160), artist: o.artist ?? o.author ?? o.artist_name ? String(o.artist ?? o.author ?? o.artist_name).slice(0, 120) : null }); else Object.values(o).forEach(visit); };
+  visit(raw); const first = tracks[0];
+  const videos = first ? readTikTok(await tiktokCall(brandId, "discovery_cml_post_list_get", { commercial_music_id: first.id, country_code: country }).catch(() => null)).videos : [];
+  return { tracks: tracks.slice(0, 20), videos: videos.slice(0, 20), usesTrack: first?.title ?? null };
 }

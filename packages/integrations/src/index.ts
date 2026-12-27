@@ -1,7 +1,7 @@
 export * from "./contract";
 export * from "./registry";
 export { ZernioClient, ZERNIO_BASE_URL } from "./zernio/client";
-export { ZERNIO_PLATFORM_MAP } from "./zernio/adapter";
+export { ZERNIO_PLATFORM_MAP, linkedinKind, type LinkedInKind } from "./zernio/adapter";
 export {
   BrightBeanMcp,
   BRIGHTBEAN_APP_URL,

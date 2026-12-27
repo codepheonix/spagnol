@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FORMS, PUBLISH_MODES, ALWAYS_HUMAN, autopilotOf, clockNow, comparisonBoard, continuousOf, discoveryHistory, editorialBoard, getSetting, knowledgeBoard, lastRehearsal, performanceRows, policyBoard, providerBoard } from "@sm/core";
+import { FORMS, PUBLISH_MODES, ALWAYS_HUMAN, automationStatus, autopilotOf, clockNow, comparisonBoard, continuousOf, discoveryHistory, editorialBoard, getSetting, knowledgeBoard, lastRehearsal, performanceRows, policyBoard, providerBoard } from "@sm/core";
 import { requireBrand, requireUser } from "@/lib/auth";
 import { AddExperiments, ContinuousSettings, MissionForm, PolicyForm, ProduceBrief, ProviderKey, Rehearse, RunDay, RunProvider, TestClock } from "@/components/Continuous";
 
@@ -14,8 +14,8 @@ const ACTION: Record<string, [string, string]> = { schedule: ["Would be schedule
 export default async function ContinuousPage() {
   const user = await requireUser(), brand = await requireBrand(user), c = continuousOf(brand), a = autopilotOf(brand), clock = await clockNow();
   const zone = c.calendar.zone, when = (d: Date | string | null) => (d ? new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(d)) : "—");
-  const [providers, history, board, subjects, policies, env, rehearsal, reviews, comparisons] = await Promise.all([providerBoard(brand.id), discoveryHistory(brand.id, 40), editorialBoard(brand.id, clock.now), knowledgeBoard(brand.id), policyBoard(user.id, brand.id), getSetting<string>("env.name"),
-    lastRehearsal(brand.id), performanceRows(brand.id), comparisonBoard(brand.id)]);
+  const [providers, history, board, subjects, policies, env, rehearsal, reviews, comparisons, auto] = await Promise.all([providerBoard(brand.id), discoveryHistory(brand.id, 40), editorialBoard(brand.id, clock.now), knowledgeBoard(brand.id), policyBoard(user.id, brand.id), getSetting<string>("env.name"),
+    lastRehearsal(brand.id), performanceRows(brand.id), comparisonBoard(brand.id), automationStatus(brand.id)]);
   const testInstall = Boolean(env) && env !== "production", days = board.runs.filter((r) => r.kind === "daily"), weeks = board.runs.filter((r) => r.kind === "weekly"), withFacts = subjects.filter((s) => s.facts.length);
   const byDay = new Map<string, typeof board.entries>(); for (const e of board.entries) { const k = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(e.at); byDay.set(k, [...(byDay.get(k) ?? []), e]); }
   const reh = rehearsal?.report as { rows?: Array<Record<string, string | null>> } | undefined, b = board.buffers;
@@ -28,6 +28,20 @@ export default async function ContinuousPage() {
       <section className="card" style={{ marginTop: 16 }}>
         <h2 style={{ marginTop: 0 }}>The mission <span className={`badge ${c.on ? "ok" : ""}`}>{c.on ? "Running" : "Off"}</span>{a.paused && <span className="badge err">Everything is stopped</span>}</h2>
         <MissionForm brandId={brand.id} mission={c.mission} on={c.on} />
+      </section>
+
+      <section className="card" id="automation" style={{ marginTop: 16 }}>
+        <h2 style={{ marginTop: 0 }}>What runs without you</h2>
+        <div className="table-wrap"><table><tbody>
+          <tr><th scope="row">Scheduler</th><td><span className={`badge ${auto.scheduler.running ? "ok" : "err"}`}>{auto.scheduler.running ? "Running" : "Not answering"}</span> on {auto.scheduler.where}{auto.scheduler.secondsSinceLastBeat !== null && `, last sign ${auto.scheduler.secondsSinceLastBeat} seconds ago`}</td></tr>
+          <tr><th scope="row">Next search for trends</th><td>{auto.discovery.next ? <>{when(auto.discovery.next)}, or within the hour after it. {auto.discovery.cycles.map((x) => `${x.cycle}: ${x.sources.map((s) => providers.find((p) => p.id === s)?.label ?? s).join(", ")}`).join(" · ")}</> : "None planned: the channel is off."}</td></tr>
+          <tr><th scope="row">Last search</th><td>{auto.discovery.last ? `${providers.find((p) => p.id === auto.discovery.last!.source)?.label ?? auto.discovery.last.source}, ${when(auto.discovery.last.at)}: ${auto.discovery.last.found} found` : "None yet"}</td></tr>
+          <tr><th scope="row">Writes on its own</th><td>{auto.generation.onItsOwn.writer ? <>{auto.generation.onItsOwn.writer.model} ({auto.generation.onItsOwn.writer.provider}){auto.generation.onItsOwn.writer.costsNothing ? ", without cost" : ""}. </> : "No model that your rules allow. "}{auto.generation.onItsOwn.on ? `Starts up to ${auto.generation.onItsOwn.piecesStartedPerDay} pieces a day.` : "Starting pieces on its own is switched off."}</td></tr>
+          <tr><th scope="row">Needs an open chat</th><td>Writing by Claude or ChatGPT. The videos are made by the server either way.</td></tr>
+          <tr><th scope="row">Watches videos</th><td>{auto.generation.watchingVideos.model ? `${auto.generation.watchingVideos.model}; ${auto.generation.watchingVideos.watchedLastDay} in the last 24 hours` : "Needs your Gemini key (Settings)"}</td></tr>
+          <tr><th scope="row">Spending</th><td>Limit ${auto.spending.limitMonthUsd.toFixed(2)} a month; ${auto.spending.spentMonthUsd.toFixed(2)} spent. Paid models as a fallback: {auto.spending.paidFallback ? "allowed" : "off"}.</td></tr>
+          <tr><th scope="row">Publishing</th><td>{auto.publishing.onHold ? "On hold: nothing goes out." : "Allowed, after your approval."}</td></tr>
+        </tbody></table></div>
       </section>
 
       <section className="grid" style={{ marginTop: 16 }} aria-label="How far ahead the channel is ready">

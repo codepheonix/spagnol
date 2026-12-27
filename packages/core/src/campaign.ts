@@ -224,6 +224,7 @@ export type Destination = "personal" | "company";
 /** LinkedIn has two destinations, and a piece belongs to one of them. Company content never goes out through the personal profile, nor the other way round. */
 export function destinationRefused(item: { brief: unknown }, account: { provider: string; accountType: string | null; displayName?: string | null }): string | null {
   const d = (item.brief as { destination?: Destination } | null)?.destination; if (account.provider !== "linkedin" || !d) return null;
+  if (account.accountType === "unknown") return `iGerald cannot tell whether ${account.displayName ?? "this LinkedIn account"} is a company page or a person, so nothing is sent there. Disconnect it and connect it again.`;
   const page = account.accountType === "organization";
   return d === "company" && !page ? `This piece was written for your company page, and ${account.displayName ?? "this account"} is a personal profile.` : d === "personal" && page ? `This piece was written for your personal profile, and ${account.displayName ?? "this account"} is a company page.` : null;
 }

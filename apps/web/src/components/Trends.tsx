@@ -6,7 +6,7 @@ import { api } from "./api";
 import { ReferenceCard, type RefCard } from "./Flow";
 
 interface Hit { platform: string; url: string; title: string; author: string | null; publishedAt: string | null; seconds: number | null; views: number | null; likes: number | null; comments: number | null; externalId: string | null; source: string; canWatch: boolean }
-interface Answer { platform: string; state: string; why: string | null; hits: Hit[]; words: Array<{ word: string; note: string | null }>; source: string | null; at: string }
+interface Answer { platform: string; state: string; why: string | null; hits: Hit[]; words: Array<{ word: string; note: string | null; kind?: string }>; source: string | null; at: string }
 const NETS = [["youtube", "YouTube"], ["tiktok", "TikTok"], ["instagram", "Instagram"], ["linkedin", "LinkedIn"], ["reddit", "Reddit"]] as const;
 const STATE: Record<string, string> = { WORKING: "Working", "REQUIRES CREDENTIALS": "Needs a sign-in or key", "REQUIRES PLATFORM APPROVAL": "Needs the network's approval", "NOT SUPPORTED": "Not possible for an app", "NOT IMPLEMENTED": "Not built yet" };
 const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 14 } as const;
@@ -47,7 +47,7 @@ export function Trends({ brandId, saved, youtube, tiktok, first }: { brandId: st
         : show.map((a) => <div key={a.platform} style={{ marginTop: 18 }}>
           <h2 style={{ marginBottom: 4 }}>{label(a.platform)}</h2>
           <p className="small" style={{ marginTop: 0 }}><span className={`badge ${a.state === "WORKING" ? "ok" : "warn"}`}>{STATE[a.state] ?? a.state}</span> {a.why ?? `${a.hits.length} results from ${a.source}, read ${new Date(a.at).toLocaleString()}.`}</p>
-          {a.words.length > 0 && <div style={{ marginBottom: 12 }}><p className="small muted" style={{ margin: "0 0 6px" }}>What people search for on TikTok, and hashtags that fit. Press one to look for it on every network.</p><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>{a.words.map((w) => <button key={w.word} type="button" title={w.note ?? undefined} onClick={() => { setQ(w.word); setTab("all"); }}>{w.word}</button>)}</div></div>}
+          {([["subject", "What people search for on this subject. Press one to look for it on every network."], ["hashtag", "Hashtags TikTok suggests for this subject."], ["everywhere", "Trending on all of TikTok now, not only this subject."]] as const).map(([kind, text]) => ({ kind, text, list: a.words.filter((w) => (w.kind ?? "subject") === kind) })).filter((g) => g.list.length).map((g) => <div key={g.kind} style={{ marginBottom: 12 }}><p className="small muted" style={{ margin: "0 0 6px" }}>{g.text}</p><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>{g.list.map((w) => <button key={w.word} type="button" title={w.note ?? undefined} onClick={() => { setQ(w.word); setTab("all"); }}>{w.word}</button>)}</div></div>)}
           {a.hits.length > 0 && <div style={grid}>{a.hits.map((v) => <ReferenceCard key={v.url} brandId={brandId} r={{ id: null, ...v, canWatch: v.canWatch }} />)}</div>}
         </div>)}
       {!got && tab !== "saved" && <p className="muted" style={{ marginBottom: 0 }}>Write a subject and press Search. Nothing is generated until you choose a result.</p>}

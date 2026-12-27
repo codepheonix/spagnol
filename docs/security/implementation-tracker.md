@@ -246,3 +246,5 @@ security architecture diagrams.
 - To know: on Gemini's free tier Google may use the texts sent to it. The settings screen says so.
 - An assistant's sources: the app opens the public page itself (address guard, size cap, no private network) and looks for the figures. The page's text is only searched for numbers; it is not stored or shown.
 - The password confirmation is now a window over the page; the request is sent again by itself and what was typed never leaves the page.
+- Update 018: preview links (`/api/preview/<file>.<end>.<signature>`) play one finished file for an hour without a session; HMAC with a key derived from AUTH_SECRET, constant-time comparison, no-store, noindex; wrong, ended and archived-workspace links are refused (`update018.test.ts`).
+- A LinkedIn account whose kind (page or person) cannot be checked is stored as "unknown" and receives nothing.

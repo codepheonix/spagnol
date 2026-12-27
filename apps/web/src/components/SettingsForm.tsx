@@ -17,7 +17,8 @@ export function SettingsForm({ current }: { current: { zernioApiKey: boolean; ze
   return (
     <div>
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Zernio gateway (optional)</h3>
+        <h3 id="zernio" style={{ marginTop: 0 }}>Zernio (for your LinkedIn company page)</h3>
+        <p className="small muted">Free for the first two accounts, no card needed at the start (read on 27 December 2026). <a href="https://zernio.com/signup" target="_blank" rel="noreferrer noopener">Open a free Zernio account</a>, create an API key there and paste it here.</p>
         <p className="small muted">The key is verified with one API call, then stored encrypted (AES-256-GCM). It never appears in the browser again. Status: {current.zernioApiKey ? <span className="badge ok">configured</span> : <span className="badge">not set</span>}</p>
         <label>API key</label><input type="password" value={f.zernioApiKey} onChange={(e) => setF({ ...f, zernioApiKey: e.target.value })} autoComplete="off" placeholder={current.zernioApiKey ? "•••••• (leave empty to keep)" : "zk_…"} />
         <label>Webhook secret (set the same value in Zernio → Webhooks) {current.zernioWebhookSecret && <span className="badge ok">configured</span>}</label><input type="password" value={f.zernioWebhookSecret} onChange={(e) => setF({ ...f, zernioWebhookSecret: e.target.value })} autoComplete="off" />

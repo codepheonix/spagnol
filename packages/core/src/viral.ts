@@ -97,6 +97,12 @@ export const addReferenceSchema = z.object({
 }).refine((x) => x.url || x.mediaId, { message: "Paste a link or add a file." })
   .refine((x) => !x.mediaId || x.rights !== "reference_only", { message: "Confirm that the file is yours or licensed to you." });
 
+/** LinkedIn gives a program nothing about a post, but its address holds the author's name in the network and the post's first words. Shown as taken from the address. */
+export function linkedinWords(url: string): { title: string; author: string } | null {
+  const m = /linkedin\.com\/posts\/([^/_]+)_(.+?)-(?:activity|share|ugcPost)-\d+/.exec(url); if (!m) return null;
+  let words = m[2]!; try { words = decodeURIComponent(words); } catch { /* kept as it is */ }
+  return { title: `${words.replace(/-/g, " ").trim().slice(0, 200)} … (from the address)`, author: m[1]!.slice(0, 100) };
+}
 export async function addReference(userId: string, input: z.infer<typeof addReferenceSchema> & { /** Who gave the figures, when it was not the owner. Set by the server only. */ figuresFrom?: string }): Promise<VideoReference> {
   const b = await brandOf(userId, input.brandId);
   if (input.mediaId) {
@@ -106,11 +112,12 @@ export async function addReference(userId: string, input: z.infer<typeof addRefe
   const link = input.url ? parseVideoUrl(input.url) : null;
   const d = link && !input.title ? await embedDetails(link.platform, link.url) : {};
   const own = input.metrics && Object.values(input.metrics).some((x) => x !== undefined) ? { metrics: J(input.metrics), metricsSource: input.figuresFrom ?? "entered by you", metricsAt: new Date() } : {};
-  const data = { title: input.title || d.title || "", author: input.author ?? d.author ?? null, rights: input.rights, mediaId: input.mediaId ?? null, ...own };
+  const named = link && !input.title && !d.title ? linkedinWords(link.url) : null;
+  const data = { title: input.title || d.title || named?.title || "", author: input.author ?? d.author ?? named?.author ?? null, rights: input.rights, mediaId: input.mediaId ?? null, ...own };
   const old = link ? await prisma.videoReference.findUnique({ where: { brandId_url: { brandId: b.id, url: link.url } } }) : null;
   // The same link again adds what is new and keeps the analysis already made.
   const r = old
-    ? await prisma.videoReference.update({ where: { id: old.id }, data: { ...own, ...(data.title ? { title: data.title } : {}), ...(input.mediaId ? { mediaId: input.mediaId, rights: input.rights } : {}) } })
+    ? await prisma.videoReference.update({ where: { id: old.id }, data: { ...own, ...(data.title && (input.title || d.title || !old.title) ? { title: data.title } : {}), ...(data.author && !old.author ? { author: data.author } : {}), ...(input.mediaId ? { mediaId: input.mediaId, rights: input.rights } : {}) } })
     : await prisma.videoReference.create({ data: { brandId: b.id, createdById: userId, platform: link?.platform ?? "upload", url: link?.url ?? null, externalId: link?.externalId ?? null, ...data } });
   await audit({ actorUserId: userId, brandId: b.id, action: "viral.reference_added", targetType: "video_reference", targetId: r.id, details: { platform: r.platform, rights: r.rights } });
   return r;
