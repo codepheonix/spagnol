@@ -32,6 +32,9 @@ describe("Update 017: rules", () => {
   it("reads figures the way they are written and finds them on a page", async () => {
     expect([sc.figure("64,000"), sc.figure("64.000"), sc.figure("4,096"), sc.figure("0,5"), sc.figure("0.5")]).toEqual(["64000", "64000", "4096", "0.5", "0.5"]);
     expect(sc.drawnFigures({ scenes: [{ data: { rows: [{ value: 64000 }, { value: 4096 }] } }, { data: { title: "x" } }] })).toEqual(["64000", "4096"]);
+    const ac = await import("./access");
+    expect([...sc.figuresIn("takes 4k–8k tokens, 1.5k more, 5 km, 64,000")]).toEqual(expect.arrayContaining(["4000", "8000", "1500", "64000"])); expect(sc.figuresIn("5 km").has("5000")).toBe(false);
+    expect(ac.listFromText('[{"title":"a"}]')).toEqual([{ title: "a" }]); expect(ac.listFromText("nonsense")).toBe("nonsense");
     const piece = { mode: "published", hook: { say: "Why?" }, scenes: [{ beat: "tech_bars", say: "s", data: { title: "t", unit: "tokens", rows: [{ label: "a", value: 64000 }, { label: "b", value: 9999 }], source: "Hermes Agent documentation", evidence: "published" } }], close: { heading: "h", say: "s", limit: "l" }, outro: "o", next: "", caption: "c", title: "t", hashtags: [] } as never;
     const by = (found?: string[]) => Object.fromEntries(tech.technicalChecks(piece, { measured: "", sources: [{ title: "Hermes Agent documentation", url: "https://hermesagent.com/docs", ...(found ? { found } : {}) }] }).map((k) => [k.name, k.ok]));
     expect(by(["64000"])["Figures found at the source"]).toBe(false); expect(by(["64000", "9999"])["Figures found at the source"]).toBe(true); expect(by()["Figures found at the source"]).toBeUndefined();
