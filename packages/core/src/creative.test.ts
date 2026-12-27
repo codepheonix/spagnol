@@ -165,7 +165,7 @@ describe.skipIf(!dbOk)("workers, analysis and rehearsal", () => {
       const calls: string[] = [];
       vi.stubGlobal("fetch", vi.fn(async (u: string | URL, o?: RequestInit) => {
         calls.push(String(u)); expect(String(u)).not.toContain("test-key"); expect((o?.headers as Record<string, string>)["x-goog-api-key"]).toBe("test-key");
-        const item = (id: string, stats: object) => ({ id, snippet: { title: `T ${id}`, channelTitle: "C", publishedAt: "2026-12-18T10:00:00Z" }, contentDetails: { duration: "PT1M5S" }, statistics: stats });
+        const item = (id: string, stats: object) => ({ id, snippet: { title: `About rifare sito`, channelTitle: "C", publishedAt: "2026-12-18T10:00:00Z" }, contentDetails: { duration: "PT1M5S" }, statistics: stats });
         const body = String(u).includes("/search?") ? { items: [{ id: { videoId: "bbbbbb" } }, { id: { videoId: "aaaaaa" } }] } : { items: [item("aaaaaa", { viewCount: "10" }), item("bbbbbb", { viewCount: "99", likeCount: "3" })] };
         return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
       }));

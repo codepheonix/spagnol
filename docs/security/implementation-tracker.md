@@ -244,3 +244,5 @@ security architecture diagrams.
 - Text from videos, posts and TikTok answers is data: it is stored, shown as text and given to writers inside data marks.
 - Every new query starts from owner and workspace (tested with a second owner). No migration and no new table.
 - To know: on Gemini's free tier Google may use the texts sent to it. The settings screen says so.
+- An assistant's sources: the app opens the public page itself (address guard, size cap, no private network) and looks for the figures. The page's text is only searched for numbers; it is not stored or shown.
+- The password confirmation is now a window over the page; the request is sent again by itself and what was typed never leaves the page.

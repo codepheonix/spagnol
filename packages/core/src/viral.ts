@@ -154,6 +154,11 @@ export interface FoundVideo { externalId: string; url: string; title: string; au
 
 const isoSeconds = (d?: string) => { const m = d?.match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/); return m ? +(m[1] ?? 0) * 86400 + +(m[2] ?? 0) * 3600 + +(m[3] ?? 0) * 60 + +(m[4] ?? 0) : null; };
 
+/** Ordered by views, YouTube also returns popular videos that have nothing to do with the subject. A video stays when its title, description, tags or channel name a word of the search. */
+export function aboutSubject(query: string, v: { title: string; channelTitle: string; description?: string; tags?: string[] }): boolean {
+  const flat = (s: string) => s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, ""), all = flat([v.title, v.channelTitle, v.description ?? "", ...(v.tags ?? [])].join(" ")), ws = flat(query).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
+  return !ws.length || ws.filter((w) => all.includes(w.length > 4 ? w.replace(/(s|es)$/, "") : w)).length >= Math.ceil(ws.length / 2);
+}
 /** One search (100 quota units of the free daily 10,000) plus one details call. Kept in YouTube's order. */
 export async function discoverYoutube(userId: string, input: z.infer<typeof discoverSchema>): Promise<{ videos: FoundVideo[]; source: string; at: string }> {
   await brandOf(userId, input.brandId);
@@ -167,10 +172,10 @@ export async function discoverYoutube(userId: string, input: z.infer<typeof disc
   if (s.status !== 200) throw fail(s.status, s.data);
   const ids = (s.data.items ?? []).map((i) => i.id.videoId).filter((x): x is string => Boolean(x));
   if (!ids.length) return { videos: [], source: "YouTube Data API", at: new Date().toISOString() };
-  const v = await http<{ items?: Array<{ id: string; snippet: { title: string; channelTitle: string; publishedAt: string }; contentDetails?: { duration?: string }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }> } & E>(`${YT}/videos?part=snippet,contentDetails,statistics&id=${ids.join(",")}`, { headers, timeoutMs: 20_000 });
+  const v = await http<{ items?: Array<{ id: string; snippet: { title: string; channelTitle: string; publishedAt: string; description?: string; tags?: string[] }; contentDetails?: { duration?: string }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }> } & E>(`${YT}/videos?part=snippet,contentDetails,statistics&id=${ids.join(",")}`, { headers, timeoutMs: 20_000 });
   if (v.status !== 200) throw fail(v.status, v.data);
   const by = new Map((v.data.items ?? []).map((i) => [i.id, i])), n = (x?: string) => (x === undefined ? null : Number(x));
-  const videos = ids.map((id) => by.get(id)).filter((i) => i !== undefined).map((i) => ({ externalId: i.id, url: `https://www.youtube.com/watch?v=${i.id}`, title: i.snippet.title, author: i.snippet.channelTitle, publishedAt: i.snippet.publishedAt, seconds: isoSeconds(i.contentDetails?.duration), views: n(i.statistics?.viewCount), likes: n(i.statistics?.likeCount), comments: n(i.statistics?.commentCount) }));
+  const videos = ids.map((id) => by.get(id)).filter((i) => i !== undefined).filter((i) => aboutSubject(input.query, i.snippet)).map((i) => ({ externalId: i.id, url: `https://www.youtube.com/watch?v=${i.id}`, title: i.snippet.title, author: i.snippet.channelTitle, publishedAt: i.snippet.publishedAt, seconds: isoSeconds(i.contentDetails?.duration), views: n(i.statistics?.viewCount), likes: n(i.statistics?.likeCount), comments: n(i.statistics?.commentCount) }));
   return { videos: input.minViews ? videos.filter((x) => x.views !== null && x.views >= input.minViews!) : videos, source: "YouTube Data API", at: new Date().toISOString() };
 }
 

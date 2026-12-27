@@ -49,6 +49,7 @@ export * from "./campaign";
 export * from "./leads";
 export * from "./gemini";
 export * from "./watch";
+export * from "./source-check";
 export * from "./trendsearch";
 export * from "./tiktok-social";
 export * from "./access";

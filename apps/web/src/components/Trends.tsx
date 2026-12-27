@@ -47,7 +47,7 @@ export function Trends({ brandId, saved, youtube, tiktok, first }: { brandId: st
         : show.map((a) => <div key={a.platform} style={{ marginTop: 18 }}>
           <h2 style={{ marginBottom: 4 }}>{label(a.platform)}</h2>
           <p className="small" style={{ marginTop: 0 }}><span className={`badge ${a.state === "WORKING" ? "ok" : "warn"}`}>{STATE[a.state] ?? a.state}</span> {a.why ?? `${a.hits.length} results from ${a.source}, read ${new Date(a.at).toLocaleString()}.`}</p>
-          {a.words.length > 0 && <div style={{ marginBottom: 12 }}><p className="small muted" style={{ margin: "0 0 6px" }}>What people search on TikTok now. Press one to look for it on every network.</p><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>{a.words.map((w) => <button key={w.word} type="button" title={w.note ?? undefined} onClick={() => { setQ(w.word); setTab("all"); }}>{w.word}</button>)}</div></div>}
+          {a.words.length > 0 && <div style={{ marginBottom: 12 }}><p className="small muted" style={{ margin: "0 0 6px" }}>What people search for on TikTok, and hashtags that fit. Press one to look for it on every network.</p><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>{a.words.map((w) => <button key={w.word} type="button" title={w.note ?? undefined} onClick={() => { setQ(w.word); setTab("all"); }}>{w.word}</button>)}</div></div>}
           {a.hits.length > 0 && <div style={grid}>{a.hits.map((v) => <ReferenceCard key={v.url} brandId={brandId} r={{ id: null, ...v, canWatch: v.canWatch }} />)}</div>}
         </div>)}
       {!got && tab !== "saved" && <p className="muted" style={{ marginBottom: 0 }}>Write a subject and press Search. Nothing is generated until you choose a result.</p>}

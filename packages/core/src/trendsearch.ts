@@ -34,7 +34,8 @@ export async function capabilityBoard(brandId: string): Promise<Array<{ area: st
   const has = (p: string, t?: string) => accounts.some((a) => a.provider === p && (!t || (a.accountType ?? "personal") === t)), pub = (p: string, name: string, t?: string) => ({ area: "Publishing", what: name, state: (has(p, t) ? "WORKING" : "REQUIRES CREDENTIALS") as Capability, why: has(p, t) ? null : "Connect this account in Social connections." });
   return [
     { area: "Trends", what: "YouTube search", state: yt ? "WORKING" : "REQUIRES CREDENTIALS", why: yt ? null : "A free YouTube Data API key." },
-    { area: "Trends", what: "TikTok trends", state: tt ? "WORKING" : "REQUIRES CREDENTIALS", why: tt ? "TikTok decides which of its trend tools this account gets." : "Sign in with TikTok once." },
+    { area: "Trends", what: "TikTok trends", state: tt ? "WORKING" : "REQUIRES CREDENTIALS", why: tt ? "What people search for and which hashtags fit your subject, and your own videos' figures." : "Sign in with TikTok once." },
+    { area: "Trends", what: "TikTok: other people's videos by subject", state: "NOT SUPPORTED", why: "TikTok offers this only for popular music tracks, and to approved academic researchers. Your assistant can find such videos on the public web and hand in the links." },
     { area: "Trends", what: "Instagram: named creators", state: igw ? "WORKING" : "REQUIRES CREDENTIALS", why: igw ? null : IG_WHY },
     { area: "Trends", what: "Instagram: hashtag search", state: ig ? "WORKING" : "REQUIRES PLATFORM APPROVAL", why: ig ? null : IG_WHY },
     { area: "Trends", what: "LinkedIn search by the app itself", state: "NOT SUPPORTED", why: LI_WHY },
@@ -59,7 +60,7 @@ async function one(userId: string, i: z.infer<typeof searchSchema>, platform: Ne
   if (platform === "tiktok") {
     if (!(await tiktokConnected(i.brandId))) return none("REQUIRES CREDENTIALS", "Sign in with TikTok once. No approval is needed.");
     const r = await searchTikTok(i.brandId, { query: i.query, country: i.region, days: days ?? 30 });
-    return { platform, state: "WORKING", why: r.notes.join(" ") || (r.videos.length ? null : "TikTok answered with trending searches, not with videos. Open one on TikTok and paste the link of a video you like."), source: "TikTok Social MCP", at, words: r.words, hits: r.videos.map((v) => ({ platform, ...v, seconds: null, externalId: v.url.match(/(\d{8,})/)?.[1] ?? null, source: "TikTok Social MCP", canWatch: false })) };
+    return { platform, state: "WORKING", why: r.notes.join(" ") || (r.videos.length ? null : "TikTok tells a program what people search for and which hashtags fit, not which videos other people made. Press a word to look for it everywhere, or paste the link of a TikTok video you like."), source: "TikTok Social MCP", at, words: r.words, hits: r.videos.map((v) => ({ platform, ...v, seconds: null, externalId: v.url.match(/(\d{8,})/)?.[1] ?? null, source: "TikTok Social MCP", canWatch: false })) };
   }
   if (platform === "instagram") {
     const raw = await getSecretSetting("instagram.discovery"); if (!raw) return { ...none("REQUIRES PLATFORM APPROVAL", IG_WHY), hits: await saved() };

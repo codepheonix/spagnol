@@ -128,21 +128,28 @@ export function readTikTok(data: unknown): TikTokFound {
     if (!x || typeof x !== "object") return;
     const o = x as Record<string, unknown>, url = [o.share_url, o.video_url, o.item_url, o.url, o.embed_url].map(String).find((u) => /^https:\/\/([\w-]+\.)*tiktok\.com\/.*\d{8,}/.test(u));
     if (url) { const at = o.create_time ?? o.publish_time ?? o.created_at; videos.push({ url, title: String(o.caption ?? o.title ?? o.video_description ?? o.description ?? "").slice(0, 300), author: o.author_name ?? o.username ?? o.creator ? String(o.author_name ?? o.username ?? o.creator) : null, publishedAt: at ? new Date(/^\d+$/.test(String(at)) ? Number(at) * (String(at).length > 11 ? 1 : 1000) : String(at)).toISOString() : null, views: num(o.video_views, o.view_count, o.views, o.vv), likes: num(o.likes, o.like_count), comments: num(o.comments, o.comment_count), shares: num(o.shares, o.share_count) }); return; }
-    const w = o.keyword ?? o.search_word ?? o.search_term ?? o.hashtag_name ?? o.word;
-    if (typeof w === "string" && w) { const rank = num(o.rank, o.rank_position), vol = num(o.search_volume, o.views, o.video_views); words.push({ word: w, note: [rank !== null ? `rank ${rank}` : "", vol !== null ? `${vol} (TikTok's figure)` : ""].filter(Boolean).join(", ") || null }); }
+    const w = o.keyword ?? o.search_keyword ?? o.search_word ?? o.search_term ?? o.hashtag_name ?? o.word ?? (/hashtag|suggest/i.test(key) ? o.name : undefined);
+    if (typeof w === "string" && w) { const rank = num(o.rank, o.rank_position), vol = num(o.search_volume, o.view_count, o.views, o.video_views); words.push({ word: w, note: [rank !== null ? `rank ${rank}` : "", vol !== null ? `${vol} (TikTok's figure)` : ""].filter(Boolean).join(", ") || null }); }
     for (const [k, v] of Object.entries(o)) if (v && typeof v === "object") visit(v, k);
   };
   visit(data);
   return { videos: [...new Map(videos.map((v) => [v.url, v])).values()].slice(0, 40), words: [...new Map(words.map((w) => [w.word.toLowerCase(), w])).values()].slice(0, 40) };
 }
-/** Trends for a subject, from every reading tool TikTok offers this account. */
+/**
+ * Trends for a subject. Seen on 27 December 2026 in the tools TikTok offers a normal account: recommended searches and hashtags for a
+ * subject, the twenty searches trending on all of TikTok, and the owner's own figures. There is no search for other people's videos by subject.
+ */
 export async function searchTikTok(brandId: string, want: { query: string; country: string; days: number }): Promise<TikTokFound & { asked: string[]; notes: string[] }> {
   const tools = await tiktokTools(brandId), out: TikTokFound = { videos: [], words: [] }, asked: string[] = [], notes: string[] = [];
-  for (const name of ["discovery_search", "discovery_search_recommend_get"] as const) {
+  for (const [name, note] of [["discovery_search_recommend_get", "people search this with your subject"], ["account_user_hashtag_suggestion_get", "hashtag suggested for your subject"], ["discovery_search", "trending on all of TikTok, not only your subject"]] as const) {
     const t = tools.find((x) => x.name === name); if (!t) { notes.push(`TikTok does not offer "${name}" to this account.`); continue; }
     const args = fitArgs(t, want); if (!args) { notes.push(`"${name}" asks for something iGerald does not have: ${(t.inputSchema?.required ?? []).join(", ")}.`); continue; }
-    try { const r = readTikTok(await tiktokCall(brandId, name, args)); asked.push(name); out.videos.push(...r.videos); out.words.push(...r.words); } catch (e) { notes.push(`${name}: ${(e as Error).message}`); }
+    try { const r = readTikTok(await tiktokCall(brandId, name, args)); asked.push(name); out.videos.push(...r.videos); out.words.push(...r.words.map((w) => ({ word: name === "account_user_hashtag_suggestion_get" ? `#${w.word.replace(/^#/, "")}` : w.word, note: [note, w.note].filter(Boolean).join("; ") }))); } catch (e) { notes.push(`${name}: ${(e as Error).message}`); }
   }
   if (!asked.length) throw new AppError(notes.join(" ") || "TikTok gave no answer.", 502, "tiktok_error");
   return { ...out, asked, notes };
+}
+/** The owner's own TikTok videos with the figures TikTok gives for them. */
+export async function ownTikTok(brandId: string): Promise<TikTokFound["videos"]> {
+  return readTikTok(await tiktokCall(brandId, "account_user_post_list_get", { fields: ["item_id", "share_url", "caption", "create_time", "video_views", "likes", "comments", "shares"], max_count: 20 })).videos;
 }

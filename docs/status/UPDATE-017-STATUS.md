@@ -2,9 +2,9 @@
 
 | Capability | State | Note |
 |---|---|---|
-| YouTube search | REQUIRES CREDENTIALS | Google key made and limited to this API and the server's address; the owner pastes it once |
+| YouTube search | WORKING | 27 Dec 15:31 UTC: nine searches on production, 20 real videos each |
 | Watching a YouTube video (Gemini) | REQUIRES CREDENTIALS | Built and tested with a stand-in; the owner's key is needed |
-| TikTok trends | REQUIRES CREDENTIALS | Built; TikTok registered the app; the owner signs in once. The shape of its answers is not known before that |
+| TikTok trends | connected 27 Dec 15:32 UTC | Recommended searches, suggested hashtags, trending searches, own video figures. Other people's videos by subject: NOT SUPPORTED by TikTok |
 | Instagram, named creators | REQUIRES CREDENTIALS | Own Meta app and a Facebook Page linked to the Instagram account |
 | Instagram, hashtag search | REQUIRES PLATFORM APPROVAL | Meta: Instagram Public Content Access |
 | LinkedIn search by the app | NOT SUPPORTED | No permitted interface. Assistants search the public web and hand links in |

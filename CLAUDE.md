@@ -64,13 +64,13 @@ It uses each platform's official API. Not a clone of any other product's UI or s
 ## The manual workflow (Update 013)
 - Four screens: `/discover`, `/create`, `/edit` (list) with `/autopilot/[id]` (one generation), `/publish`. Services in `packages/core/src/manual.ts`; components in `apps/web/src/components/Flow.tsx`. They are a thin layer over references (`viral.ts`), the campaign engine and posts: do not build a second engine beside them.
 - The owner's choices (pieces, languages, format) go to `startCampaign` as a preset line-up; no model reads or changes them. `config.manual` marks such a campaign: a recording may be shown again and closeness to the owner's own earlier piece is a note.
-- A reference is "footage analysed" only for a file the owner may use, once analysed (`referenceBasis`). A link is always "metadata only": never write that a linked video was watched.
+- A reference is "footage analysed" only for a file the owner may use, "watched" only when Gemini watched the public YouTube video (Update 017), and otherwise "metadata only" (`referenceBasis`). Never write that a video was watched when it was not.
 - Nothing is generated before the owner presses Use this video and Generate. A rehearsal creates and sends nothing.
 - Changing a piece always keeps the present version (`replaceAnswer`, `rewriteItem`); restore never deletes.
 
 ## Outside assistants as writers (Update 017)
 - `assistant-writer.ts` hands the engine's own questions (`AssistantTask`) to an assistant and takes its answers; `config.writer` marks such a run. The app never calls Claude or ChatGPT with a person's subscription: that is against their terms. The assistant comes to us (`/api/mcp`) or the owner copies and pastes.
-- An assistant's text passes the same checks as any writer's. Do not add a shortcut.
+- An assistant's text passes the same checks as any writer's. Do not add a shortcut. Its sources are opened by the app and every published figure must be found there (`source-check.ts`).
 - `assistant-connect.ts` is the sign-in for assistants. Only the callback addresses in `assistantOf` may receive a code: add one only from the vendor's own documentation. A connection made by signing in is always a rehearsal and never holds approve, schedule or publish.
 
 ## Trends, watching and destinations (Update 017)

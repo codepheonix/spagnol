@@ -22,6 +22,8 @@ jobs:
     uses: ./.github/workflows/security.yml
 
   render:
+    # Two branches with the same worker files would make the same release at the same time: one waits for the other.
+    concurrency: { group: render-image, cancel-in-progress: false }
     name: Render worker image (only when its files changed)
     runs-on: ubuntu-latest
     timeout-minutes: 45

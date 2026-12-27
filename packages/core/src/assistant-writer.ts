@@ -4,7 +4,7 @@
  * asks for the next question and hands in its answer (over the Model Context Protocol), or the owner copies the question
  * and pastes the answer on the generation's page. Nothing here publishes: every piece still waits for the owner.
  */
-import { prisma } from "@sm/db";
+import { prisma, type Prisma } from "@sm/db";
 import { AppError } from "./connections";
 import { audit } from "./audit";
 import { parseJson, saveCampaignAnswer } from "./campaign";
@@ -26,7 +26,7 @@ export async function assistantState(ownerId: string, brandId: string, campaignI
 }
 
 /** Takes one answer. It must be JSON; whether it is good is decided by the same checks as any other writer's, which may ask for one correction. */
-export async function submitAssistantAnswer(ownerId: string, brandId: string, taskId: string, answer: unknown, by: string): Promise<{ campaignId: string; step: string }> {
+export async function submitAssistantAnswer(ownerId: string, brandId: string, taskId: string, answer: unknown, by: string, sources?: unknown): Promise<{ campaignId: string; step: string }> {
   const t = await prisma.assistantTask.findFirst({ where: { id: taskId, brandId, campaign: { brand: { ownerId } } }, include: { campaign: { select: { status: true } } } });
   if (!t) throw new AppError("That writing task was not found in this workspace.", 404, "not_found");
   if (t.status !== "open") throw new AppError("This task was already answered. Ask for the next one.", 409, "task_answered");
@@ -35,6 +35,12 @@ export async function submitAssistantAnswer(ownerId: string, brandId: string, ta
   if (text.length > 60_000) throw new AppError("The answer is too long.", 422, "answer_too_long");
   let parsed: unknown = null; try { parsed = parseJson(text); } catch { /* said below */ }
   if (!parsed || typeof parsed !== "object") throw new AppError("The answer must be one JSON object in the shape the instructions give, and nothing else. The task is still open: correct it and hand it in again.", 422, "answer_not_json");
+  // Sources are opened and read before the answer counts: when one cannot be read the task stays open.
+  const piece = /^item(\d+)/.exec(t.step);
+  if (sources && Array.isArray(sources) && sources.length && piece) {
+    const { checkSources, drawnFigures } = await import("./source-check"), read = await checkSources(sources, drawnFigures(parsed)), item = await prisma.campaignItem.findFirst({ where: { campaignId: t.campaignId, index: Number(piece[1]) - 1 } });
+    if (item) { const brief = item.brief as { sources?: Array<{ url: string }> }; await prisma.campaignItem.update({ where: { id: item.id }, data: { brief: { ...brief, sources: [...(brief.sources ?? []).filter((o) => !read.some((r) => r.url === o.url)), ...read].slice(-8) } as unknown as Prisma.InputJsonValue } }); }
+  }
   const name = by.replace(/[^\p{L}\p{N} ._()-]/gu, "").trim().slice(0, 60) || "assistant", now = new Date();
   const mine = await prisma.assistantTask.updateMany({ where: { id: t.id, status: "open" }, data: { status: "answered", answeredBy: name, answeredAt: now } });
   if (!mine.count) throw new AppError("This task was already answered. Ask for the next one.", 409, "task_answered");
