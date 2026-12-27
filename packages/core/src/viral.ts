@@ -31,13 +31,14 @@ export const DISCOVERY = [
   { platform: "facebook", label: "Facebook Reels", state: "unsupported", detail: "No official search for other pages' Reels was found. Add a link or your own file." },
 ] as const;
 
-export async function getYoutubeKey(): Promise<string | null> { return (await getSecretSetting(KEY)) ?? process.env.YOUTUBE_API_KEY ?? null; }
+export async function getYoutubeKey(): Promise<string | null> { return (await getSecretSetting(KEY)) ?? (await getSecretSetting("youtube.apiKey")) ?? process.env.YOUTUBE_API_KEY ?? null; }
 export async function saveYoutubeKey(userId: string, key: string) {
   if (key) {
     const r = await http<{ error?: { message?: string } }>(`${YT}/videoCategories?part=snippet&regionCode=IT`, { headers: { "x-goog-api-key": key }, timeoutMs: 15_000 });
     if (r.status !== 200) throw new AppError(`YouTube did not accept the key${r.data?.error?.message ? `: ${r.data.error.message}` : "."}`, 400, "youtube_key_refused");
   }
   await setSecretSetting(KEY, key || null);
+  await setSecretSetting("youtube.apiKey", null); // the older place of the same key
   await audit({ actorUserId: userId, action: key ? "viral.youtube_key_saved" : "viral.youtube_key_removed" });
 }
 
@@ -67,7 +68,9 @@ export function parseVideoUrl(raw: string): { platform: string; url: string; ext
   const ig = h === "instagram.com" ? p.match(/^\/(?:[\w.]+\/)?(?:reel|reels|p)\/([\w-]+)/)?.[1] : null;
   if (ig) return { platform: "instagram", url: `https://www.instagram.com/reel/${ig}/`, externalId: ig };
   if (h === "facebook.com" || h === "fb.watch") return { platform: "facebook", url: `https://${u.hostname}${p}${u.searchParams.get("v") ? `?v=${u.searchParams.get("v")}` : ""}`, externalId: p.match(/\/(?:reel|videos)\/(\d+)/)?.[1] ?? null };
-  throw new AppError("Paste a link to a YouTube, TikTok, Instagram or Facebook video.", 400, "bad_url");
+  if (/(^|\.)linkedin\.com$/.test(h) && /^\/(posts|feed\/update|pulse|video)\//.test(p)) return { platform: "linkedin", url: `https://www.linkedin.com${p}`, externalId: p.match(/(?:activity|share|ugcPost)[:-](\d{10,25})/)?.[1] ?? null };
+  if (/(^|\.)reddit\.com$/.test(h) && /^\/r\/\w+\/comments\//.test(p)) return { platform: "reddit", url: `https://www.reddit.com${p}`, externalId: p.match(/\/comments\/(\w+)/)?.[1] ?? null };
+  throw new AppError("Paste a link to a post or video on YouTube, TikTok, Instagram, Facebook, LinkedIn or Reddit.", 400, "bad_url");
 }
 
 /** Title and author from the platform's public embed endpoint (documented, no key). Best effort. */
@@ -90,10 +93,11 @@ export const addReferenceSchema = z.object({
   mediaId: z.string().optional(),
   rights: z.enum(["reference_only", "owned", "licensed"]).default("reference_only"),
   metrics: metricsSchema.optional(),
+  author: z.string().trim().max(120).optional(),
 }).refine((x) => x.url || x.mediaId, { message: "Paste a link or add a file." })
   .refine((x) => !x.mediaId || x.rights !== "reference_only", { message: "Confirm that the file is yours or licensed to you." });
 
-export async function addReference(userId: string, input: z.infer<typeof addReferenceSchema>): Promise<VideoReference> {
+export async function addReference(userId: string, input: z.infer<typeof addReferenceSchema> & { /** Who gave the figures, when it was not the owner. Set by the server only. */ figuresFrom?: string }): Promise<VideoReference> {
   const b = await brandOf(userId, input.brandId);
   if (input.mediaId) {
     const m = await prisma.mediaAsset.findFirst({ where: { id: input.mediaId, brandId: b.id, status: "ready" } });
@@ -101,8 +105,8 @@ export async function addReference(userId: string, input: z.infer<typeof addRefe
   }
   const link = input.url ? parseVideoUrl(input.url) : null;
   const d = link && !input.title ? await embedDetails(link.platform, link.url) : {};
-  const own = input.metrics && Object.values(input.metrics).some((x) => x !== undefined) ? { metrics: J(input.metrics), metricsSource: "entered by you", metricsAt: new Date() } : {};
-  const data = { title: input.title || d.title || "", author: d.author ?? null, rights: input.rights, mediaId: input.mediaId ?? null, ...own };
+  const own = input.metrics && Object.values(input.metrics).some((x) => x !== undefined) ? { metrics: J(input.metrics), metricsSource: input.figuresFrom ?? "entered by you", metricsAt: new Date() } : {};
+  const data = { title: input.title || d.title || "", author: input.author ?? d.author ?? null, rights: input.rights, mediaId: input.mediaId ?? null, ...own };
   const old = link ? await prisma.videoReference.findUnique({ where: { brandId_url: { brandId: b.id, url: link.url } } }) : null;
   // The same link again adds what is new and keeps the analysis already made.
   const r = old
@@ -121,6 +125,7 @@ export interface Score { value: number | null; parts: Record<string, number | nu
 /** 0–100 from known figures; unknown parts are left out and lower the confidence. */
 export function scoreOf(m: Metrics | null, source: string | null, now = Date.now(), w = DEFAULT_WEIGHTS): Score {
   const none = (why: string): Score => ({ value: null, parts: {}, confidence: "none", why });
+  if (source?.startsWith("reported by")) return none("These figures were reported by an assistant and were not checked.");
   if (source === "YouTube Data API") return none("YouTube does not allow scores built from its figures.");
   if (!m || m.views === undefined) return none("Add the view count to get a score.");
   if (m.views < 100) return none("Too few views to judge.");
@@ -169,18 +174,25 @@ export async function discoverYoutube(userId: string, input: z.infer<typeof disc
   return { videos: input.minViews ? videos.filter((x) => x.views !== null && x.views >= input.minViews!) : videos, source: "YouTube Data API", at: new Date().toISOString() };
 }
 
+/** A video's length in seconds, from the official API. null without a key or when YouTube does not show it. */
+export async function youtubeSeconds(externalId: string): Promise<number | null> {
+  const key = await getYoutubeKey(); if (!key || !/^[\w-]{6,20}$/.test(externalId)) return null;
+  const r = await http<{ items?: Array<{ contentDetails?: { duration?: string } }> }>(`${YT}/videos?part=contentDetails&id=${externalId}`, { headers: { "x-goog-api-key": key }, timeoutMs: 15_000 });
+  return r.status === 200 ? isoSeconds(r.data.items?.[0]?.contentDetails?.duration) : null;
+}
+
 /** Saves one found video. The figures are read again from YouTube, never taken from the browser. */
 export async function saveFoundVideo(userId: string, brandId: string, externalId: string): Promise<VideoReference> {
   const b = await brandOf(userId, brandId);
   const key = await getYoutubeKey();
   if (!key) throw new AppError("Add a free YouTube API key first.", 412, "youtube_key_missing");
   if (!/^[\w-]{6,20}$/.test(externalId)) throw new AppError("Video not found.", 404, "not_found");
-  const r = await http<{ items?: Array<{ snippet: { title: string; channelTitle: string; publishedAt: string }; statistics?: Record<string, string> }> }>(`${YT}/videos?part=snippet,statistics&id=${externalId}`, { headers: { "x-goog-api-key": key }, timeoutMs: 15_000 });
+  const r = await http<{ items?: Array<{ snippet: { title: string; channelTitle: string; publishedAt: string }; statistics?: Record<string, string>; contentDetails?: { duration?: string } }> }>(`${YT}/videos?part=snippet,statistics,contentDetails&id=${externalId}`, { headers: { "x-goog-api-key": key }, timeoutMs: 15_000 });
   const i = r.status === 200 ? r.data.items?.[0] : null;
   if (!i) throw new AppError("YouTube no longer shows this video.", 404, "not_found");
   const n = (k: string) => (i.statistics?.[k] === undefined ? undefined : Number(i.statistics[k]));
   const url = `https://www.youtube.com/watch?v=${externalId}`;
-  const data = { title: i.snippet.title.slice(0, 300), author: i.snippet.channelTitle, metrics: J({ views: n("viewCount"), likes: n("likeCount"), comments: n("commentCount"), publishedAt: i.snippet.publishedAt }), metricsSource: "YouTube Data API", metricsAt: new Date(), inspiration: true };
+  const data = { title: i.snippet.title.slice(0, 300), author: i.snippet.channelTitle, metrics: J({ views: n("viewCount"), likes: n("likeCount"), comments: n("commentCount"), publishedAt: i.snippet.publishedAt, seconds: isoSeconds(i.contentDetails?.duration) ?? undefined }), metricsSource: "YouTube Data API", metricsAt: new Date(), inspiration: true };
   return prisma.videoReference.upsert({ where: { brandId_url: { brandId: b.id, url } }, create: { brandId: b.id, createdById: userId, platform: "youtube", url, externalId, ...data }, update: data });
 }
 

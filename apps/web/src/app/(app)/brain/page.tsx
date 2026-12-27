@@ -1,3 +1,4 @@
+import { getYoutubeKey } from "@sm/core";
 import Link from "next/link";
 import { prisma } from "@sm/db";
 import { brainSettings, getAiConfig, getSecretSetting, zoneOffsetMinutes } from "@sm/core";
@@ -13,7 +14,7 @@ export default async function BrainPage() {
   const s = brainSettings(brand);
   const [ai, yt, runs, ideas, media] = await Promise.all([
     getAiConfig(),
-    getSecretSetting("youtube.apiKey").then((v) => Boolean(v ?? process.env.YOUTUBE_API_KEY)),
+    getYoutubeKey().then(Boolean),
     prisma.researchRun.findMany({ where: { brandId: brand.id }, orderBy: { createdAt: "desc" }, take: 5 }),
     prisma.contentIdea.findMany({ where: { brandId: brand.id }, orderBy: { createdAt: "desc" }, take: 60 }),
     prisma.mediaAsset.findMany({ where: { brandId: brand.id, status: "ready" }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, originalName: true } }),

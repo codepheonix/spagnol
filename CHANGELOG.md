@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased — `feature/ai-content-growth-engine`
+- **Update 017 and 017-B: trends on every network, videos really watched, five destinations.**
+  Discover Trends has one search and a tab per network; each network answers with its own results or its own reason.
+  Gemini watches a public YouTube video by its address; what was seen is kept apart from judgements. TikTok's official
+  trend server connects with one sign-in. LinkedIn personal profile and company page are two destinations with separate
+  texts, and neither can receive the other's piece. Create our version: keep, pace, level, extra step, length, languages.
+  Fifteen new tools for Claude and ChatGPT. Gemini's free tier writes unattended. An unclear voice line is spoken again and a
+  wrong sound level is corrected without making the video again; a failed check names the scene.
 - **Update 017, first part: your Claude or ChatGPT writes.** On Generate you choose who writes. A connected assistant takes each
   writing task with the business knowledge and the platform's rules and hands in its text; any other chat works by copy and paste.
   Same checks, same approval, no AI key and no cost in the app. Claude and ChatGPT connect by signing in to iGerald

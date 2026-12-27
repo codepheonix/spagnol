@@ -17,7 +17,7 @@ import { parseFeed, pillarOf } from "./trends";
 import { readSource, type Reference } from "./discovery";
 
 // ---------- settings ----------
-export const CYCLES = { "3h": 3 * 3600_000, "6h": 6 * 3600_000, daily: 24 * 3600_000, weekly: 7 * 24 * 3600_000 } as const;
+export const CYCLES = { "3h": 3 * 3600_000, "6h": 6 * 3600_000, "12h": 12 * 3600_000, daily: 24 * 3600_000, weekly: 7 * 24 * 3600_000 } as const;
 export type Cycle = keyof typeof CYCLES;
 export const DEPTH_LEVELS = ["beginner", "intermediate", "advanced", "business"] as const;
 export type Level = (typeof DEPTH_LEVELS)[number];
@@ -27,7 +27,8 @@ export const continuousSchema = z.object({
   /** The one sentence the channel is run by. Everything the director decides is checked against it. */
   mission: z.string().trim().max(600).default(""),
   every3h: list(12, 30).default(["rss", "hackernews", "github", "huggingface", "arxiv"]),
-  every6h: list(12, 30).default(["youtube", "reddit", "instagram", "tiktok"]),
+  every6h: list(12, 30).default(["youtube", "tiktok_mcp", "instagram"]),
+  every12h: list(12, 30).default(["reddit"]),
   /** Where discovery looks. An empty list means "the starting list" (WATCH_DEFAULT); none of these names a model. */
   watch: z.object({ github: list(40).default([]), hf: list(40).default([]), arxiv: list(10).default([]), subreddits: list(20, 40).default([]), youtube: list(10).default([]), feeds: list(20, 300).default([]), /** Hashtags without the sign. Meta allows 30 different ones in seven days, so the list is short. */ hashtags: list(8, 40).default([]) }).default({ github: [], hf: [], arxiv: [], subreddits: [], youtube: [], feeds: [], hashtags: [] }),
   levels: z.object({ beginner: z.number().min(0).max(100), intermediate: z.number().min(0).max(100), advanced: z.number().min(0).max(100), business: z.number().min(0).max(100) }).default({ beginner: 30, intermediate: 25, advanced: 25, business: 20 }),
@@ -74,6 +75,7 @@ interface FactInput { /** For a model: its name on the registry, so the family i
 interface Ctx { brandId: string; c: Continuous; now: Date }
 interface Provider { id: string; label: string; what: string; capabilities: string[]; cannot: string[]; needs: "nothing" | "credentials" | "approval" | "unavailable"; needsWhat?: string; /** A provider that works without a key and better with one: is the key there? */ signedIn?: () => Promise<boolean>; ready: () => Promise<boolean>; run: (x: Ctx) => Promise<Found> }
 class Limited extends Error {}
+const youtubeKey = async () => (await import("./viral")).getYoutubeKey();
 const day = 86_400_000;
 async function getJson<T>(url: string, max = 2_000_000): Promise<T> {
   try { return JSON.parse((await readPublicPage(url, max)).html) as T; }
@@ -123,12 +125,11 @@ const PROVIDERS: Provider[] = [
           refs.push(ref({ url, title: g(/<title>([\s\S]*?)<\/title>/).slice(0, 300), summary: g(/<summary>([\s\S]*?)<\/summary>/).slice(0, 240), platform: "arxiv", creator: g(/<name>([^<]+)<\/name>/) || null, publishedAt: Number.isNaN(at.getTime()) ? null : at, kind: "news" })); }
         await new Promise((r) => setTimeout(r, 3100)); }   // arXiv asks for one request every three seconds
       return { refs, facts: [] }; } },
-  { id: "youtube", label: "YouTube video discovery", what: "The YouTube Data API (search): recent videos for the searches followed.", capabilities: ["title, channel, date and description of public videos", "public view counts on the day read"], cannot: ["watching a video", "audience retention of other people's videos"], needs: "credentials", needsWhat: "A YouTube Data API key (Settings). Each search costs 100 of the 10,000 free units a day.", ready: async () => Boolean((await getSecretSetting("youtube.apiKey")) ?? process.env.YOUTUBE_API_KEY),
-    run: async ({ c, now }) => { const key = (await getSecretSetting("youtube.apiKey")) ?? process.env.YOUTUBE_API_KEY, refs: Reference[] = [];
-      for (const q of c.watch.youtube.slice(0, 4)) { const r = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&order=date&maxResults=8&publishedAfter=${new Date(now.getTime() - 14 * day).toISOString()}&q=${encodeURIComponent(q)}&key=${key}`, { signal: AbortSignal.timeout(20_000) });
-        if (r.status === 403 || r.status === 429) throw new Limited(`YouTube answered ${r.status}: the daily quota may be used up.`); if (!r.ok) throw new Error(`YouTube answered ${r.status}.`);
-        const j = await r.json() as { items?: Array<{ id: { videoId: string }; snippet: { title: string; description: string; channelTitle: string; publishedAt: string } }> };
-        refs.push(...(j.items ?? []).map((v) => ref({ url: `https://www.youtube.com/watch?v=${v.id.videoId}`, title: v.snippet.title.slice(0, 300), summary: v.snippet.description.slice(0, 240), platform: "youtube", creator: v.snippet.channelTitle, publishedAt: new Date(v.snippet.publishedAt), kind: "social", rights: "The video belongs to its creator: watch and cite with a link; it may not be downloaded or reused.", rightsUse: "reference" }))); }
+  { id: "youtube", label: "YouTube video discovery", what: "The YouTube Data API (search): recent videos for the searches followed.", capabilities: ["title, channel, date and description of public videos", "public view counts on the day read"], cannot: ["watching a video", "audience retention of other people's videos"], needs: "credentials", needsWhat: "A YouTube Data API key (Settings). Each search costs 100 of the 10,000 free units a day.", ready: async () => Boolean(await youtubeKey()),
+    run: async ({ brandId, c }) => { const { discoverYoutube } = await import("./viral"), owner = (await prisma.brand.findUniqueOrThrow({ where: { id: brandId }, select: { ownerId: true } })).ownerId, refs: Reference[] = [];
+      // Most viewed first. YouTube's figures decide the order and are not stored with the research.
+      for (const q of c.watch.youtube.slice(0, 4)) { let r; try { r = await discoverYoutube(owner, { brandId, query: q, region: "IT", period: "30d", length: "any", limit: 8 }); } catch (e) { if (/quota/i.test((e as Error).message)) throw new Limited((e as Error).message); throw e; }
+        refs.push(...r.videos.map((v) => ref({ url: v.url, title: v.title.slice(0, 300), platform: "youtube", creator: v.author, durationSeconds: v.seconds, publishedAt: new Date(v.publishedAt), kind: "social", rights: "The video belongs to its creator: watch and cite with a link; it may not be downloaded or reused.", rightsUse: "reference" }))); }
       return { refs, facts: [] }; } },
   { id: "reddit", label: "Reddit discussions", what: "The Reddit Data API with an application's own credentials: top posts of the day in the communities followed.", capabilities: ["post titles, scores and comment counts", "questions people ask"], cannot: ["turning an opinion into a fact: a post is one person's account"], needs: "approval", needsWhat: "A Reddit application (client id and secret) that Reddit has approved. Reddit approves every new application; it is reported to have stopped taking new requests for public access on 31 October 2026, which leaves a commercial agreement with Reddit. Its price is not published.", ready: async () => Boolean((await getSecretSetting("reddit.clientId")) && (await getSecretSetting("reddit.clientSecret"))),
     run: async ({ c, now }) => { const id = await getSecretSetting("reddit.clientId"), secret = await getSecretSetting("reddit.clientSecret"), ua = "web:it.igerald.social:1.0 (discovery)";
@@ -149,7 +150,12 @@ const PROVIDERS: Provider[] = [
         const m = await get<{ data: Array<{ id: string; caption?: string; permalink?: string; timestamp?: string; like_count?: number; comments_count?: number; media_type?: string }> }>(`/${id}/top_media?user_id=${encodeURIComponent(userId)}&fields=id,caption,permalink,timestamp,like_count,comments_count,media_type&limit=15`);
         refs.push(...m.data.filter((x) => x.permalink).map((x) => ref({ url: x.permalink!, title: `#${q}: ${(x.caption ?? "").replace(/\s+/g, " ").slice(0, 120) || "post without a caption"}`, summary: (x.caption ?? "").replace(/\s+/g, " ").slice(0, 240), platform: "instagram", publishedAt: x.timestamp ? new Date(x.timestamp) : null, kind: "social", rights: "The post belongs to its creator: cite it with a link; it may not be downloaded or reused.", rightsUse: "reference", figures: [...(typeof x.like_count === "number" ? [{ name: "likes", value: x.like_count, source: "Instagram Graph API", observedAt: now.toISOString() }] : []), ...(typeof x.comments_count === "number" ? [{ name: "comments", value: x.comments_count, source: "Instagram Graph API", observedAt: now.toISOString() }] : [])] }))); }
       return { refs, facts: [], notes }; } },
-  { id: "tiktok_mcp", label: "TikTok Social MCP", what: "An official TikTok MCP server for finding public videos.", capabilities: [], cannot: ["anything: no such official server was found"], needs: "unavailable", needsWhat: "Looked for on 23 December 2026: TikTok's official MCP server is the TikTok for Business server, which manages advertising (campaigns, reports, audiences, creatives). No official TikTok server for discovering public videos was found. Unofficial servers read TikTok by means TikTok has not approved and are not used.", ready: async () => false, run: async () => { throw new Error("not built"); } },
+  { id: "tiktok_mcp", label: "TikTok trends", what: "TikTok's own server for organic content (TikTok Social MCP): trending searches for the subjects followed.", capabilities: ["trending searches and, when TikTok gives them, videos", "the owner's own figures"], cannot: ["watching a video", "posting: those tools are never called"], needs: "credentials", needsWhat: "Sign in with TikTok once, in Discover Trends. No developer app and no approval.", ready: async () => (await prisma.systemSetting.count({ where: { key: { startsWith: "tiktok.social." } } })) > 0,
+    run: async ({ brandId, c, now }) => { const { searchTikTok, tiktokConnected } = await import("./tiktok-social"), refs: Reference[] = [], notes: string[] = []; if (!(await tiktokConnected(brandId))) throw new Error("TikTok is not connected in this workspace.");
+      for (const q of c.watch.youtube.slice(0, 3)) { const r = await searchTikTok(brandId, { query: q, country: "IT", days: 7 }); notes.push(...r.notes);
+        refs.push(...r.videos.slice(0, 8).map((v) => ref({ url: v.url, title: v.title || "TikTok video", platform: "tiktok", creator: v.author, publishedAt: v.publishedAt ? new Date(v.publishedAt) : null, kind: "social", rights: "The video belongs to its creator: cite it with a link; it may not be downloaded or reused.", rightsUse: "reference" })));
+        for (const w of r.words.slice(0, 6)) refs.push(ref({ url: `https://www.tiktok.com/search?q=${encodeURIComponent(w.word)}`, title: `People search TikTok for: ${w.word}`, summary: w.note ?? "", platform: "tiktok", publishedAt: now, kind: "question" })); }
+      return { refs, facts: [], notes: [...new Set(notes)] }; } },
   { id: "tiktok", label: "TikTok approved discovery", what: "TikTok's Research Tools (video query) and Commercial Content API.", capabilities: [], cannot: ["anything for a commercial product"], needs: "unavailable", needsWhat: "TikTok grants its Research Tools only to academic and not-for-profit researchers who are independent of commercial interests, for an approved research project; its terms forbid commercial use. The Commercial Content API is a transparency library of advertisements under the same rules. A commercial product does not qualify, so no application has been prepared. What stays possible with TikTok's approval: the Display API for an account's own videos, after the owner connects the account.", ready: async () => false, run: async () => { throw new Error("not built"); } },
 ];
 export const DISCOVERY_PROVIDERS = PROVIDERS.map(({ id, label, what, capabilities, cannot, needs, needsWhat }) => ({ id, label, what, capabilities, cannot, needs, needsWhat: needsWhat ?? null }));
@@ -222,22 +228,34 @@ export async function runProvider(brandId: string, providerId: string, cycle: Cy
     return row({ status: e instanceof Limited ? "rate_limited" : /answered 40[13]|not enabled|ENOTFOUND|ECONN|fetch failed|timed? ?out/i.test(m) ? "unavailable" : "error", error: m });
   }
 }
+/** Watches the first new YouTube find that nobody has watched yet. The research list is in YouTube's own order, most viewed first. */
+async function watchBest(brandId: string, ownerId: string): Promise<string | null> {
+  const { geminiSettings } = await import("./gemini"), { watchReference, watchedOf } = await import("./watch"), { addReference } = await import("./viral"); if (!(await geminiSettings())) return null;
+  if (await prisma.aiUsage.count({ where: { brandId, role: "video_understanding", createdAt: { gte: new Date(Date.now() - day) } } }) >= 3) return null;
+  for (const r of await prisma.researchItem.findMany({ where: { brandId, url: { startsWith: "https://www.youtube.com/watch" }, discoveredAt: { gte: new Date(Date.now() - 2 * day) } }, orderBy: { discoveredAt: "asc" }, take: 24 })) {
+    const have = await prisma.videoReference.findUnique({ where: { brandId_url: { brandId, url: r.url } } }); if (have && (watchedOf(have) || have.status === "failed" || have.status === "queued")) continue;
+    const ref = have ?? await addReference(ownerId, { brandId, url: r.url, title: r.title.slice(0, 300), rights: "reference_only" }); await watchReference(ownerId, ref.id); return ref.id;
+  }
+  return null;
+}
 /** One cycle: every provider that belongs to it, one after the other. A provider that fails does not stop the others. */
 export async function discoveryCycleJob(brandId: string, cycle: Cycle, o: { now?: Date; simulated?: boolean } = {}) {
   const brand = await prisma.brand.findUnique({ where: { id: brandId } }); if (!brand || brand.archivedAt) return { skipped: "no workspace" };
   if (!o.now) { const k = await clockNow(); o = { now: k.now, simulated: k.simulated }; }
   const c = continuousOf(brand); if (!c.on) return { skipped: "continuous operation is off" };
   await ensureSubjects(brandId);
-  const ids = cycle === "3h" ? c.every3h : cycle === "6h" ? c.every6h : [], out: Array<{ provider: string; status: string; found: number; added: number }> = [];
+  const ids = cycle === "3h" ? c.every3h : cycle === "6h" ? c.every6h : cycle === "12h" ? c.every12h : [], out: Array<{ provider: string; status: string; found: number; added: number }> = [];
   for (const id of ids) { if (!PROVIDERS.some((p) => p.id === id)) continue; const r = await runProvider(brandId, id, cycle, o); out.push({ provider: id, status: r.status, found: r.found, added: r.added }); }
-  return { cycle, at: (o.now ?? new Date()).toISOString(), simulated: Boolean(o.simulated), providers: out };
+  // Update 017: with a Gemini key the best new YouTube find of the cycle is really watched, at most three a day.
+  const watched = !o.simulated && ids.includes("youtube") ? await watchBest(brandId, brand.ownerId).catch((e: Error) => e.message) : null;
+  return { cycle, at: (o.now ?? new Date()).toISOString(), simulated: Boolean(o.simulated), providers: out, watched };
 }
 /** Called by the hourly job: every workspace that switched continuous operation on gets its cycles, once per time bucket. */
 export async function armContinuous(now = new Date(), onlyBrandId?: string): Promise<number> {
   let n = 0;
   for (const b of await prisma.brand.findMany({ where: { archivedAt: null, ...(onlyBrandId ? { id: onlyBrandId } : {}) } })) {
     const c = continuousOf(b); if (!c.on) continue;
-    for (const cycle of ["3h", "6h"] as const) { await enqueue("discovery_cycle", { brandId: b.id, cycle }, { dedupeKey: `discovery:${b.id}:${cycle}:${Math.floor(now.getTime() / CYCLES[cycle])}`, once: true, brandId: b.id, maxAttempts: 3 }); n++; }
+    for (const cycle of ["3h", "6h", "12h"] as const) { await enqueue("discovery_cycle", { brandId: b.id, cycle }, { dedupeKey: `discovery:${b.id}:${cycle}:${Math.floor(now.getTime() / CYCLES[cycle])}`, once: true, brandId: b.id, maxAttempts: 3 }); n++; }
     await enqueue("editorial_daily", { brandId: b.id }, { dedupeKey: `editorial:${b.id}:${now.toISOString().slice(0, 10)}`, once: true, brandId: b.id, maxAttempts: 2 });
     await enqueue("editorial_weekly", { brandId: b.id }, { dedupeKey: `editorial_weekly:${b.id}:${Math.floor(now.getTime() / CYCLES.weekly)}`, once: true, brandId: b.id, maxAttempts: 2 });
   }
@@ -278,7 +296,7 @@ export async function saveProviderCredentials(userId: string, provider: "youtube
     const key = (v.apiKey ?? "").trim(); if (!/^[\w-]{20,80}$/.test(key)) throw new AppError("That does not look like a YouTube Data API key.", 422, "bad_key");
     const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=id&chart=mostPopular&maxResults=1&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(15_000) });
     if (!r.ok) throw new AppError(`YouTube refused this key (answer ${r.status}). Check that the YouTube Data API v3 is enabled for it.`, 422, "key_refused");
-    await setSecretSetting("youtube.apiKey", key);
+    await (await import("./viral")).saveYoutubeKey(userId, key);
   } else {
     const id = (v.clientId ?? "").trim(), secret = (v.clientSecret ?? "").trim(); if (id.length < 10 || secret.length < 20) throw new AppError("Give the application's client id and its secret.", 422, "bad_key");
     const r = await fetch("https://www.reddit.com/api/v1/access_token", { method: "POST", headers: { authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}`, "content-type": "application/x-www-form-urlencoded", "user-agent": "web:it.igerald.social:1.0 (discovery)" }, body: "grant_type=client_credentials", signal: AbortSignal.timeout(15_000) });

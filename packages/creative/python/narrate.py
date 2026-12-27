@@ -130,23 +130,29 @@ def main():
         for k, v in lex.items():
             say = re.sub(rf"\b{re.escape(k)}\b", v, say)
         voice = ln.get("voice") or job["voice"]
-        audio, _ = kok.create(say, voice=voice, speed=ln.get("speed") or job.get("speed", 1.0), lang=KOKORO_LANG.get(voice[:1], "it"))
-        audio = trim(np.asarray(audio, np.float32))
         wav = os.path.join(job["out_dir"], f"{ln['id']}.wav")
+        base, best, takes = ln.get("speed") or job.get("speed", 1.0), None, 0
+        # A line that is not heard clearly is spoken again, slower, up to twice. Only that line; the clearest take is kept.
+        for f in (1.0, 0.92, 0.85):
+            a, _ = kok.create(say, voice=voice, speed=base * f, lang=KOKORO_LANG.get(voice[:1], "it"))
+            a = trim(np.asarray(a, np.float32)); takes += 1
+            sf.write(wav, a, SR)
+            segs, _ = whisper.transcribe(to16k(wav), language=job.get("lang", "it"), beam_size=5, word_timestamps=True, vad_filter=False)
+            hs = [(w.word.strip(), float(w.start), float(w.end)) for s in segs for w in (s.words or []) if norm(w.word)]
+            err = letters(in_words(say, lang), in_words(" ".join(t for t, _, _ in hs), lang))
+            if best is None or err < best[0]:
+                best = (err, a, hs)
+            if err <= 0.1:
+                break
+        _, audio, heard = best
         sf.write(wav, audio, SR)
-        segs, _ = whisper.transcribe(to16k(wav), language=job.get("lang", "it"), beam_size=5, word_timestamps=True, vad_filter=False)
-        heard = []
-        for s in segs:
-            for w in s.words or []:
-                if norm(w.word):
-                    heard.append((w.word.strip(), float(w.start), float(w.end)))
         heard_text = " ".join(t for t, _, _ in heard)
         on_say = transfer(heard, tokens(say)) if heard else [(t, 0, 0) for t in tokens(say)]
         on_show = transfer(on_say, tokens(show))
         res.append({
             "id": ln["id"], "wav": wav, "dur": round(len(audio) / SR, 3), "say": say,
             "words": [{"w": t, "s": round(s, 3), "e": round(e, 3)} for t, s, e in on_show],
-            "heard": heard_text, "wer": round(wer(in_words(say, lang), in_words(heard_text, lang)), 3), "ler": round(letters(in_words(say, lang), in_words(heard_text, lang)), 3),
+            "takes": takes, "heard": heard_text, "wer": round(wer(in_words(say, lang), in_words(heard_text, lang)), 3), "ler": round(letters(in_words(say, lang), in_words(heard_text, lang)), 3),
         })
     json.dump({"lines": res, "engine": {"tts": "kokoro-v1.0 (kokoro-onnx)", "voice": job["voice"], "check": f"faster-whisper {job.get('whisper', 'small')}"}}, sys.stdout, ensure_ascii=False)
 

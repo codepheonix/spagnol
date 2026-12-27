@@ -237,3 +237,10 @@ security architecture diagrams.
 - Handing in text: owner and workspace are checked on every task (tested with a second owner). The text is data: it passes the same schema and quality checks, and nothing in it is run.
 - **To know:** a connected assistant reads the business knowledge of its workspace; that text then goes to Anthropic or OpenAI under the owner's own agreement with them.
 - One additive migration, three tables, row level security on, no public grants.
+
+## Update 017 and 017-B: trends, watching, TikTok sign-in (27 Dec 2026)
+- New secrets, all encrypted in `SystemSetting` and never returned: `ai.key.gemini`, `viral.youtubeKey` (the older `youtube.apiKey` is read once more and removed at the next save), `tiktok.social.<workspace>`. Google keys travel in a header, not in an address.
+- TikTok: authorization code with PKCE S256, public client, state for 15 minutes, once, and only for the person who started it. No publishing, upload or comment-management right is requested, and the code refuses every tool outside a fixed reading list.
+- Text from videos, posts and TikTok answers is data: it is stored, shown as text and given to writers inside data marks.
+- Every new query starts from owner and workspace (tested with a second owner). No migration and no new table.
+- To know: on Gemini's free tier Google may use the texts sent to it. The settings screen says so.

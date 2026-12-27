@@ -62,7 +62,7 @@ export async function getAiConfig(): Promise<AiConfig | null> {
   if (!apiKey) return null;
   const provider = normaliseProvider((await getSetting<string>("ai.provider")) ?? process.env.AI_PROVIDER, apiKey);
   const customBase = (await getSetting<string>("ai.baseUrl")) ?? process.env.AI_API_BASE ?? null;
-  const baseUrl = provider === "custom" ? (customBase ?? "") : provider === "anthropic" ? "https://api.anthropic.com/v1" : provider === "openai" ? "https://api.openai.com/v1" : "https://openrouter.ai/api/v1";
+  const baseUrl = provider === "custom" ? (customBase ?? "") : provider === "anthropic" ? "https://api.anthropic.com/v1" : provider === "openai" ? "https://api.openai.com/v1" : provider === "gemini" ? "https://generativelanguage.googleapis.com/v1beta/openai" : "https://openrouter.ai/api/v1";
   let model = ((await getSetting<string>("ai.model")) ?? process.env.AI_MODEL ?? "") as string;
   if (provider === "anthropic" && model.includes("/")) model = "";
   return { provider, apiKey, baseUrl, model };

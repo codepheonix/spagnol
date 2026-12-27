@@ -1,3 +1,5 @@
+import { GeminiKey } from "@/components/Trends";
+import { geminiState, getYoutubeKey } from "@sm/core";
 import { getLocale } from "@/lib/i18n";
 import Link from "next/link";
 import { getSecretSetting, getSetting, appUrl, providerAppStatus, getAiConfig, getVideoKey } from "@sm/core";
@@ -9,9 +11,9 @@ export default async function SettingsPage() {
   const current = {
     zernioApiKey: Boolean((await getSecretSetting("zernio.apiKey")) ?? process.env.ZERNIO_API_KEY),
     zernioWebhookSecret: Boolean((await getSecretSetting("zernio.webhookSecret")) ?? process.env.ZERNIO_WEBHOOK_SECRET),
-    youtubeApiKey: Boolean((await getSecretSetting("youtube.apiKey")) ?? process.env.YOUTUBE_API_KEY),
+    youtubeApiKey: Boolean(await getYoutubeKey()),
     videoKey: Boolean(await getVideoKey()),
-    ai: await getAiConfig().then((c) => ({ configured: Boolean(c), provider: c?.provider ?? null, baseUrl: c?.provider === "custom" ? c.baseUrl : "", model: c?.model ?? "" })),
+    ai: await getAiConfig().then((c) => ({ configured: Boolean(c), provider: c && c.provider !== "gemini" ? c.provider : null, baseUrl: c?.provider === "custom" ? c.baseUrl : "", model: c?.model ?? "" })),
     locale: await getLocale(), // the language this browser is using now (English unless switched)
     timezone: user.timezone,
   };
@@ -22,6 +24,7 @@ export default async function SettingsPage() {
     <div>
       <h1>Settings</h1>
       <p className="small"><Link href="/settings/assistant">Claude and other assistants: keys, permissions and history</Link></p>
+      <GeminiKey {...(await geminiState())} />
       <SettingsForm current={current} />
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Endpoints to register with providers</h3>

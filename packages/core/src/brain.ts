@@ -311,7 +311,7 @@ export async function researchJob(runId: string) {
   try {
     const query = (s.keywords.length ? s.keywords.join(" ") : s.niche || brand.industry || brand.name).slice(0, 200);
     let youtube: YoutubeFinding[] = [];
-    const ytKey = (await getSecretSetting("youtube.apiKey")) ?? process.env.YOUTUBE_API_KEY ?? null;
+    const ytKey = await (await import("./viral")).getYoutubeKey();
     if (ytKey) youtube = await youtubeMostViewed(ytKey, query, { language: s.language }).catch((e: Error) => { notes.push(`YouTube: ${e.message}`); return []; });
     else notes.push("YouTube was not searched: no YouTube key in Settings.");
     const own = await ownBestPosts(brand.id);

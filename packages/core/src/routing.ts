@@ -12,7 +12,8 @@
 import { prisma } from "@sm/db";
 import { AppError } from "./connections";
 import { getAiConfig, getSecretSetting } from "./settings";
-import { completeDetailed, type AiConfig, type AiProvider } from "./ai-providers";
+import { GEMINI_CHAT, completeDetailed, type AiConfig, type AiProvider } from "./ai-providers";
+import { geminiSettings } from "./gemini";
 import { readPublicPage } from "./knowledge";
 
 export interface RouteChoice { provider: string; model: string }
@@ -20,7 +21,7 @@ export interface RouteSettings { routes: Record<string, { provider: string; mode
 export interface Price { input: number; output: number; source: string }
 export type Routed = AiConfig & { role: string; chain: AiConfig[] };
 
-const BASE: Partial<Record<AiProvider, string>> = { anthropic: "https://api.anthropic.com/v1", openai: "https://api.openai.com/v1", openrouter: "https://openrouter.ai/api/v1" };
+const BASE: Partial<Record<AiProvider, string>> = { anthropic: "https://api.anthropic.com/v1", openai: "https://api.openai.com/v1", openrouter: "https://openrouter.ai/api/v1", gemini: GEMINI_CHAT };
 const ENV: Partial<Record<AiProvider, string>> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", openrouter: "OPENROUTER_API_KEY" };
 /** The key for a provider: the one chosen in Settings, or one stored for that provider alone. Never returned to a browser. */
 export async function providerConfig(provider: string, model: string, base?: AiConfig | null): Promise<AiConfig | null> {
@@ -28,6 +29,7 @@ export async function providerConfig(provider: string, model: string, base?: AiC
   if (provider === "local") return { provider: "local", apiKey: "", baseUrl: "", model };
   if (provider === "default") return b ? { ...b, model: model || b.model } : null;
   if (b && b.provider === provider) return { ...b, model: model || b.model };
+  if (provider === "gemini") { const g = await geminiSettings(); return g ? { provider: "gemini", apiKey: g.key, baseUrl: GEMINI_CHAT, model: model || g.model } : null; }
   const p = provider as AiProvider, url = BASE[p]; if (!url) return null;
   const key = (await getSecretSetting(`ai.key.${p}`)) ?? (ENV[p] ? process.env[ENV[p]!] : undefined) ?? null;
   return key ? { provider: p, apiKey: key, baseUrl: url, model } : null;
@@ -52,6 +54,8 @@ export async function priceList(now = Date.now()): Promise<Map<string, Price>> {
 }
 export function priceOf(cfg: Pick<AiConfig, "provider" | "model">, list: Map<string, Price>): Price | null {
   if (cfg.provider === "local") return { input: 0, output: 0, source: "A model on a worker you run: no charge per answer" };
+  if (cfg.provider === "gemini") return { input: 0, output: 0, source: "Gemini free tier: you confirmed that the key's project has no billing" };
+  if (cfg.provider === "openrouter" && cfg.model.endsWith(":free")) return { input: 0, output: 0, source: "A free model on OpenRouter" };
   const id = cfg.provider === "openrouter" ? cfg.model : cfg.provider === "anthropic" ? `anthropic/${cfg.model.replace(/-(\d)-(\d)$/, "-$1.$2")}` : cfg.provider === "openai" ? `openai/${cfg.model}` : "";
   const hit = list.get(id) ?? (cfg.provider === "anthropic" ? list.get(`anthropic/${cfg.model}`) : undefined);
   return hit ? (cfg.provider === "openrouter" ? hit : { ...hit, source: `${hit.source} (the provider's own price may differ)` }) : null;
@@ -80,10 +84,12 @@ function smallerLimit(s: RouteSettings, sp: Spent, estimate: number): string | n
   if (piece > 0 && sp.piece + estimate > piece) return `This piece has used $${sp.piece.toFixed(4)} of its $${piece.toFixed(2)} limit; another answer (up to $${estimate.toFixed(4)}) would pass it.`;
   return null;
 }
+/** Models that cannot cost money: a key whose project has no billing (Gemini), or a model the provider itself lists as free. They need no spending limit. */
+export const freeModel = (cfg: Pick<AiConfig, "provider" | "model">) => cfg.provider === "gemini" || (cfg.provider === "openrouter" && cfg.model.endsWith(":free"));
 /** May this model be used for this answer? Says why not in plain words. */
 export function allowed(cfg: Pick<AiConfig, "provider" | "model">, s: RouteSettings, price: Price | null, estimate: number | null, used: number | Spent, afterFree: boolean): string | null {
   const sp: Spent = typeof used === "number" ? { month: used, day: 0, piece: 0 } : used, spent = sp.month;
-  if (cfg.provider === "local") return null;
+  if (cfg.provider === "local" || freeModel(cfg)) return null;
   if (s.maxSpendUsd <= 0) return "The spending limit is $0, so no paid model may be used.";
   if (!s.providers.includes(cfg.provider)) return `"${cfg.provider}" is not among the AI providers you approved.`;
   if (afterFree && !s.paidFallback) return "Falling back from a free model to a paid one is switched off.";
@@ -100,6 +106,8 @@ const listed = (c: Pick<AiConfig, "provider">) => c.provider === "anthropic" || 
 /** The first choice and the fallbacks for a role, each with its key. Choices without a key are left out. */
 export async function chainFor(role: string, s: RouteSettings): Promise<AiConfig[]> {
   const base = await getAiConfig(), r = s.routes[role], out: AiConfig[] = [];
+  // With no choice made for the role, a free Gemini key answers first and the provider chosen in Settings is what it falls back to.
+  if (!r) { const g = await providerConfig("gemini", "", base); if (g?.model) out.push(g); }
   for (const c of [r ? { provider: r.provider, model: r.model } : { provider: "default", model: "" }, ...(r?.fallbacks ?? [])]) {
     const cfg = await providerConfig(c.provider, c.model || (c.provider === "local" ? base?.model ?? "" : ""), base);
     if (cfg && cfg.model && !out.some((x) => x.provider === cfg.provider && x.model === cfg.model)) out.push(cfg);
@@ -120,6 +128,17 @@ export async function routeFor(role: string, s: RouteSettings, brandId?: string)
   throw new AppError(`${why} Raise the limit, approve the provider, or choose a model served by a worker for this job.`, 412, "autopilot_no_budget");
 }
 
+/** Free models allow a few answers a minute. A limit that is not the day's is waited out once instead of losing the piece. */
+export async function patient<T>(ask: () => Promise<T>, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<T> {
+  try { return await ask(); }
+  catch (e) {
+    const m = (e as Error).message;
+    if (!(e instanceof AppError) || e.status !== 429 || /per.?day|today|daily/i.test(m)) throw e;
+    await wait(Math.min(65, Number(/retry in (\d+)/i.exec(m)?.[1] ?? 45) + 3) * 1000);
+    return ask();
+  }
+}
+
 export interface Attempt { provider: string; model: string; ok: boolean; why?: string }
 /** One answer from a cloud model, with fallback, the limit kept and the cost written down. */
 export async function completeRouted(brandId: string, r: Routed, s: RouteSettings, input: { system: string; user: string; maxTokens: number; timeoutMs?: number }, ref?: string): Promise<{ text: string; provider: string; model: string; costUsd: number | null; tried: Attempt[] }> {
@@ -131,7 +150,7 @@ export async function completeRouted(brandId: string, r: Routed, s: RouteSetting
     if (no) { tried.push({ provider: cfg.provider, model: cfg.model, ok: false, why: no }); continue; }
     const t = Date.now();
     try {
-      const a = await completeDetailed(cfg, input), counted = a.inputTokens !== null && a.outputTokens !== null;
+      const a = await patient(() => completeDetailed(cfg, input)), counted = a.inputTokens !== null && a.outputTokens !== null;
       const inTok = a.inputTokens ?? Math.ceil(chars / 4), outTok = a.outputTokens ?? Math.ceil(a.text.length / 4), cost = price ? costUsd(price, inTok, outTok) : null;
       await prisma.aiUsage.create({ data: { brandId, role: r.role, provider: cfg.provider, model: cfg.model, inputTokens: inTok, outputTokens: outTok, costUsd: cost, basis: counted ? "provider" : "estimate", ref: ref ?? null, ms: Date.now() - t, fallbackFrom: tried.length ? `${tried[0]!.provider}: ${tried[0]!.model}` : null } });
       tried.push({ provider: cfg.provider, model: cfg.model, ok: true });

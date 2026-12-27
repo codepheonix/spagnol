@@ -18,8 +18,8 @@ describe("Update 013: the manual workflow's rules", () => {
     expect(composeInstruction("", { title: "X", author: null, platform: "tiktok", basis: "metadata" }, ["TikTok video"], ["it"])).toMatch(/our own original version[\s\S]*Italian\.$/);
     expect(composeInstruction("", null, ["Facebook post"], ["en"])).toMatch(/^Make an original educational piece\. Pieces: Facebook post\. English\.$/);
   });
-  it("offers the seven outputs and says which one is not available", () => {
-    expect(Object.values(OUTPUTS).map((o) => o.label)).toEqual(["Instagram Reel", "TikTok video", "YouTube Short", "YouTube long-form", "LinkedIn post", "LinkedIn carousel", "Facebook post"]);
+  it("offers the outputs, LinkedIn once for each destination, and says which one is not available", () => {
+    expect(Object.values(OUTPUTS).map((o) => o.label)).toEqual(["Instagram Reel", "TikTok video", "YouTube Short", "YouTube long-form", "LinkedIn post, your personal profile", "LinkedIn post, your company page", "LinkedIn carousel, your personal profile", "LinkedIn carousel, your company page", "Facebook post"]);
     expect(OUTPUTS.youtube_long.built).toBe(false); expect(OUTPUTS.youtube_long.why).toMatch(/90 seconds/);
     expect(VIDEO_STYLES.explained.format).toBe("video_technical");
   });

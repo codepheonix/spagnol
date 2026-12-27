@@ -220,7 +220,18 @@ export const CONTENT = {
   video_showcase: videoContent, video_transformation: videoContent, video_experiment: videoContent, video_explainer: videoContent, video_demo: videoContent, video_tutorial: tutorialContent, video_technical: technicalContent,
 } as const satisfies Record<FormatId, z.ZodType>;
 
-export interface Brief { subject: string; why: string; audience: string; angle: string; about?: string; clips: string[]; source: { title: string; url: string; summary: string; from: string } | null; pages?: number; posts?: number; /** Why an earlier version of this piece was refused, when it is being written again. */ redo?: string;
+export type Destination = "personal" | "company";
+/** LinkedIn has two destinations, and a piece belongs to one of them. Company content never goes out through the personal profile, nor the other way round. */
+export function destinationRefused(item: { brief: unknown }, account: { provider: string; accountType: string | null; displayName?: string | null }): string | null {
+  const d = (item.brief as { destination?: Destination } | null)?.destination; if (account.provider !== "linkedin" || !d) return null;
+  const page = account.accountType === "organization";
+  return d === "company" && !page ? `This piece was written for your company page, and ${account.displayName ?? "this account"} is a personal profile.` : d === "personal" && page ? `This piece was written for your personal profile, and ${account.displayName ?? "this account"} is a company page.` : null;
+}
+const DESTINATION: Record<Destination, string> = {
+  personal: "This piece is posted by the founder on the PERSONAL profile. Write in the first person singular: an explanation, a professional opinion or a lesson. Never invent an experience: say \"I\" only about opinions and about what the business knowledge says was really done.",
+  company: "This piece is posted by the COMPANY PAGE. Write as the company (\"we\"): the business problem, how such a solution works, what a customer should ask or prepare, and an invitation to ask for a quotation. No personal stories, no invented customers or results.",
+};
+export interface Brief { subject: string; /** LinkedIn only: whose voice it is and where it may be posted. */ destination?: Destination; why: string; audience: string; angle: string; about?: string; clips: string[]; source: { title: string; url: string; summary: string; from: string } | null; pages?: number; posts?: number; /** Why an earlier version of this piece was refused, when it is being written again. */ redo?: string;
   /** The piece is another language's edition of the piece with this number (counted from 0). */ editionOf?: number;
   /** The lesson plan of an educational piece, and what its recording really shows. */ edu?: Lesson; /** Official pages and references the piece may rely on. */ sources?: LessonSource[];
   /** How this video is made, and what else was possible. */ production?: { method: string; label: string; tier: string; why: string; time: string; cost: string; alternatives: Array<{ label: string; state: string; why: string }> } }
@@ -539,14 +550,14 @@ function writeRequest(item: CampaignItem, w: World, knowledge: string): Ask {
 // ---------- starting ----------
 export const startSchema = z.object({ brandId: z.string().min(1), instruction: z.string().trim().min(10).max(600), fromInstruction: z.boolean().default(false) });
 /** fromInstruction: the pieces are read from the instruction itself by the model, instead of from the weekly line-up in Autopilot. */
-export async function startCampaign(userId: string, brandId: string, instruction: string, trigger: "manual" | "schedule" = "manual", opts: { fromInstruction?: boolean; /** An outside assistant writes this run. */ writer?: { name: string }; /** The owner chose the pieces and languages on screen: used as they are, no model reads them. */ preset?: { lineup: Lineup; slots: unknown[]; referenceId?: string | null } } = {}): Promise<Campaign> {
+export async function startCampaign(userId: string, brandId: string, instruction: string, trigger: "manual" | "schedule" = "manual", opts: { fromInstruction?: boolean; /** An outside assistant writes this run. */ writer?: { name: string }; /** The owner chose the pieces and languages on screen: used as they are, no model reads them. */ preset?: { lineup: Lineup; slots: unknown[]; referenceId?: string | null; /** The owner's choices and the notes made by watching the reference: given to the planner and to every writer. */ notes?: string } } = {}): Promise<Campaign> {
   const brand = await ownedBrand(userId, brandId), a = autopilotOf(brand);
   if (a.paused) throw new AppError("Autopilot is stopped. Resume it in Autopilot before starting a campaign.", 409, "autopilot_stopped");
   if (!a.slots.length && !opts.fromInstruction && !opts.preset) throw new AppError("Add the pieces you want each week in Autopilot first (one line per piece).", 412, "autopilot_no_slots");
   if (await prisma.campaign.findFirst({ where: { brandId, status: { in: ["planning", "writing", "producing"] } } })) throw new AppError("A campaign is already being prepared for this workspace.", 409, "campaign_running");
   const cfg = writerOf({ writer: opts.writer }) ?? await modelFor("strategy", a, brandId);
   const now = new Date(), monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ((8 - now.getUTCDay()) % 7 || 7)));
-  const c = await prisma.campaign.create({ data: { brandId, createdById: userId, instruction, trigger, weekOf: monday, config: J({ ...(opts.writer ? { writer: opts.writer } : {}), ...(opts.preset ? { autopilot: { ...a, slots: opts.preset.slots, languages: opts.preset.lineup.languages }, fromInstruction: true, lineup: opts.preset.lineup, referenceId: opts.preset.referenceId ?? null, manual: true } : opts.fromInstruction ? { autopilot: { ...a, slots: [] }, fromInstruction: true } : { autopilot: a }) }), aiProvider: cfg.provider, aiModel: cfg.model } });
+  const c = await prisma.campaign.create({ data: { brandId, createdById: userId, instruction, trigger, weekOf: monday, config: J({ ...(opts.writer ? { writer: opts.writer } : {}), ...(opts.preset ? { autopilot: { ...a, slots: opts.preset.slots, languages: opts.preset.lineup.languages }, fromInstruction: true, lineup: opts.preset.lineup, referenceId: opts.preset.referenceId ?? null, ...(opts.preset.notes ? { notes: opts.preset.notes } : {}), manual: true } : opts.fromInstruction ? { autopilot: { ...a, slots: [] }, fromInstruction: true } : { autopilot: a }) }), aiProvider: cfg.provider, aiModel: cfg.model } });
   await audit({ actorUserId: userId, brandId, action: "campaign.start", targetType: "Campaign", targetId: c.id, details: { slots: a.slots.length, trigger } });
   await enqueue("campaign_run", { campaignId: c.id }, { dedupeKey: `campaign_run:${c.id}:start`, brandId, maxAttempts: 2 });
   return c;
@@ -590,7 +601,7 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
     }
     // 2. The plan.
     if (!c.items.length) {
-      const strategist = await modelFor("strategy", a, c.brandId), req = planRequest(c, w, await knowledgeBrief(c.brandId, c.instruction, 2600), await performanceNotes(c.brandId));
+      const notes = (c.config as { notes?: string } | null)?.notes, strategist = await modelFor("strategy", a, c.brandId), req0 = planRequest(c, w, await knowledgeBrief(c.brandId, c.instruction, 2600), await performanceNotes(c.brandId)), req = notes ? { ...req0, user: `${req0.user}\n\n${notes}` } : req0;
       const first = await ask(c, strategist, "plan", req); if (first === null) return { waiting: "plan" };
       let judged: ReturnType<typeof judgePlan>;
       try { judged = judgePlan(parseJson(first), a, req.slots, w.facts); }
@@ -601,7 +612,7 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
         const again = await ask(c, strategist, "plan.fix", { ...req, user: `${req.user}\n\nYour previous plan was refused: ${why}\nWrite the whole plan again and correct exactly that.` }); if (again === null) return { waiting: "plan.fix" };
         judged = judgePlan(parseJson(again), a, req.slots, w.facts);
       }
-      const notes = req.slots.map((s) => s.note);
+      const slotNotes = req.slots.map((s) => s.note);
       if (judged.bad.size) {
         // Refused pieces only are written again, once; the accepted ones stay as they are.
         const idx = [...judged.bad.keys()], kept = judged.items.filter((_, i) => !judged.bad.has(i));
@@ -615,7 +626,7 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
           const about = a.slots[i]!.about?.replace(/[.\s]+$/, "");
           if (!about) throw new AppError(why, 502, "campaign_bad_plan");
           judged.items[i] = { ...judged.items[i]!, subject: about, why: "", angle: "" };
-          notes[i] = [notes[i], "The planner's subject for this piece was refused twice by the checks, so your own instruction for the slot is used as the subject."].filter(Boolean).join(" ");
+          slotNotes[i] = [slotNotes[i], "The planner's subject for this piece was refused twice by the checks, so your own instruction for the slot is used as the subject."].filter(Boolean).join(" ");
         }
         if (judged.bad.size) { judged = judgePlan({ items: judged.items }, a, req.slots, w.facts, true); if (judged.bad.size) throw new AppError([...judged.bad.values()].join(" "), 502, "campaign_bad_plan"); }
       }
@@ -625,13 +636,13 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
         const m = video ? chooseMethod(a.production.tier, av, { clips: it.clips.length }, a.production.method) : null;
         const production = m ? { method: m.method, label: m.proposal.label, tier: m.tier, why: m.why, time: m.proposal.time, cost: m.proposal.cost, alternatives: m.alternatives.map((x) => ({ label: x.label, state: x.state, why: x.why })) } : undefined;
         return { campaignId: c.id, brandId: c.brandId, index, platform: sl.platform, format: it.format, language, pillar: it.pillar, objective: objectiveOf(a.objectives, sl.platform),
-          brief: J({ subject: it.subject, why: it.why, audience: it.audience, angle: it.angle, about: sl.about, clips: it.clips, note: notes[i] ?? null, source: src ? { title: src.title, url: src.url, summary: src.summary, from: src.source } : null, ...(editionOf !== undefined ? { editionOf } : {}), ...(production ? { production } : {}) } satisfies Brief & { note: string | null }) };
+          brief: J({ subject: it.subject, why: it.why, audience: it.audience, angle: it.angle, about: sl.about, ...((sl as { destination?: Destination }).destination ? { destination: (sl as { destination?: Destination }).destination } : {}), clips: it.clips, note: slotNotes[i] ?? null, source: src ? { title: src.title, url: src.url, summary: src.summary, from: src.source } : null, ...(editionOf !== undefined ? { editionOf } : {}), ...(production ? { production } : {}) } satisfies Brief & { note: string | null }) };
       };
       // Every concept is one piece per language: the other languages are editions of the first, written separately from the same brief.
       const rows = [...items.map((it, i) => row(it, i, i, a.slots[i]!.language ?? a.languages[0]!)), ...more.flatMap((lang, k) => items.map((it, i) => row(it, i, items.length * (k + 1) + i, lang, i)))];
       await prisma.$transaction([
         prisma.campaignItem.createMany({ data: rows }),
-        prisma.campaign.update({ where: { id: c.id }, data: { status: "writing", plan: J({ items, notes: notes.filter(Boolean) }) } }),
+        prisma.campaign.update({ where: { id: c.id }, data: { status: "writing", plan: J({ items, notes: slotNotes.filter(Boolean) }) } }),
         // The research the plan chose keeps why it matters to this business and how it is being adapted. Both sentences are the planner's.
         ...items.flatMap((it) => { const src = it.source > 0 ? w.research[it.source - 1] : undefined; return src ? [prisma.researchItem.update({ where: { id: src.id }, data: { relevance: it.why.slice(0, 500), adaptation: it.angle.slice(0, 500) } })] : []; }),
       ]);
@@ -665,6 +676,10 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
         await prisma.campaignItem.update({ where: { id: item.id }, data: { brief: J(brief) } }); item.brief = brief as never;
       }
       const req = writeRequest(item, w, await knowledgeBrief(c.brandId, `${brief.subject} ${brief.angle}`, tutorial ? 500 : 1800)), key = `item${item.index + 1}`;
+      const notes = (c.config as { notes?: string } | null)?.notes; if (notes) req.user += `\n\n${notes}`;
+      // Found by the app itself: when the source video was watched, the writer gets what was seen and not only its title.
+      if (!notes && brief.source?.url) { const { watchedNotes, watchedOf } = await import("./watch"), seen = await prisma.videoReference.findUnique({ where: { brandId_url: { brandId: c.brandId, url: brief.source.url } } }), wt = seen && watchedOf(seen); if (wt) req.user += `\n\n${watchedNotes(wt)}`; }
+      if (brief.destination) req.user += `\n\n${DESTINATION[brief.destination]}`;
       if (first) req.user += `\n\n${editionNote(item.language, first)}`;
       // Update 010: with no recording there was no demonstration. The writer is told so before it writes, and the check refuses it afterwards.
       if (!tutorial && !brief.clips.length) req.user += "\n\nNothing was filmed, tested or measured for this piece. Do not tell of anything that you, we or the business did, tried, asked, saw or lost, and do not speak of \"my\" computer, files or agent. Explain what the sources say, name them, and say plainly what is not known.";
@@ -1019,6 +1034,7 @@ export async function decideItem(userId: string, itemId: string, input: z.infer<
       if (pol.paused) throw new AppError("This account is paused: nothing can be scheduled on it until you resume it.", 409, "account_paused");
       if (pol.mode === "drafts") throw new AppError("This account takes drafts only. Approve the piece without a time, or change the account's mode.", 409, "account_drafts_only"); }
     const route = (await capabilityMatrix(item.brandId)).find((r) => r.platform === item.platform && r.format === item.format);
+    const wrong = destinationRefused(item, account); if (wrong) throw new AppError(wrong, 422, "item_wrong_destination");
     if (account.provider !== AGENTS[item.platform as AgentPlatform].provider || route?.route !== "publish") throw new AppError(route?.why ?? "This piece cannot be published directly. Approve it without a time and post the files by hand.", 422, "item_export_only");
     const { createPost, schedulePost } = await import("./posts"), media = FORMATS[item.format as FormatId].kind === "video" ? item.mediaIds.slice(0, 1) : item.mediaIds.filter((_, i, a) => item.format !== "pdf_carousel" || i === a.length - 1);
     const post = await createPost(userId, item.brandId, { title: (item.brief as unknown as Brief).subject.slice(0, 190), body: postText(item.format as FormatId, item.content), tags: [], mediaIds: media, targets: [{ socialAccountId: account.id, overrides: {} }], campaignTag: `autopilot:${item.campaignId}` });
@@ -1033,7 +1049,7 @@ export async function autopublishJob(campaignId: string) {
   const a = autopilotOf(c.brand); if (a.mode !== "full" || !a.fullSince || a.paused) return { skipped: "not in full autopilot" };
   const routes = await capabilityMatrix(c.brandId), accounts = await prisma.socialAccount.findMany({ where: { brandId: c.brandId, status: "connected" } }), skipped: string[] = []; let scheduled = 0;
   for (const [n, item] of c.items.entries()) {
-    const clean = item.status === "ready" && !(item.qc as { legal?: { needed?: boolean } } | null)?.legal?.needed && ((item.qc as { checks?: Check[] } | null)?.checks ?? []).every((k) => k.ok !== false), account = accounts.find((x) => x.provider === AGENTS[item.platform as AgentPlatform].provider);
+    const clean = item.status === "ready" && !(item.qc as { legal?: { needed?: boolean } } | null)?.legal?.needed && ((item.qc as { checks?: Check[] } | null)?.checks ?? []).every((k) => k.ok !== false), account = accounts.find((x) => x.provider === AGENTS[item.platform as AgentPlatform].provider && !destinationRefused(item, x));
     if (!clean || !account || routes.find((r) => r.platform === item.platform && r.format === item.format)?.route !== "publish") continue;
     const [h, m] = a.hours.from.split(":").map(Number) as [number, number], at = new Date(c.weekOf.getTime() + (n % 7) * 86_400_000 + (h * 60 + m + (n % 4) * 90) * 60_000);
     if (at.getTime() < Date.now()) continue;

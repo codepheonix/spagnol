@@ -103,10 +103,12 @@ export function registerAllHandlers(): void {
   registerJobHandler("campaign_weekly", async (job) => (await import("./campaign")).weeklyCampaignJob(String((job.payload as { brandId: string }).brandId)));
   registerJobHandler("campaign_autopublish", async (job) => (await import("./campaign")).autopublishJob(String((job.payload as { campaignId: string }).campaignId)));
   // Update 010: discovery on its own schedule, the editorial director's day and week.
-  registerJobHandler("discovery_cycle", async (job) => { const p = job.payload as { brandId: string; cycle: "3h" | "6h" }; return (await import("./continuous")).discoveryCycleJob(String(p.brandId), p.cycle); });
+  registerJobHandler("discovery_cycle", async (job) => { const p = job.payload as { brandId: string; cycle: "3h" | "6h" | "12h" }; return (await import("./continuous")).discoveryCycleJob(String(p.brandId), p.cycle); });
   registerJobHandler("continuous_follow", async (job) => { const brandId = String((job.payload as { brandId: string }).brandId), { syncBriefs, collectPerformance } = await import("./autonomy"), { fillCalendar } = await import("./editorial"), { clockNow } = await import("./continuous"), { now } = await clockNow(); return { followed: await syncBriefs(brandId), placed: await fillCalendar(brandId, now), reviews: await collectPerformance(brandId, now) }; });
 registerJobHandler("editorial_daily", async (job) => (await import("./editorial")).editorialDailyJob(String((job.payload as { brandId: string }).brandId)));
   registerJobHandler("editorial_weekly", async (job) => (await import("./editorial")).editorialWeeklyJob(String((job.payload as { brandId: string }).brandId)));
+  // Update 017: Gemini watches one public YouTube video.
+  registerJobHandler("watch_reference", async (job) => (await import("./watch")).watchJob(String((job.payload as { referenceId: string }).referenceId)));
   registerJobHandler("generation_run", async (job) => generationRunJob(String((job.payload as { id: string }).id)));
 
   registerJobHandler("noop_permanent_fail", async () => {

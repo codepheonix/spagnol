@@ -73,6 +73,15 @@ It uses each platform's official API. Not a clone of any other product's UI or s
 - An assistant's text passes the same checks as any writer's. Do not add a shortcut.
 - `assistant-connect.ts` is the sign-in for assistants. Only the callback addresses in `assistantOf` may receive a code: add one only from the vendor's own documentation. A connection made by signing in is always a rehearsal and never holds approve, schedule or publish.
 
+## Trends, watching and destinations (Update 017)
+- `trendsearch.ts` asks every network separately. Never show one network's results for another; name every source on the hit. `capabilityBoard` says WORKING only for what is configured now.
+- `watch.ts`: a video counts as watched only when Gemini answered with scene times that fit its length (`analysis.watched`). A failed attempt stores its reason and the reference stays metadata only. Claims from a video reach the writer marked as not verified.
+- `gemini.ts`: the key is used only after the owner confirmed that its project has no billing; Google does not report that. No model name in code: the newest plain Flash model is read from Google.
+- `tiktok-social.ts` calls only `TIKTOK_READ`. Its posting and comment tools stay unused, and their rights are not asked for.
+- Figures an assistant found on the web are stored as "reported by …, not checked" (`saveFinding`) and get no score.
+- LinkedIn: `brief.destination` is personal or company; `destinationRefused` guards every way to schedule. Add it to any new one.
+- `freeModel` lists what may answer with a $0 limit. Add to it only what cannot be charged.
+
 ## Hosting (Update 016)
 - Production is one server: `deploy/` holds the images, compose file, reverse proxy, scripts and timers; `docs/deploy/HOSTBRR-PRODUCTION.md` explains them. A push to `main` is a production deployment: checks, images, a GitHub release, then the server installs it by itself and goes back when it is not healthy.
 - Images are built on GitHub, never on the server (4 GB of memory). Only `caddy` may publish ports: Docker bypasses the firewall.

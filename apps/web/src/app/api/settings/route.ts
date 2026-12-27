@@ -1,3 +1,4 @@
+import { saveYoutubeKey } from "@sm/core";
 import { z } from "zod";
 import { cookies } from "next/headers";
 import { prisma } from "@sm/db";
@@ -78,7 +79,7 @@ export const POST = handle(async (req) => {
       const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=id&chart=mostPopular&maxResults=1&key=${encodeURIComponent(input.youtubeApiKey)}`, { redirect: "error", signal: AbortSignal.timeout(15_000) }).catch(() => null);
       if (!r || r.status !== 200) throw new HttpError(422, "YouTube refused this key. Check that the YouTube Data API v3 is enabled for it.", "youtube_key_refused");
     }
-    await setSecretSetting("youtube.apiKey", input.youtubeApiKey || null);
+    await saveYoutubeKey(user.id, input.youtubeApiKey);
     changed.push("youtube.apiKey");
   }
   if (input.locale || input.timezone) {

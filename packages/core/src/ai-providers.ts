@@ -3,6 +3,8 @@
  *   - anthropic:  a Claude API key (sk-ant-…), called through Anthropic's Messages API.
  *   - openrouter: an OpenRouter key (sk-or-…), hundreds of models, open and closed.
  *   - openai:     an OpenAI API key (sk-proj-…). A ChatGPT subscription is not API access.
+ *   - gemini:     a Google AI Studio key (AIza… or AQ.…), through Google's OpenAI-compatible address. Its free tier is used
+ *                 only after the owner confirmed that the key's project has no billing (see gemini.ts).
  *   - local:      a model server next to a worker (Ollama, llama.cpp, LM Studio). The
  *                 hosted app cannot reach it, so the local worker asks it and sends the text back.
  *   - custom:     any OpenAI-compatible server (Together, Groq, DeepInfra, Featherless, a model
@@ -17,14 +19,15 @@
 import { assertPublicHttpsUrl, readLimited } from "@sm/integrations";
 import { AppError } from "./connections";
 
-export type AiProvider = "anthropic" | "openrouter" | "openai" | "local" | "custom";
-export const AI_PROVIDERS: AiProvider[] = ["anthropic", "openrouter", "openai", "local", "custom"];
+export type AiProvider = "anthropic" | "openrouter" | "openai" | "gemini" | "local" | "custom";
+export const AI_PROVIDERS: AiProvider[] = ["anthropic", "openrouter", "openai", "gemini", "local", "custom"];
 export interface AiConfig { provider: AiProvider; apiKey: string; baseUrl: string; model: string }
 export interface AiModel { id: string; name: string; contextLength: number | null }
 
 const ANTHROPIC = "https://api.anthropic.com/v1";
 const OPENROUTER = "https://openrouter.ai/api/v1";
 const OPENAI = "https://api.openai.com/v1";
+export const GEMINI_CHAT = "https://generativelanguage.googleapis.com/v1beta/openai";
 const ANTHROPIC_VERSION = "2023-06-01";
 const MAX_ANSWER = 8 * 1024 * 1024; // model lists can be large
 const isProvider = (v: unknown): v is AiProvider => typeof v === "string" && (AI_PROVIDERS as string[]).includes(v);
@@ -43,6 +46,7 @@ export async function resolveBaseUrl(provider: AiProvider, customBase: string | 
   if (provider === "anthropic") return ANTHROPIC;
   if (provider === "openrouter") return OPENROUTER;
   if (provider === "openai") return OPENAI;
+  if (provider === "gemini") return GEMINI_CHAT;
   if (provider === "local") return "";
   if (!customBase) throw new AppError("Enter the address of the AI server (for example https://api.together.xyz/v1).", 422, "ai_base_required");
   const url = await assertPublicHttpsUrl(customBase.trim()).catch((e: Error) => {
@@ -87,11 +91,14 @@ async function call<T>(cfg: Pick<AiConfig, "provider" | "apiKey" | "baseUrl">, p
 }
 
 function providerError(status: number, data: unknown): AppError {
-  const d = (data ?? {}) as { error?: { message?: string } | string; message?: string };
+  const d = ((Array.isArray(data) ? data[0] : data) ?? {}) as { error?: { message?: string } | string; message?: string };
   const msg = (typeof d.error === "string" ? d.error : d.error?.message) ?? d.message ?? `HTTP ${status}`;
   if (status === 401 || status === 403) return new AppError(`The AI provider refused the key: ${String(msg).slice(0, 200)}`, 422, "ai_key_refused");
   if (status === 404) return new AppError(`The AI provider does not know this model or address: ${String(msg).slice(0, 200)}`, 422, "ai_not_found");
-  if (status === 429) return new AppError("The AI provider's rate limit or credit was reached. Try again later or check your balance.", 429, "ai_rate_limited");
+  // The provider's own words say which limit it was (a busy free model, the day's free requests, an empty balance).
+  const raw = (typeof d.error === "object" ? (d.error as { metadata?: { raw?: string } }).metadata?.raw : undefined) ?? msg;
+  if (status === 429) return new AppError(`The AI provider's limit was reached: ${String(raw).replace(/\s+/g, " ").slice(0, 260)}`, 429, "ai_rate_limited");
+  if (status === 402) return new AppError(`The AI provider asks for credit: ${String(msg).slice(0, 200)}`, 402, "ai_no_credit");
   return new AppError(`AI request failed: ${String(msg).slice(0, 200)}`, 502, "ai_error");
 }
 

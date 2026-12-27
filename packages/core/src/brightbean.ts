@@ -233,6 +233,8 @@ export async function syncBrightBeanAccounts(userId: string, brandId: string): P
       lastCheckedAt: new Date(),
       lastError: ch.needsReconnect ? "Reconnect this channel in BrightBean (Workspace settings → Social Accounts)." : null,
       gatewayAccountId: ch.id,
+      // BrightBean names both LinkedIn kinds "linkedin". Its documentation gives a first comment to company pages only, which tells them apart.
+      ...(provider === "linkedin" ? { accountType: ch.capabilities?.firstComment ? "organization" : "personal" } : {}),
       metadata: { brightbean: { platform: ch.platform, capabilities: ch.capabilities } },
     };
     const existing = await prisma.socialAccount.findFirst({ where: { brandId, backend: "brightbean", externalAccountId: ch.id } });

@@ -149,7 +149,7 @@ describe("Update 011: the six integration states", () => {
   });
   it("says TikTok discovery cannot be used and Instagram and Reddit wait for an approval", () => {
     const by = Object.fromEntries(DISCOVERY_PROVIDERS.map((p) => [p.id, p.needs]));
-    expect(by.tiktok).toBe("unavailable"); expect(by.tiktok_mcp).toBe("unavailable"); expect(by.instagram).toBe("approval"); expect(by.reddit).toBe("approval"); expect(by.youtube).toBe("credentials");
+    expect(by.tiktok).toBe("unavailable"); expect(by.tiktok_mcp).toBe("credentials"); expect(by.instagram).toBe("approval"); expect(by.reddit).toBe("approval"); expect(by.youtube).toBe("credentials");
   });
 });
 

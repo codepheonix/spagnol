@@ -1,22 +1,24 @@
 "use client";
 /** The manual workflow (Update 013): Discover → Generate → Edit → Publish. Thin screens over the services in packages/core/src/manual.ts. */
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 
 const num = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} K` : String(n));
 const dur = (s: number | null | undefined) => (s === null || s === undefined ? "—" : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
-const NAME: Record<string, string> = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook", reddit: "Reddit", upload: "Your file", other: "Web" };
+const NAME: Record<string, string> = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook", reddit: "Reddit", linkedin: "LinkedIn", hackernews: "Hacker News", upload: "Your file", other: "Web" };
 function useBusy() { const [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState<string | null>(null); const run = async (k: string, fn: () => Promise<void>) => { setBusy(k); setErr(null); try { await fn(); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } }; return { busy, err, run, setErr }; }
 
-export interface RefCard { id: string | null; platform: string; url: string | null; externalId: string | null; title: string; author: string | null; publishedAt?: string | null; seconds?: number | null; views?: number | null; likes?: number | null; comments?: number | null; source?: string | null }
+export interface RefCard { id: string | null; platform: string; url: string | null; externalId: string | null; title: string; author: string | null; publishedAt?: string | null; seconds?: number | null; views?: number | null; likes?: number | null; comments?: number | null; source?: string | null; /** none | queued | analysing | watched | failed */ watch?: string; watchError?: string | null; canWatch?: boolean }
 
 /** One reference as the owner sees it before deciding: picture, title, creator, figures the platform gave, and the three actions. */
 export function ReferenceCard({ r, brandId, saved, onSaved, actions = true }: { r: RefCard; brandId: string; saved?: boolean; onSaved?: (id: string) => void; actions?: boolean }) {
-  const router = useRouter(), { busy, err, run } = useBusy(), [show, setShow] = useState(false), [id, setId] = useState(r.id), yt = r.platform === "youtube" && r.externalId;
-  const keep = async (): Promise<string> => { if (id) return id; const x = await api<{ reference: { id: string } }>("/api/viral/discover", { method: "PUT", json: { brandId, externalId: r.externalId } }); setId(x.reference.id); onSaved?.(x.reference.id); return x.reference.id; };
+  const router = useRouter(), { busy, err, run } = useBusy(), [show, setShow] = useState(false), [id, setId] = useState(r.id), [watch, setWatch] = useState({ state: r.watch ?? "none", why: r.watchError ?? null }), yt = r.platform === "youtube" && r.externalId;
+  const keep = async (): Promise<string> => { if (id) return id; const x = r.platform === "youtube" ? await api<{ reference: { id: string } }>("/api/viral/discover", { method: "PUT", json: { brandId, externalId: r.externalId } }) : await api<{ reference: { id: string } }>("/api/viral/references", { method: "POST", json: { brandId, url: r.url, ...(r.title ? { title: r.title.slice(0, 300) } : {}) } }); setId(x.reference.id); onSaved?.(x.reference.id); return x.reference.id; };
+  const working = watch.state === "queued" || watch.state === "analysing", text = r.platform === "linkedin" || r.platform === "reddit" || r.platform === "hackernews";
+  useEffect(() => { if (!working || !id) return; const t = setInterval(() => { void api<{ status: string; error: string | null; watched: boolean }>(`/api/viral/references/${id}/watch`).then((x) => { if (x.status === "queued" || x.status === "analysing") return; setWatch({ state: x.status === "failed" ? "failed" : x.watched ? "watched" : "none", why: x.error }); router.refresh(); }).catch(() => undefined); }, 5000); return () => clearInterval(t); }, [working, id, router]);
   return (
-    <article className="card" style={{ display: "grid", gap: 10 }}>
+    <article className="card" style={{ display: "grid", gap: 10, alignContent: "start" }}>
       {yt && (show
         ? <iframe title={`Preview: ${r.title}`} src={`https://www.youtube-nocookie.com/embed/${r.externalId}`} allow="encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", aspectRatio: "16 / 9", border: 0, borderRadius: 10, background: "#000" }} />
         : <button type="button" onClick={() => setShow(true)} aria-label={`Preview ${r.title} here`} style={{ padding: 0, border: 0, background: "none", cursor: "pointer", position: "relative" }}>
@@ -28,12 +30,14 @@ export function ReferenceCard({ r, brandId, saved, onSaved, actions = true }: { 
         <h3 style={{ margin: 0, fontSize: 17, lineHeight: 1.3 }}>{r.title || "Untitled video"}</h3>
         <p className="small muted" style={{ margin: "4px 0 0" }}>{NAME[r.platform] ?? r.platform}{r.author ? ` · ${r.author}` : ""}{r.publishedAt ? ` · ${new Date(r.publishedAt).toLocaleDateString()}` : ""}{r.seconds !== undefined ? ` · ${dur(r.seconds)}` : ""}</p>
         {(r.views !== undefined || r.likes !== undefined) && <p className="small" style={{ margin: "4px 0 0" }}>Views {num(r.views)} · Likes {num(r.likes)} · Comments {num(r.comments)}{r.source ? <span className="muted"> ({r.source})</span> : null}</p>}
-        {!yt && r.url && <p className="small muted" style={{ margin: "4px 0 0" }}>{NAME[r.platform] ?? "This site"} does not allow a preview here. Open the original to watch it.</p>}
+        {!yt && r.url && !text && <p className="small muted" style={{ margin: "4px 0 0" }}>{NAME[r.platform] ?? "This site"} does not allow a preview here. Open the original to watch it.</p>}
       </div>
+      {(watch.state !== "none") && <p className="small" role="status" style={{ margin: 0 }}>{working ? <><span className="badge">Being watched</span> Gemini is watching this video. It takes one to three minutes.</> : watch.state === "watched" ? <><span className="badge ok">Watched</span> <a href={`/create?reference=${id}`}>See what it found</a></> : <><span className="badge err">Not watched</span> {watch.why}</>}</p>}
       {actions && <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        {r.url && <a className="btn" href={r.url} target="_blank" rel="noreferrer noopener">Watch original</a>}
-        <button className="primary" disabled={busy !== null} onClick={() => void run("use", async () => { router.push(`/create?reference=${await keep()}`); })}>{busy === "use" ? "Opening…" : "Use this video"}</button>
-        <button disabled={busy !== null || Boolean(id) || saved} onClick={() => void run("save", async () => { await keep(); router.refresh(); })}>{id || saved ? "Saved" : busy === "save" ? "Saving…" : "Save reference"}</button>
+        {r.platform !== "hackernews" && <button className="primary" disabled={busy !== null} onClick={() => void run("use", async () => { router.push(`/create?reference=${await keep()}`); })}>{busy === "use" ? "Opening…" : "Create our version"}</button>}
+        {yt && <button disabled={busy !== null || working} onClick={() => void run("watch", async () => { const x = await keep(); await api(`/api/viral/references/${x}/watch`, { method: "POST" }); setWatch({ state: "queued", why: null }); })}>{busy === "watch" ? "Starting…" : watch.state === "watched" ? "Watch it again" : "Analyse video"}</button>}
+        {r.url && <a className="btn" href={r.url} target="_blank" rel="noreferrer noopener">{text ? "Read original" : "Watch original"}</a>}
+        {r.platform !== "hackernews" && <button disabled={busy !== null || Boolean(id) || saved} onClick={() => void run("save", async () => { await keep(); router.refresh(); })}>{id || saved ? "Saved" : busy === "save" ? "Saving…" : "Save"}</button>}
       </div>}
       {err && <div className="msg err" role="alert">{err}</div>}
     </article>
@@ -45,50 +49,14 @@ export function PasteLink({ brandId }: { brandId: string }) {
   const router = useRouter(), { busy, err, run } = useBusy(), [url, setUrl] = useState("");
   return (
     <form onSubmit={(e) => { e.preventDefault(); void run("paste", async () => { const r = await api<{ reference: { id: string } }>("/api/viral/references", { method: "POST", json: { brandId, url: url.trim() } }); router.push(`/discover?show=${r.reference.id}`); router.refresh(); setUrl(""); }); }}>
-      <label htmlFor="paste-url" style={{ fontSize: 18, fontWeight: 600 }}>Paste a YouTube, Instagram or TikTok link</label>
+      <label htmlFor="paste-url" style={{ fontSize: 18, fontWeight: 600 }}>Paste a link from YouTube, Instagram, TikTok, LinkedIn or Reddit</label>
       <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
         <input id="paste-url" type="url" inputMode="url" required placeholder="https://www.youtube.com/watch?v=…" value={url} onChange={(e) => setUrl(e.target.value)} style={{ flex: "1 1 320px" }} />
-        <button className="primary" disabled={busy !== null || url.trim().length < 12}>{busy ? "Reading…" : "Show this video"}</button>
+        <button className="primary" disabled={busy !== null || url.trim().length < 12}>{busy ? "Reading…" : "Show it"}</button>
       </div>
-      <p className="small muted" style={{ margin: "6px 0 0" }}>The public title and creator are read from the platform. The video itself is not downloaded.</p>
+      <p className="small muted" style={{ margin: "6px 0 0" }}>The public title and creator are read when the platform gives them. Nothing is downloaded.</p>
       {err && <div className="msg err" role="alert">{err}</div>}
     </form>
-  );
-}
-
-interface Found { externalId: string; url: string; title: string; author: string; publishedAt: string; seconds: number | null; views: number | null; likes: number | null; comments: number | null }
-export interface SourceState { id: string; label: string; state: string; why: string | null }
-
-/** OPTION A: search automatically. YouTube first; the other sources say honestly what state they are in. */
-export function SearchTrends({ brandId, youtube, sources }: { brandId: string; youtube: boolean; sources: SourceState[] }) {
-  const router = useRouter(), { busy, err, run } = useBusy();
-  const [q, setQ] = useState(""), [platform, setPlatform] = useState("youtube"), [language, setLanguage] = useState(""), [region, setRegion] = useState("IT"), [period, setPeriod] = useState("30d"), [length, setLength] = useState("any"), [minViews, setMinViews] = useState(""), [key, setKey] = useState("");
-  const [found, setFound] = useState<Found[] | null>(null), [when, setWhen] = useState("");
-  const other = sources.find((s) => s.id === platform);
-  const search = () => run("search", async () => { const r = await api<{ videos: Found[]; at: string }>("/api/viral/discover", { method: "POST", json: { brandId, query: q, region, period, length, limit: 24, ...(language ? { language } : {}), ...(minViews ? { minViews: Number(minViews) } : {}) } }); setFound(r.videos); setWhen(r.at); });
-  return (
-    <div>
-      <form className="row" style={{ flexWrap: "wrap", gap: 10, alignItems: "end" }} onSubmit={(e) => { e.preventDefault(); if (platform === "youtube" && youtube) void search(); }}>
-        <div style={{ flex: "2 1 260px" }}><label htmlFor="dt-q">Topic</label><input id="dt-q" type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Local AI, Hermes Agent, RAG, business automation…" /></div>
-        <div><label htmlFor="dt-p">Platform</label><select id="dt-p" value={platform} onChange={(e) => setPlatform(e.target.value)}><option value="youtube">YouTube</option>{sources.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
-        <div><label htmlFor="dt-l">Language</label><select id="dt-l" value={language} onChange={(e) => setLanguage(e.target.value)}><option value="">Any</option><option value="en">English</option><option value="it">Italian</option><option value="es">Spanish</option><option value="de">German</option><option value="fr">French</option></select></div>
-        <div><label htmlFor="dt-c">Country</label><select id="dt-c" value={region} onChange={(e) => setRegion(e.target.value)}><option value="IT">Italy</option><option value="US">United States</option><option value="GB">United Kingdom</option><option value="DE">Germany</option><option value="FR">France</option><option value="ES">Spain</option></select></div>
-        <div><label htmlFor="dt-d">Published</label><select id="dt-d" value={period} onChange={(e) => setPeriod(e.target.value)}><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="all">Any time</option></select></div>
-        <div><label htmlFor="dt-len">Duration</label><select id="dt-len" value={length} onChange={(e) => setLength(e.target.value)}><option value="any">Any</option><option value="short">Under 4 minutes</option><option value="medium">4 to 20 minutes</option><option value="long">Over 20 minutes</option></select></div>
-        <div><label htmlFor="dt-v">Views at least</label><input id="dt-v" type="text" inputMode="numeric" pattern="[0-9]*" value={minViews} onChange={(e) => setMinViews(e.target.value.replace(/\D/g, ""))} placeholder="Any" style={{ width: 110 }} /></div>
-        <button className="primary" disabled={busy !== null || q.trim().length < 2 || platform !== "youtube" || !youtube}>{busy === "search" ? "Searching…" : "Search"}</button>
-      </form>
-      {platform !== "youtube" && other && <div className="msg" role="status" style={{ marginTop: 10 }}><b>{other.label}: {other.state}.</b> {other.why} <a href={`/integrations#src-${other.id}`}>What is needed</a>. You can still paste a link from {other.label.split(" ")[0]} above.</div>}
-      {platform === "youtube" && !youtube && <div className="msg" role="status" style={{ marginTop: 10 }}>
-        <b>YouTube search needs a free key from Google</b> (about 10 minutes, no cost). <a href="/integrations#src-youtube">The exact steps</a>. Paste the key here and it is checked with YouTube and stored encrypted. Pasting a link above works without it.
-        <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}><input type="password" autoComplete="off" aria-label="YouTube Data API key" placeholder="YouTube Data API key" value={key} onChange={(e) => setKey(e.target.value)} style={{ flex: "1 1 260px" }} /><button disabled={busy !== null || key.trim().length < 20} onClick={() => void run("key", async () => { await api("/api/settings/youtube", { method: "POST", json: { key: key.trim() } }); setKey(""); router.refresh(); })}>{busy === "key" ? "Checking with YouTube…" : "Check and save"}</button></div>
-      </div>}
-      {err && <div className="msg err" role="alert">{err}</div>}
-      {found && (found.length
-        ? <><p className="small muted" style={{ marginTop: 14 }}>{found.length} videos from the YouTube Data API, most viewed first, read {new Date(when).toLocaleString()}. Nothing is generated until you choose one.</p>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 14 }}>{found.map((v) => <ReferenceCard key={v.externalId} brandId={brandId} r={{ id: null, platform: "youtube", url: v.url, externalId: v.externalId, title: v.title, author: v.author, publishedAt: v.publishedAt, seconds: v.seconds, views: v.views, likes: v.likes, comments: v.comments, source: "YouTube" }} />)}</div></>
-        : <p className="msg" role="status" style={{ marginTop: 14 }}>YouTube found no video for these filters. Widen the dates or remove the minimum views.</p>)}
-    </div>
   );
 }
 
@@ -96,18 +64,27 @@ export function SearchTrends({ brandId, youtube, sources }: { brandId: string; y
 // GENERATE
 // ---------------------------------------------------------------------------------------------
 export interface OutputOption { id: string; label: string; built: boolean; why: string | null }
-export function GenerateForm({ brandId, referenceId, outputs, styles, canWrite, canRender, writeWhy, renderWhy, running }: { brandId: string; referenceId: string | null; outputs: OutputOption[]; styles: Array<[string, string]>; canWrite: boolean; canRender: boolean; writeWhy: string; renderWhy: string; running: string | null }) {
+export function GenerateForm({ brandId, referenceId, outputs, styles, canWrite, canRender, writeWhy, renderWhy, running, companyPage = true }: { companyPage?: boolean; brandId: string; referenceId: string | null; outputs: OutputOption[]; styles: Array<[string, string]>; canWrite: boolean; canRender: boolean; writeWhy: string; renderWhy: string; running: string | null }) {
   const router = useRouter(), { busy, err, run } = useBusy(), [writer, setWriter] = useState<"app" | "assistant">(canWrite ? "app" : "assistant"), ready = canWrite || writer === "assistant";
   const [how, setHow] = useState(""), [lang, setLang] = useState<"en" | "it" | "both">("both"), [pick, setPick] = useState<string[]>(["instagram_reel"]), [style, setStyle] = useState(styles[0]?.[0] ?? "explained");
+  const [ch, setCh] = useState({ keepSubject: true, similarPacing: false, depth: "same", demonstration: false, length: "same" });
   const toggle = (id: string) => setPick((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])), wantsVideo = pick.some((p) => /reel|video|short/.test(p)), pieces = pick.length * (lang === "both" ? 2 : 1);
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void run("go", async () => { const r = await api<{ campaignId: string }>("/api/create", { method: "POST", json: { brandId, referenceId, how, languages: lang === "both" ? ["en", "it"] : [lang], outputs: pick, style, writer } }); router.push(`/autopilot/${r.campaignId}`); }); }}>
+    <form onSubmit={(e) => { e.preventDefault(); void run("go", async () => { const r = await api<{ campaignId: string }>("/api/create", { method: "POST", json: { brandId, referenceId, how, languages: lang === "both" ? ["en", "it"] : [lang], outputs: pick, style, writer, choices: ch } }); router.push(`/autopilot/${r.campaignId}`); }); }}>
       <label htmlFor="gen-how" style={{ fontSize: 18, fontWeight: 600 }}>How would you like to create your version?</label>
       <textarea id="gen-how" rows={3} maxLength={400} value={how} onChange={(e) => setHow(e.target.value)} placeholder="Create our own version of this tutorial. Make it more explanatory, use original demonstrations. (Leave empty and AI Brain proposes an original adaptation.)" style={{ marginTop: 8 }} />
+      <fieldset style={{ border: 0, padding: 0, margin: "14px 0 0" }}><legend style={{ fontWeight: 600 }}>What to keep and what to change</legend>
+        <div className="row" style={{ gap: 14, flexWrap: "wrap", marginTop: 6 }}>
+          {referenceId && ([["keepSubject", "Keep the subject"], ["similarPacing", "Similar pace"]] as const).map(([k, l]) => <label key={k} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={ch[k]} onChange={(e) => setCh({ ...ch, [k]: e.target.checked })} />{l}</label>)}
+          <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={ch.demonstration} onChange={(e) => setCh({ ...ch, demonstration: e.target.checked })} />One more practical step</label>
+          <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>Explain it <select value={ch.depth} onChange={(e) => setCh({ ...ch, depth: e.target.value })}><option value="same">at the usual level</option><option value="technical">more technically</option><option value="beginner">for beginners</option></select></label>
+          <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>Length <select value={ch.length} onChange={(e) => setCh({ ...ch, length: e.target.value })}><option value="same">usual</option><option value="shorter">shorter</option><option value="longer">longer</option></select></label>
+        </div></fieldset>
       <fieldset style={{ border: 0, padding: 0, margin: "14px 0 0" }}><legend style={{ fontWeight: 600 }}>Language</legend>
         <div className="row" style={{ gap: 14, flexWrap: "wrap", marginTop: 6 }}>{([["en", "English"], ["it", "Italian"], ["both", "Both languages"]] as const).map(([v, l]) => <label key={v} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><input type="radio" name="gen-lang" checked={lang === v} onChange={() => setLang(v)} />{l}</label>)}</div>
       </fieldset>
       <fieldset style={{ border: 0, padding: 0, margin: "14px 0 0" }}><legend style={{ fontWeight: 600 }}>What to make (choose one or more)</legend>
+        <div className="row" style={{ gap: 8, marginTop: 6 }}><button type="button" onClick={() => setPick(["instagram_reel", "tiktok_video", "youtube_short", "linkedin_post", "linkedin_company_post"])}>One for every account</button></div>{!companyPage && pick.some((x) => x.startsWith("linkedin_company")) && <p className="small muted" style={{ margin: "6px 0 0" }}>Your company page is not connected yet: the piece is prepared and waits.</p>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 8, marginTop: 6 }}>{outputs.map((o) => <label key={o.id} className="card" style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: 10, opacity: o.built ? 1 : 0.6 }}><input type="checkbox" disabled={!o.built} checked={pick.includes(o.id)} onChange={() => toggle(o.id)} /><span>{o.label}{!o.built && <span className="small muted" style={{ display: "block" }}>{o.why}</span>}</span></label>)}</div>
       </fieldset>
       {wantsVideo && <div style={{ marginTop: 14 }}><label htmlFor="gen-style" style={{ fontWeight: 600 }}>How the video is made</label><select id="gen-style" value={style} onChange={(e) => setStyle(e.target.value)} style={{ marginTop: 6 }}>{styles.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>}
@@ -189,8 +166,8 @@ export function EditPiece({ id, status, content, video, canChange }: { id: strin
 // ---------------------------------------------------------------------------------------------
 // PUBLISH
 // ---------------------------------------------------------------------------------------------
-export interface PubAccount { id: string; provider: string; displayName: string | null; username: string | null; status: string; connected: boolean }
-export interface PubPiece { id: string; campaignId: string; platform: string; provider: string; label: string; language: string; status: string; title: string; scheduledFor: string | null; postId: string | null; publishable: boolean; why: string | null; receipts: Array<{ status: string; url: string | null; remoteId: string | null; error: string | null; at: string | null }> }
+export interface PubAccount { id: string; provider: string; accountType?: string | null; displayName: string | null; username: string | null; status: string; connected: boolean }
+export interface PubPiece { destination?: string | null; id: string; campaignId: string; platform: string; provider: string; label: string; language: string; status: string; title: string; scheduledFor: string | null; postId: string | null; publishable: boolean; why: string | null; receipts: Array<{ status: string; url: string | null; remoteId: string | null; error: string | null; at: string | null }> }
 interface Rehearsed { itemId: string; accountId: string; wouldSend: boolean; why: string | null; text: string | null; media: number; at: string | null }
 /** A wall-clock time in a named zone, as an instant. The owner's device may be in another zone; Europe/Rome is the default. */
 function zoned(local: string, zone: string): string { const [d, t] = local.split("T"), [y, m, day] = d!.split("-").map(Number), [h, min] = t!.split(":").map(Number), guess = Date.UTC(y!, m! - 1, day!, h!, min!); const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(guess)).map((x) => [x.type, x.value])); const shown = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute)); return new Date(guess - (shown - guess)).toISOString(); }
@@ -216,10 +193,10 @@ export function PublishBoard({ brandId, zone, accounts, pieces, paused: stopped,
         : <div className="row small muted" style={{ gap: 10, alignItems: "center" }}>Publishing is allowed. <button disabled={busy !== null} onClick={() => void setHold(true)}>{busy === "hold" ? "Working…" : "Hold everything"}</button></div>}
       {stopped && <div className="msg err" role="alert">Autopilot is stopped for this workspace: nothing can be scheduled until you resume it in Autopilot.</div>}
       {!accounts.length && <div className="msg" role="status">No social account is connected to this workspace yet. <a href="/connections">Connect an account</a>; your finished pieces wait here.</div>}
-      {accounts.map((a) => { const fits = open.filter((p) => p.provider === a.provider); return (
+      {accounts.map((a) => { const kind = a.provider !== "linkedin" ? "" : a.accountType === "organization" ? " company page" : " personal profile", fits = open.filter((p) => p.provider === a.provider && !(a.provider === "linkedin" && p.destination && (p.destination === "company") !== (a.accountType === "organization"))); return (
         <section key={a.id} className="card">
           <div className="row" style={{ justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ display: "inline-flex", gap: 8, alignItems: "center", fontWeight: 600 }}><input type="checkbox" checked={Boolean(on[a.id])} disabled={!a.connected} onChange={(e) => setOn({ ...on, [a.id]: e.target.checked })} aria-label={`Include ${a.displayName ?? a.provider} in Publish all selected`} />{NAME[a.provider] ?? a.provider}: {a.displayName ?? a.username ?? a.id}</label>
+            <label style={{ display: "inline-flex", gap: 8, alignItems: "center", fontWeight: 600 }}><input type="checkbox" checked={Boolean(on[a.id])} disabled={!a.connected} onChange={(e) => setOn({ ...on, [a.id]: e.target.checked })} aria-label={`Include ${a.displayName ?? a.provider} in Publish all selected`} />{NAME[a.provider] ?? a.provider}{kind}: {a.displayName ?? a.username ?? a.id}</label>
             <span className={`badge ${a.connected ? "ok" : "err"}`}>{a.connected ? "Connected" : `Not connected (${a.status})`}</span>
           </div>
           {!a.connected ? <p className="small">Reconnect this account in <a href="/connections">Social connections</a> before posting to it.</p> : !fits.length ? <p className="small muted">No finished piece for {NAME[a.provider] ?? a.provider} yet. <a href="/discover">Find a reference</a> and generate one.</p> : <>

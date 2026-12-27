@@ -2,7 +2,7 @@
 // scene lengths snapped to the music's half-beat grid, scenes filmed, music and effects synthesised
 // from the scenes' own cues, then one FFmpeg pass edits, grades, subtitles and mixes.
 import { spawn } from "node:child_process";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -169,6 +169,16 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out);
   await run(ffmpegPath(), args);
 
+  // 6b. The one-pass loudness filter can miss its target on a video with long quiet stretches. Then only the sound is made again: the pictures are copied as they are.
+  const first = await probe(out); let soundFixed = null;
+  if (first.loudnessLufs !== null && Math.abs(first.loudnessLufs + 14) > 1) {
+    await step("correct the sound level");
+    const fixed = path.join(outDir, `${board.id}.sound.mp4`), gain = -14 - first.loudnessLufs;
+    await run(ffmpegPath(), ["-y", "-hide_banner", "-v", "error", "-i", out, "-c:v", "copy", "-af", `volume=${gain.toFixed(2)}dB,alimiter=limit=0.794:level=disabled,aresample=48000`, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", fixed]);
+    const after = await probe(fixed);
+    if (after.loudnessLufs !== null && Math.abs(after.loudnessLufs + 14) < Math.abs(first.loudnessLufs + 14)) { await rename(fixed, out); soundFixed = { from: first.loudnessLufs, to: after.loudnessLufs }; }
+  }
+
   // 7. thumbnail + checks
   const thumb = path.join(outDir, `${board.id}.jpg`);
   await run(ffmpegPath(), ["-y", "-v", "error", "-ss", String(board.thumbAt ?? Math.min(total - 0.5, tl[0].dur * 0.85)), "-i", out, "-frames:v", "1", "-vf", "scale=720:-2", "-q:v", "3", thumb]);
@@ -184,6 +194,7 @@ export async function render(board, { outDir, modelDir, fps = 30, log = () => {}
     narration: { ...nar.engine, worstWordErrorRate: Math.max(0, ...nar.lines.map((l) => l.wer)), worstLetterErrorRate: Math.max(0, ...nar.lines.map((l) => l.ler)) },
     music: { bpm, mood: board.music?.mood, source: "synthesised locally (python/audio.py)", sceneChangesOnHalfBeat: true },
     sfxCues: cues.length,
+    repaired: { narrationLinesSpokenAgain: nar.lines.filter((l) => l.takes > 1).length, soundLevel: soundFixed },
     qc: {
       resolution: pr.video?.width === 1080 && pr.video?.height === 1920,
       hasAudio: !!pr.audio,

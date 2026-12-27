@@ -168,9 +168,9 @@ describe.skipIf(!dbOk)("the continuous service on a workspace", () => {
 
   it("each cycle is queued once for its time bucket", async () => {
     const t = new Date("2026-12-23T06:10:00Z"); await c.armContinuous(t, brandId); await c.armContinuous(new Date(t.getTime() + 20 * 60_000), brandId);   // only this test's workspace: a test never queues work for a real one
-    const jobs = await prisma.job.findMany({ where: { brandId, type: "discovery_cycle" } }); expect(jobs).toHaveLength(2);
+    const jobs = await prisma.job.findMany({ where: { brandId, type: "discovery_cycle" } }); expect(jobs).toHaveLength(3);
     await c.armContinuous(new Date(t.getTime() + 3 * 3600_000), brandId);
-    expect(await prisma.job.count({ where: { brandId, type: "discovery_cycle" } })).toBe(3);   // a new three-hour bucket, the same six-hour one
+    expect(await prisma.job.count({ where: { brandId, type: "discovery_cycle" } })).toBe(4);   // a new three-hour bucket, the same six- and twelve-hour ones
     expect(await prisma.job.count({ where: { brandId, type: "editorial_daily" } })).toBe(1);
   });
 

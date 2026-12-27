@@ -120,7 +120,7 @@ describe.skipIf(!dbOk)("workers, analysis and rehearsal", () => {
     const up = await c.startWorkerUpload(w, job!.id, { filename: "v.mp4", mimeType: "video/mp4", sizeBytes: video.length });
     await c.putWorkerUpload(w, job!.id, up.mediaId, video);
     await c.completeCreativeJob(w, job!.id, { videoMediaId: up.mediaId, report: { qc: { resolution: true, hasAudio: true, lengthOk: true, loudnessOk: true, narrationOk: false } } });
-    expect(await prisma.videoVariant.findFirstOrThrow({ where: { projectId: p.id } })).toMatchObject({ status: "failed", error: "Quality check failed: narration" });
+    expect(await prisma.videoVariant.findFirstOrThrow({ where: { projectId: p.id } })).toMatchObject({ status: "failed", error: expect.stringMatching(/^Quality check failed: narration \(/) });
   });
 
   it("pauses, cancels, retries, and recovers work from a computer that went silent", async () => {
