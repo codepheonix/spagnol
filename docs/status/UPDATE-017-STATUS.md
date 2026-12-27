@@ -22,7 +22,7 @@ target, and voice lines that were not tried again.
 ## First full run on production (27 December 2026, 15:28 to 17:08 UTC)
 Reference: a real YouTube tutorial found by the app. Written by an assistant through `/api/mcp`, every figure found by the app on the page it came from.
 - Ten pieces: Instagram, TikTok, YouTube, LinkedIn personal and LinkedIn company, each in English and Italian. Written separately, not translated.
-- Four LinkedIn posts and five videos passed every check; the sixth video was still rendering when this was written.
+- All ten passed every check: four LinkedIn posts and six videos.
 - Refused on the way, and repaired without changing a limit: sources could not be handed in by an older connection; a finished diagram stood
   still for 7 s (limit 5 s); "64.000" heard for "sessantaquattromila" was counted as a different word.
 - Nothing was published: no post record and no publishing attempt that day. Publishing is on hold. Cost: $0.
