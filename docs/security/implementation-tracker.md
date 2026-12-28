@@ -248,3 +248,9 @@ security architecture diagrams.
 - The password confirmation is now a window over the page; the request is sent again by itself and what was typed never leaves the page.
 - Update 018: preview links (`/api/preview/<file>.<end>.<signature>`) play one finished file for an hour without a session; HMAC with a key derived from AUTH_SECRET, constant-time comparison, no-store, noindex; wrong, ended and archived-workspace links are refused (`update018.test.ts`).
 - A LinkedIn account whose kind (page or person) cannot be checked is stored as "unknown" and receives nothing.
+
+## Faceless videos from a watched reference (28 Dec 2026)
+- New format `video_faceless`: footage beats with a `visual` per line, placed by `placeFootage` in mode `stock` (licensed libraries only, licence stored per clip; no unrelated fill: a missing picture holds the video).
+- `watch.ts` asks Gemini for `observed.style`; older analyses without it stay valid (`styleOf` answers null). Style notes go to the writer as data and state that our version has no face.
+- No new secret, table or route. Stock keys stay in encrypted `SystemSetting` (`stock.pexelsKey`, `stock.pixabayKey`). Tests: `update019.test.ts`.
+

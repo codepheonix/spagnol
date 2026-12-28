@@ -194,6 +194,7 @@ export const TREATMENTS: Record<string, { hook: string[]; body: string[]; scenes
   video_transformation: { hook: ["hook_footage"], body: ["footage", "footage_laptop", "footage_phone"], scenes: 4, filmedAt: [0, 1, 2, 3], minClips: 2, brief: "A real before and after: the 'before' recordings first, then the 'after' recordings, in that order." },
   video_experiment: { hook: ["hook_kinetic"], body: ["kinetic", "diagram", "footage", "footage_laptop"], scenes: 4, filmedAt: [1, 2], minClips: 1, brief: "An experiment told in the first person: what you tried, what happened on screen, what surprised you, what it means. The recordings are the proof." },
   video_explainer: { hook: ["hook_kinetic"], body: ["kinetic", "diagram"], scenes: 4, filmedAt: [], minClips: 0, brief: "One concept explained as if to a friend, with animated words and one or two diagrams. No recordings." },
+  video_faceless: { hook: ["hook_footage"], body: ["footage"], scenes: 6, filmedAt: [0, 1, 2, 3, 4, 5], minClips: 0, brief: "A faceless short in the style of what is trending: every sentence plays over a different full-screen stock clip that shows what is being said, with big captions and a voice. Nobody's face is the subject and nothing is filmed for it. The pictures come from licensed stock libraries, so describe ordinary things a camera can film: hands, screens, places, objects, actions. Tell the strangest true details first; one short sentence per shot." },
   video_demo: { hook: ["hook_kinetic"], body: ["kinetic", "diagram", "footage_laptop", "footage_phone", "footage"], scenes: 4, filmedAt: [1, 2], minClips: 1, brief: "A demonstration: say what the viewer will learn, show the tool being used step by step, sum it up." },
   video_technical: { hook: [], body: [], scenes: 0, filmedAt: [], minClips: 0, brief: "A technical explanation: the question, three to five diagrams chosen from the catalogue and drawn from sources, what it means in practice and one thing it costs. It says how it knows: our own measurement, published figures, or the documentation. No recordings, no first-person story." },
   video_tutorial: { hook: [], body: [], scenes: 0, filmedAt: [], minClips: 1, brief: "A lesson built on a real screen recording that comes with its log of actions: the result first, why it matters, the actions one by one exactly as recorded, the result, one limit, the next lesson." },
@@ -208,6 +209,13 @@ const videoContent = z.object({ title: t(100), voice: z.enum(["if_sara", "im_nic
   hook: z.object({ beat: z.string(), say: t(160), labels: z.array(t(44)).max(3).optional(), clip: z.string().optional() }),
   body: z.array(z.object({ beat: z.string(), say: t(300), labels: z.array(t(44)).max(4).optional(), clip: z.string().optional() })).min(2).max(6),
   end: z.object({ say: t(160), line: t(70), button: t(34, 0).default("") }), caption: t(1800, 0).default(""), hashtags: tags }); // the engine has a default button
+/** A faceless video: every line has the picture it plays over, said in plain words a stock library can be searched with. */
+const visualText = z.preprocess((v) => (v == null ? "" : plain(String(v)).replace(/[^\p{L}\p{N} ,'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80)), z.string().min(6).max(80));
+const facelessContent = z.object({ title: t(100), voice: z.enum(["if_sara", "im_nicola"]).default("im_nicola").catch("im_nicola"), mood: z.enum(["uplift", "tension", "night"]).default("tension").catch("tension"),
+  hook: z.object({ beat: z.literal("hook_footage").catch("hook_footage"), say: t(120), visual: visualText }),
+  body: z.array(z.object({ beat: z.literal("footage").catch("footage"), say: t(200), visual: visualText, labels: z.array(t(44)).max(2).optional() })).min(4).max(8),
+  end: z.object({ say: t(160), line: t(70), button: t(34, 0).default("") }), caption: t(1800, 0).default(""), hashtags: tags });
+export type Faceless = z.infer<typeof facelessContent>;
 export const CONTENT = {
   text_post: z.object({ hook: t(400), body: t(2600, 60), cta: t(220, 0).default(""), hashtags: tags }),
   image_post: z.object({ headline: t(80), sub: t(140, 0).default(""), body: t(2400, 60), cta: t(220, 0).default(""), hashtags: tags }),
@@ -217,7 +225,7 @@ export const CONTENT = {
   story: z.object({ slides: z.array(z.object({ heading: t(70), text: t(160, 0).default("") })).min(1).max(3) }),
   thumbnail: z.object({ headline: t(44), sub: t(70, 0).default("") }),
   carousel: carouselContent, pdf_carousel: carouselContent,
-  video_showcase: videoContent, video_transformation: videoContent, video_experiment: videoContent, video_explainer: videoContent, video_demo: videoContent, video_tutorial: tutorialContent, video_technical: technicalContent,
+  video_showcase: videoContent, video_transformation: videoContent, video_experiment: videoContent, video_explainer: videoContent, video_faceless: facelessContent, video_demo: videoContent, video_tutorial: tutorialContent, video_technical: technicalContent,
 } as const satisfies Record<FormatId, z.ZodType>;
 
 export type Destination = "personal" | "company";
@@ -235,10 +243,19 @@ const DESTINATION: Record<Destination, string> = {
 export interface Brief { subject: string; /** LinkedIn only: whose voice it is and where it may be posted. */ destination?: Destination; why: string; audience: string; angle: string; about?: string; clips: string[]; source: { title: string; url: string; summary: string; from: string } | null; pages?: number; posts?: number; /** Why an earlier version of this piece was refused, when it is being written again. */ redo?: string;
   /** The piece is another language's edition of the piece with this number (counted from 0). */ editionOf?: number;
   /** The lesson plan of an educational piece, and what its recording really shows. */ edu?: Lesson; /** Official pages and references the piece may rely on. */ sources?: LessonSource[];
+  /** A faceless video copies the making of a watched reference: how many shots, and how it looks. */ style?: { shots: number; notes: string };
   /** How this video is made, and what else was possible. */ production?: { method: string; label: string; tier: string; why: string; time: string; cost: string; alternatives: Array<{ label: string; state: string; why: string }> } }
 interface Clip { id: string; shows: string; wide: boolean; /** A screen recording's own log of actions, when it has one. */ log?: DemoLog | null }
 
 /** The shape a model is held to for one piece, and how to describe it in the prompt. */
+/** Six to eight short lines, each with the picture behind it. The pictures are searched for in English, whatever the language spoken. */
+export function facelessShape(brief: Pick<Brief, "style">): { schema: object; shape: string; maxTokens: number } {
+  const cap = (n: number) => ({ type: "string", minLength: 1, maxLength: n }), hashtags = list(cap(40), 0, 6), n = brief.style?.shots ?? 6, visual = cap(70);
+  return { schema: obj({ title: cap(100), voice: pick(["if_sara", "im_nicola"]), mood: pick(["uplift", "tension", "night"]), hook: obj({ beat: pick(["hook_footage"]), say: cap(110), visual }), body: list(obj({ beat: pick(["footage"]), say: cap(160), visual, labels: list(cap(44), 0, 2) }), n), end: obj({ say: cap(150), line: cap(70), button: cap(34) }), caption: str, hashtags }), maxTokens: 1300,
+    shape: `{"title":"","voice":"if_sara (woman) or im_nicola (man)","mood":"uplift | tension | night","hook":{"beat":"hook_footage","say":"the opening line, 5 to 9 words, the strangest true detail","visual":"what the camera shows"},"body":[exactly ${n} shots: {"beat":"footage","say":"ONE spoken sentence of 5 to 12 words","visual":"what the camera shows during it","labels":["0 to 2 short notes on screen, a figure goes here"]}],"end":{"say":"the spoken closing line","line":"the line on the closing card","button":"2 or 3 words"},"caption":"the text posted with the video","hashtags":["#…"]}
+"visual" is 3 to 8 plain ENGLISH words, in every language, that a stock footage library can be searched with: people seen from behind or as hands, screens, rooms, places, objects, actions (for example "hands typing on laptop at night", "server room blinking lights", "wedding rings on a table"). No brand, logo, real person, text, face close-up or abstract idea. Every visual is different, and each one shows what its sentence says.${brief.style?.notes ? `\nThe trending video this copies is made like this; follow its pace and kind of pictures, without its words, footage, voice or face:\n<data>${brief.style.notes}</data>` : ""}
+Narration must not state times, prices or percentages: a figure goes in "labels".` };
+}
 export function contentShape(format: FormatId, brief: Brief, clips: Clip[], tech?: { measured: string[]; registry: string[]; sources: Array<{ title: string; url: string }> }): { schema: object; shape: string; maxTokens: number } {
   if (format === "video_technical") return technicalShape(tech ?? { measured: [], registry: [], sources: [] });
   // Short fields carry their limit in the grammar, so a model cannot write a line that will not fit and lose the whole answer for it.
@@ -256,6 +273,7 @@ export function contentShape(format: FormatId, brief: Brief, clips: Clip[], tech
     return { schema: obj({ title: cap(90), cover: obj({ heading: cap(80), sub: cap(140) }), pages: list(page, n), closing: obj({ heading: cap(80), text: cap(180), action: cap(70) }), caption: str, hashtags }), maxTokens: 1700,
       shape: `{"title":"","cover":{"heading":"the promise of the carousel, at most 9 words","sub":"who it is for, one line"},"pages":[exactly ${n} pages, ONE concept each: {"heading":"at most 7 words","text":"one or two short sentences","visual":"none | steps | versus | checklist | flow","items":["2 to 4 short labels for the diagram; empty when visual is none"]}],"closing":{"heading":"the takeaway","text":"one line","action":"what to do next"},"caption":"the text posted with it","hashtags":["#…"]}\nUse a diagram on at least three pages: steps = a numbered sequence, flow = boxes joined by arrows, versus = two things compared (2 or 4 items), checklist = things to tick.` };
   }
+  if (format === "video_faceless") return facelessShape(brief);
   if (format === "video_tutorial") { const log = clips.find((c) => brief.clips.includes(c.id) && c.log)?.log; if (!log) throw new AppError("A tutorial needs a screen recording that comes with its log of actions.", 422, "no_recording_log"); return tutorialShape(log, brief.edu ?? null); }
   const T = TREATMENTS[format]!, mine = clips.filter((c) => brief.clips.includes(c.id)), ids = mine.map((c) => c.id);
   const note = cap(44), say = cap(200); // what fits on the screen and in one breath
@@ -676,6 +694,12 @@ export async function campaignRunJob(campaignId: string): Promise<unknown> {
         }
         await prisma.campaignItem.update({ where: { id: item.id }, data: { brief: J(brief) } }); item.brief = brief as never;
       }
+      if (item.format === "video_faceless" && !brief.style) {
+        // The trending video decides the making: the campaign's reference, or the source this piece builds on, when it was watched.
+        const { styleOf, watchedOf } = await import("./watch"), refId = (c.config as { referenceId?: string | null } | null)?.referenceId;
+        const seen = refId ? await prisma.videoReference.findUnique({ where: { id: refId } }) : brief.source?.url ? await prisma.videoReference.findUnique({ where: { brandId_url: { brandId: c.brandId, url: brief.source.url } } }) : null, wt = seen && watchedOf(seen), st = wt ? styleOf(wt) : null;
+        if (st) { brief.style = st; await prisma.campaignItem.update({ where: { id: item.id }, data: { brief: J(brief) } }); item.brief = brief as never; }
+      }
       const req = writeRequest(item, w, await knowledgeBrief(c.brandId, `${brief.subject} ${brief.angle}`, tutorial ? 500 : 1800)), key = `item${item.index + 1}`;
       const notes = (c.config as { notes?: string } | null)?.notes; if (notes) req.user += `\n\n${notes}`;
       // Found by the app itself: when the source video was watched, the writer gets what was seen and not only its title.
@@ -790,6 +814,20 @@ async function produce(c: Campaign & { brand: Brand }, item: CampaignItem, conte
     } catch (e) {
       if (!(e instanceof AppError) && !(e instanceof z.ZodError)) throw e;
       await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "held", error: `The video could not be started: ${(e as Error).message}`.slice(0, 500) } }); return "held";
+    }
+  }
+  if (format === "video_faceless") {
+    const b = item.brief as unknown as Brief, x = content as Faceless, { stockStatus } = await import("./stock");
+    if (!(await stockStatus()).some((k) => k.ready)) { await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "held", error: "A faceless video needs a stock footage library and none is on. Add a free Pexels key in Footage → Stock libraries, then make the video again." } }); return "held"; }
+    const board = { variants: [{ angle: b.angle.slice(0, 190), title: x.title, voice: item.language === "en" ? ({ if_sara: "af_heart", im_nicola: "am_michael" } as const)[x.voice] : x.voice, mood: x.mood, keywords: wordStems(b.subject).slice(0, 6),
+      beats: [{ beat: "hook_footage", say: x.hook.say, visual: x.hook.visual, fill: true }, ...x.body.map((s) => ({ beat: "footage", say: s.say, visual: s.visual, labels: s.labels?.slice(0, 2), fill: true })), { beat: "end_card", say: x.end.say, line: x.end.line, button: x.end.button }], captionInstagram: x.caption, captionTiktok: x.caption, hashtags: x.hashtags }] };
+    const { createVideoProject } = await import("./studio");
+    try {
+      const p = await createVideoProject(c.createdById, { brandId: c.brandId, prompt: `${b.subject} @language:${item.language === "it" ? "italian" : "english"} @variants:1 @platform:${item.platform === "youtube" ? "youtube" : item.platform}`, storyboard: JSON.stringify(board), engine: "footage", mode: "stock", discover: false }, { queued: true });
+      await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "producing", projectId: p.id } }); return "producing";
+    } catch (e) {
+      if (!(e instanceof AppError)) throw e;
+      await prisma.campaignItem.update({ where: { id: item.id }, data: { status: "held", error: `The video could not be started: ${e.message}`.slice(0, 500) } }); return "held";
     }
   }
   const x = content as z.infer<typeof videoContent>, shows = new Map(w.clips.map((k) => [k.id, k.shows]));

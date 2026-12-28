@@ -131,7 +131,7 @@ export function compileBoard(plan, { id, label, footage = {}, websiteUrl = null,
       if (b.beat === "footage_phone" && footage[i].wide) Object.assign(s, structuredClone(PRESETS.footage_laptop));
       else if (b.beat === "footage_laptop" && footage[i].wide === false) Object.assign(s, structuredClone(PRESETS.footage_phone));
       // A wide recording shown "full screen" would lose its sides: it plays in a wide window instead.
-      if (footage[i].wide && (b.beat === "footage" || b.beat === "hook_footage")) Object.assign(s.params, { frame: "window", ...(b.beat === "hook_footage" ? { top: 900 } : {}) });
+      if (footage[i].wide && !b.fill && (b.beat === "footage" || b.beat === "hook_footage")) Object.assign(s.params, { frame: "window", ...(b.beat === "hook_footage" ? { top: 900 } : {}) });
       Object.assign(s.params, { file: footage[i].file, start: footage[i].start ?? 0, labels: b.beat === "hook_footage" ? [] : L.slice(0, 2) });
     }
     delete s.stills;

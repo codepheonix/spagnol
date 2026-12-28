@@ -21,6 +21,8 @@ export const watchedSchema = z.object({
     language: s(40), subject: s(300).refine((x) => x.length > 3), hook: s(400), hookSeconds: z.coerce.number().min(0).max(600).nullable().catch(null), explanation: s(1500),
     scenes: z.array(z.object({ from: s(8), to: s(8), what: s(300), visual: s(240) })).min(1).max(40),
     demonstrations: list(12), software: list(20, 80), rhythm: s(400), claims: list(14, 300), ending: s(400), callToAction: s(300),
+    /** How it is made, for a faceless version of the same kind. Older answers have none. */
+    style: z.object({ faceOnCamera: z.boolean().catch(false), pictures: s(300), shotSeconds: z.coerce.number().min(0.3).max(30).nullable().catch(null), captions: s(240), voice: s(200), music: s(160), hookDevice: s(240) }).optional().catch(undefined),
   }),
   inferred: z.object({ difficulty: z.enum(["beginner", "intermediate", "advanced"]).catch("intermediate"), audience: s(240), whyItWorks: list(8), weaknesses: list(8), improvements: list(8) }),
 });
@@ -34,6 +36,7 @@ export const WATCH_SHAPE = O({
     scenes: { type: "ARRAY", items: O({ from: { ...T, description: "mm:ss" }, to: { ...T, description: "mm:ss" }, what: { ...T, description: "What is said or done" }, visual: { ...T, description: "What the picture shows: talking head, screen recording, diagram, close-up, text on screen" } }) },
     demonstrations: L("Things really shown working on screen"), software: L("Programs, models and sites seen or named"), rhythm: { ...T, description: "Editing rhythm: how often the picture changes, zooms, music" },
     claims: L("Technical statements the speaker makes, each as 'The creator says …'"), ending: { ...T, description: "How it ends" }, callToAction: { ...T, description: "What the viewer is asked to do; empty if nothing" },
+    style: O({ faceOnCamera: { type: "BOOLEAN", description: "Does a person speak to the camera for a large part of it?" }, pictures: { ...T, description: "What kind of pictures are on screen, apart from any face: stock clips, screenshots, game footage, news images, diagrams, text cards" }, shotSeconds: { type: "NUMBER", description: "Typical seconds between two cuts" }, captions: { ...T, description: "Words on screen: size, position, how many at a time, colours, highlighted words" }, voice: { ...T, description: "The narrator: man or woman, pace, tone" }, music: { ...T, description: "Music and sound effects" }, hookDevice: { ...T, description: "How the first two seconds hold the viewer: a question, a shocking fact, a promise, a visual surprise" } }),
   }),
   inferred: O({ difficulty: { type: "STRING", enum: ["beginner", "intermediate", "advanced"] }, audience: T, whyItWorks: L("Your judgement of what makes it useful or engaging"), weaknesses: L("What a learner would still miss or misunderstand"), improvements: L("How an original lesson on the same subject could teach it better") }),
 });
@@ -54,6 +57,12 @@ export function readWatched(text: string, seconds: number | null): z.infer<typeo
   return { ...p.data, observed: { ...p.data.observed, scenes } };
 }
 
+/** How a faceless version copies the reference: how many shots, and the editor's description of its making. Null when the reference was watched before style was asked for. */
+export function styleOf(w: Watched): { shots: number; notes: string } | null {
+  const st = w.observed.style; if (!st) return null;
+  const length = Math.min(w.totalSeconds ?? 35, 60), shots = Math.max(4, Math.min(8, Math.round((st.shotSeconds ? length / Math.max(st.shotSeconds * 2, 3.5) : 6))));
+  return { shots, notes: [`Pictures: ${st.pictures}`, st.shotSeconds ? `A cut about every ${st.shotSeconds} seconds` : "", `Words on screen: ${st.captions}`, `Narrator: ${st.voice}`, `Sound: ${st.music}`, `Opening device: ${st.hookDevice}`, st.faceOnCamera ? "In the reference a person speaks to the camera: ours has no face, the pictures carry it." : ""].filter(Boolean).join(". ").slice(0, 900) };
+}
 export const watchedOf = (r: { analysis: unknown }): Watched | null => { const w = (r.analysis as { watched?: Watched } | null)?.watched; return w?.how === "youtube_url" ? w : null; };
 /** Why this reference cannot be watched, or null when it can. */
 export function cannotWatch(r: { platform: string; externalId: string | null }): string | null {
@@ -101,7 +110,7 @@ async function lengthOf(r: VideoReference): Promise<number | null> {
 export function watchedNotes(w: Watched): string {
   const o = w.observed, i = w.inferred;
   return [`An editor's notes on the reference video, made by watching it${w.totalSeconds && w.watchedSeconds && w.watchedSeconds < w.totalSeconds ? ` (its first ${Math.round(w.watchedSeconds / 60)} minutes)` : ""}. Use the subject and what makes it teach well. Copy no sentence, joke, example name or picture idea that belongs to the creator.`, "<data>",
-    `Subject: ${o.subject}`, `Opening: ${o.hook}`, `Explained, in order: ${o.explanation}`, `Demonstrations: ${o.demonstrations.join("; ") || "none"}`, `Software: ${o.software.join(", ") || "none named"}`, `Rhythm: ${o.rhythm}`,
+    `Subject: ${o.subject}`, `Opening: ${o.hook}`, `Explained, in order: ${o.explanation}`, `Demonstrations: ${o.demonstrations.join("; ") || "none"}`, `Software: ${o.software.join(", ") || "none named"}`, `Rhythm: ${o.rhythm}`, ...(o.style ? [`How it is made: ${styleOf(w)!.notes}`] : []),
     `The creator's claims, NOT verified (use one only if the business knowledge or another source given to you confirms it): ${o.claims.slice(0, 8).join("; ") || "none"}`,
     `Level: ${i.difficulty}. What works: ${i.whyItWorks.join("; ")}`, `What it leaves unclear: ${i.weaknesses.join("; ")}`, `How ours can teach better: ${i.improvements.join("; ")}`, "</data>"].join("\n").slice(0, 5200);
 }

@@ -25,14 +25,14 @@ export const OUTPUTS = {
 export type OutputId = keyof typeof OUTPUTS;
 export const OUTPUT_IDS = Object.keys(OUTPUTS) as [OutputId, ...OutputId[]];
 /** How a video is made. "explained" is the accepted approach: diagrams that explain, drawn from sources. "recorded" needs a screen recording in the Footage library. */
-export const VIDEO_STYLES = { explained: { label: "Explained with diagrams", format: "video_technical" }, recorded: { label: "Recorded lesson (uses a recording from Footage)", format: "video_tutorial" }, auto: { label: "Let AI Brain choose", format: null } } as const;
+export const VIDEO_STYLES = { faceless: { label: "Faceless, made like the trending video (stock footage and captions)", format: "video_faceless" }, explained: { label: "Explained with diagrams", format: "video_technical" }, recorded: { label: "Recorded lesson (uses a recording from Footage)", format: "video_tutorial" }, auto: { label: "Let AI Brain choose", format: null } } as const;
 
 export const generateSchema = z.object({
   brandId: z.string().min(1), referenceId: z.string().min(1).nullish(),
   /** "How would you like to create your version?" May be empty: AI Brain then proposes an original adaptation. */
   how: z.string().trim().max(400).default(""),
   languages: z.array(z.enum(["en", "it"])).min(1).max(2), outputs: z.array(z.enum(OUTPUT_IDS)).min(1).max(9),
-  style: z.enum(["explained", "recorded", "auto"]).default("explained"),
+  style: z.enum(["faceless", "explained", "recorded", "auto"]).default("explained"),
   /** Who writes: the model set in the app, or an outside assistant (Claude, ChatGPT) on the owner's own subscription. */
   writer: z.enum(["app", "assistant"]).default("app"),
   /** CREATE OUR VERSION: what to keep from the reference and what to change (Update 017 §3). */

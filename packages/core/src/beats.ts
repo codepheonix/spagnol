@@ -61,6 +61,8 @@ export const beatSchema = z.object({
   /** Filmed beats: what must be seen, in plain English words, and optionally the library clip to use. */
   visual: s(160).optional(),
   clip: s(40).optional(),
+  /** A faceless video fills the screen with every clip, a wide one cropped to the middle, instead of showing it in a window. */
+  fill: z.boolean().optional(),
   line: s(70).optional(),
   button: s(34).optional(),
   // Lesson beats. The numbers come from the recording's log, in the recording's own seconds and pixels.

@@ -158,7 +158,7 @@ export function titleCount(title: string): number | null {
   const w = title.toLowerCase().split(/[^\p{L}]+/u).find((x) => x in WORD_N);
   return w ? WORD_N[w]! : null;
 }
-const VIDEO = new Set<string>(["reel", "short", "video", "video_showcase", "video_experiment", "video_explainer", "video_demo", "video_tutorial", "tiktok_video", "story"]);
+const VIDEO = new Set<string>(["reel", "short", "video", "video_showcase", "video_experiment", "video_explainer", "video_faceless", "video_demo", "video_tutorial", "tiktok_video", "story"]);
 /** A call to action that asks for something the format cannot do ("link in bio" on LinkedIn, "swipe" on a text post). Null when it fits. */
 export function ctaMisfit(platform: string, format: string, cta: string): string | null {
   const c = cta.toLowerCase(); if (!c.trim()) return null;

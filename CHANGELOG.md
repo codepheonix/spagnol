@@ -1,6 +1,15 @@
 # Changelog
 
 
+## Faceless videos made like the trending one (28 December 2026)
+- New video kind for Instagram, TikTok and YouTube: every sentence plays over a different full-screen clip from a licensed
+  stock library (Pexels, Pixabay or Wikimedia Commons), with big captions and a voice. No face, nothing filmed.
+- When Gemini watches a reference it now also describes how it is made: face on camera or not, the kind of pictures, seconds
+  between cuts, captions, voice, music, opening device. A faceless version follows that pace and kind of pictures, never its words, footage, voice or face.
+- The writer gives every line the picture behind it in plain English words; a line with no fitting clip holds the video and is named.
+  With no stock library on, the piece is held and says which free key to add (Footage → Stock libraries).
+- AI Content Studio and the assistant tools offer "Faceless, made like the trending video" as the first video style.
+
 ## Technical scenes keep moving (27 December 2026)
 - A finished diagram no longer stands still while the voice goes on: a soft light goes from one entry to the next. Found on a real
   piece the quality check refused (7 s without a change, limit 5 s). The limit is unchanged. A new test holds every technical scene on screen for fifteen seconds.
