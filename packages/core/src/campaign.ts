@@ -210,7 +210,7 @@ const videoContent = z.object({ title: t(100), voice: z.enum(["if_sara", "im_nic
   body: z.array(z.object({ beat: z.string(), say: t(300), labels: z.array(t(44)).max(4).optional(), clip: z.string().optional() })).min(2).max(6),
   end: z.object({ say: t(160), line: t(70), button: t(34, 0).default("") }), caption: t(1800, 0).default(""), hashtags: tags }); // the engine has a default button
 /** A faceless video: every line has the picture it plays over, said in plain words a stock library can be searched with. */
-const visualText = z.preprocess((v) => (v == null ? "" : plain(String(v)).replace(/[^\p{L}\p{N} ,'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80)), z.string().min(6).max(80));
+const visualText = z.preprocess((v) => (v == null ? "" : String(plain(String(v))).replace(/[^\p{L}\p{N} ,'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80)), z.string().min(6).max(80));
 const facelessContent = z.object({ title: t(100), voice: z.enum(["if_sara", "im_nicola"]).default("im_nicola").catch("im_nicola"), mood: z.enum(["uplift", "tension", "night"]).default("tension").catch("tension"),
   hook: z.object({ beat: z.literal("hook_footage").catch("hook_footage"), say: t(120), visual: visualText }),
   body: z.array(z.object({ beat: z.literal("footage").catch("footage"), say: t(200), visual: visualText, labels: z.array(t(44)).max(2).optional() })).min(4).max(8),

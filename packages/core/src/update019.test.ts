@@ -20,7 +20,7 @@ const piece = {
 
 describe("Update 019: faceless videos made like the trending one", () => {
   it("is offered to Instagram, TikTok and YouTube before motion graphics, after the owner's own recordings, and never to LinkedIn", () => {
-    for (const p of ["instagram", "tiktok", "youtube"] as const) { const f = ag.AGENTS[p].formats; expect(f.indexOf("video_faceless")).toBeGreaterThan(0); expect(f.indexOf("video_faceless")).toBeLessThan(Math.min(...["video_explainer", "video_technical"].map((x) => f.indexOf(x)).filter((n) => n >= 0))); }
+    for (const p of ["instagram", "tiktok", "youtube"] as const) { const f: string[] = [...ag.AGENTS[p].formats]; expect(f.indexOf("video_faceless")).toBeGreaterThan(0); expect(f.indexOf("video_faceless")).toBeLessThan(Math.min(...["video_explainer", "video_technical"].map((x) => f.indexOf(x)).filter((n) => n >= 0))); }
     expect(ag.AGENTS.linkedin.formats).not.toContain("video_faceless");
   });
   it("every line carries the picture behind it, in words a stock library can be searched with", () => {
